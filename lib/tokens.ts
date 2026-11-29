@@ -1,4 +1,8 @@
-import { nanoid } from "nanoid";
+import { nanoid, customAlphabet } from "nanoid";
+
+// The last character is never "_" or "-": Markdown renderers and terminal auto-linkers drop
+// those from the end of a URL, and the clicked link then opens a 404.
+const lastChar = customAlphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789", 1);
 
 const PERMISSION_PREFIXES = {
   admin: "adm_",
@@ -11,10 +15,10 @@ export type Permission = keyof typeof PERMISSION_PREFIXES;
 
 /**
  * Generate a token with a permission-indicating prefix.
- * Format: prefix + 32 chars of nanoid = ~36 char token
+ * Format: prefix + 31 chars of nanoid + 1 letter or digit = 36 chars, about 192 bits.
  */
 export function generateToken(permission: Permission): string {
-  return PERMISSION_PREFIXES[permission] + nanoid(32);
+  return PERMISSION_PREFIXES[permission] + nanoid(31) + lastChar();
 }
 
 /**
