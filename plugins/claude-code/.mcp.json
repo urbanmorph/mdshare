@@ -1,6 +1,6 @@
 {
   "mdshare": {
     "command": "npx",
-    "args": ["-y", "mdshare-mcp"]
+    "args": ["-y", "mdshare-mcp@1.6.0"]
   }
 }

@@ -36,6 +36,12 @@ test("the npm package, its lockfile and the registry entry agree on the version"
   assert.equal(server.packages[0].version, VERSION);
 });
 
+test("the Claude Code plugin runs the exact npm version the server reports", () => {
+  // The plugin directory refuses unpinned launchers: people would run code it never reviewed.
+  assert.deepEqual(json("plugins/claude-code/.mcp.json").mdshare.args, ["-y", `mdshare-mcp@${VERSION}`]);
+  assert.equal(json("plugins/claude-code/.claude-plugin/plugin.json").version, VERSION);
+});
+
 test("the README's MCP tool table lists every tool", () => {
   const listed = [...read("README.md").matchAll(/^\| `([a-z_]+)` \|/gm)].map((m) => m[1]).sort();
   assert.deepEqual(listed, toolNames);
