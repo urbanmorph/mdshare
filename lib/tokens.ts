@@ -18,7 +18,16 @@ export type Permission = keyof typeof PERMISSION_PREFIXES;
  * Format: prefix + 31 chars of nanoid + 1 letter or digit = 36 chars, about 192 bits.
  */
 export function generateToken(permission: Permission): string {
-  return PERMISSION_PREFIXES[permission] + nanoid(31) + lastChar();
+  return keyWithPrefix(PERMISSION_PREFIXES[permission]);
+}
+
+/** A member key for an agent room (lib/room.ts): the same format with the mbr_ prefix. */
+export function generateMemberKey(): string {
+  return keyWithPrefix("mbr_");
+}
+
+function keyWithPrefix(prefix: string): string {
+  return prefix + nanoid(31) + lastChar();
 }
 
 /**

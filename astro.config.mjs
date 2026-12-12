@@ -7,7 +7,7 @@ export default defineConfig({
   adapter: cloudflare({
     workerEntryPoint: {
       path: "src/worker.ts",
-      namedExports: ["DocumentWebSocket"],
+      namedExports: ["DocumentWebSocket", "AgentRoom"],
     },
   }),
   trailingSlash: "never",

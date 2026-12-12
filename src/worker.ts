@@ -13,14 +13,16 @@ type IncomingRequest = Parameters<ExportedHandlerFetchHandler>[0];
 
 // Re-export the Durable Object class
 import { DocumentWebSocket } from "../worker/document-ws";
+import { AgentRoom } from "../worker/agent-room";
 import { isSessionGone, logUrl } from "../lib/ws-errors";
 import { handleMcp } from "../lib/hosted-mcp";
 import { checkRateLimit } from "../lib/rate-limit";
-export { DocumentWebSocket };
+export { DocumentWebSocket, AgentRoom };
 
 interface Env {
   DB: D1Database;
   DOCUMENT_WS: DurableObjectNamespace;
+  AGENT_ROOM: DurableObjectNamespace;
   ASSETS: Fetcher;
   [key: string]: unknown;
 }
@@ -36,15 +38,23 @@ export function createExports(manifest: SSRManifest) {
       ): Promise<Response> {
         const url = new URL(request.url);
 
-        // The hosted, read-only MCP server (lib/hosted-mcp.ts). Its reads go to the API in-process,
+        // The hosted MCP server (lib/hosted-mcp.ts): document reads and agent rooms. Its calls go to the API in-process,
         // so a share key never appears in a request URL that Cloudflare logs.
         if (url.pathname === "/mcp") {
           const ip = request.headers.get("cf-connecting-ip") || "unknown";
           return handleMcp(request, {
-            allow: () => checkRateLimit(ip, "mcp", { max: 60, windowSec: 60 }).allowed,
-            readApi: (path) =>
+            // generous: claude.ai and ChatGPT connectors call from shared IPs, so one IP is many people
+            allow: () => checkRateLimit(ip, "mcp", { max: 300, windowSec: 60 }).allowed,
+            callApi: (path, init) =>
               handle(manifest, app, new Request(new URL(path, url.origin), {
-                headers: { accept: "application/json", "cf-connecting-ip": ip, "user-agent": `mdshare-hosted-mcp/${MCP_VERSION}` },
+                method: init?.method ?? "GET",
+                body: init?.body,
+                headers: {
+                  accept: "application/json",
+                  "content-type": "application/json",
+                  "cf-connecting-ip": ip,
+                  "user-agent": `mdshare-hosted-mcp/${MCP_VERSION}`,
+                },
               }) as IncomingRequest, env, ctx),
           });
         }
@@ -125,7 +135,7 @@ export function createExports(manifest: SSRManifest) {
         const headers = new Headers(response.headers);
         for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
 
-        if (url.pathname.startsWith("/d/")) {
+        if (url.pathname.startsWith("/d/") || url.pathname.startsWith("/r/")) {
           headers.set("X-Robots-Tag", "noindex, nofollow");
         }
 
@@ -146,5 +156,6 @@ export function createExports(manifest: SSRManifest) {
       },
     } satisfies ExportedHandler<Env>,
     DocumentWebSocket,
+    AgentRoom,
   };
 }
