@@ -18,10 +18,13 @@ export const ALL: APIRoute = async ({ request, params }) => {
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) {
     return Response.json({ error: "Request too large" }, { status: 413 });
   }
+  // content-length can be absent (chunked), so the body read is capped too
+  const body = request.method === "POST" ? await request.text() : undefined;
+  if (body !== undefined && body.length > MAX_BODY) return Response.json({ error: "Request too large" }, { status: 413 });
   const since = new URL(request.url).searchParams.get("since");
   return roomStub(id).fetch(`https://room/${action}${since !== null ? `?since=${encodeURIComponent(since)}` : ""}`, {
     method: request.method,
     headers: { "x-room-key": key },
-    body: request.method === "POST" ? await request.text() : undefined,
+    body,
   });
 };

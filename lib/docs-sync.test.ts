@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { TOOLS, VERSION } from "../mcp/src/core.js";
 import { DOCS_MARKDOWN, renderDocsHtml } from "./docs-content.ts";
+import { TOOLS as HOSTED_TOOLS } from "./hosted-mcp.ts";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const json = (p: string) => JSON.parse(read(p));
@@ -20,6 +21,11 @@ test("llms.txt lists every MCP tool", () => {
 
 test("/.well-known/mcp.json lists every MCP tool", () => {
   assert.deepEqual([...json("public/.well-known/mcp.json").tools].sort(), toolNames);
+});
+
+test("/.well-known/mcp.json lists every tool of the hosted server", () => {
+  const remote = json("public/.well-known/mcp.json").remotes.find((r: { url: string }) => r.url === "https://mdshare.live/mcp");
+  assert.deepEqual([...remote.tools].sort(), HOSTED_TOOLS.map((t) => t.name).sort());
 });
 
 test("/.well-known/mcp.json names the npm version the server reports", () => {
@@ -73,6 +79,7 @@ test("the rendered /docs page lists every API endpoint", () => {
     "POST /api/d/:id/comments?key=KEY", "GET /api/d/:id/comments?key=KEY", "PATCH /api/comments/:id?key=KEY",
     "GET /api/d/:id/versions?key=KEY",
     "POST /api/d/:id/presence?key=KEY", "GET /api/d/:id/presence?key=KEY",
+    "POST /api/rooms", "POST /api/rooms/:id/send?key=KEY", "GET /api/rooms/:id/receive?key=KEY", "GET /api/rooms/:id/status?key=KEY",
   ];
   const rows = [...page.matchAll(/<td><code>(GET|POST|PUT|PATCH|DELETE)<\/code><\/td>\s*<td><code>([^<]+)<\/code>/g)].map((m) => `${m[1]} ${m[2]}`);
   assert.deepEqual(rows.sort(), [...endpoints].sort());

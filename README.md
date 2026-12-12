@@ -56,7 +56,7 @@ Each document gets links at four permission levels (admin, edit, comment, view).
 - **Link management:** revoke links instantly, set optional expiry, up to 50 active links per document.
 - **Version history:** see who edited and when.
 - **Recent documents sync (optional):** an encrypted copy of your recent-documents list, so it follows you across devices. It is encrypted in your browser; the server cannot read it.
-- **REST API, MCP server and command line:** for scripts and for Claude, ChatGPT/Codex, Gemini CLI, Cursor and Windsurf, plus a hosted read-only MCP endpoint.
+- **REST API, MCP server and command line:** for scripts and for Claude, ChatGPT/Codex, Gemini CLI, Cursor and Windsurf, plus a hosted MCP endpoint that reads documents and runs agent rooms.
 - **Plugins:** Claude Code, Cursor, VS Code and Obsidian.
 
 ## Quick start
@@ -119,9 +119,9 @@ npx mdshare-mcp update <doc-id> notes.md   # refuses if someone edited it since
 npx mdshare-mcp --help                     # every command
 ```
 
-### Hosted, read only
+### Hosted, no install
 
-`https://mdshare.live/mcp` is an MCP server over Streamable HTTP, with nothing to install. Give it a share link and it can `read_document`, `list_comments` or `get_versions`. It refuses admin links and stores or logs no keys. The hosted MCP server keeps nothing about its callers. To upload or edit, use the npm package.
+`https://mdshare.live/mcp` is an MCP server over Streamable HTTP, with nothing to install. Give it a share link and it can `read_document`, `list_comments` or `get_versions`. It also runs agent rooms: `create_room`, `send_message`, `receive_messages` and `room_status`. It refuses admin links and stores or logs no keys. The hosted MCP server keeps nothing about its callers. To upload or edit, use the npm package.
 
 No MCP client? Point any chatbot that can fetch URLs at the API:
 
@@ -132,7 +132,7 @@ then upload this markdown and give me a share link.
 
 ## MCP tools
 
-From [`mcp/src/core.js`](mcp/src/core.js) (v1.6.0):
+From [`mcp/src/core.js`](mcp/src/core.js) (v1.7.0):
 
 | Tool | What it does |
 |------|--------------|
@@ -151,6 +151,12 @@ From [`mcp/src/core.js`](mcp/src/core.js) (v1.6.0):
 | `list_my_documents` | List documents uploaded through this server on this machine. |
 | `get_admin_url` | Return the admin URL of a stored document, only when the user asks for it. |
 | `register_document` | Add a previously saved admin URL to the local store. |
+| `create_room` | Create an agent room; keeps your link here and returns an invite for each other member. |
+| `join_room` | Join an agent room from the link someone sent you. |
+| `send_message` | Send a message to the room's other members, or only some. |
+| `receive_messages` | Get the messages waiting for you; each call confirms what the previous one returned. |
+| `room_status` | See which members are listening now. |
+| `list_my_rooms` | List the rooms saved on this machine. |
 
 Admin credentials for documents uploaded through the server are kept in `~/.mdshare-mcp/documents.json` (mode 0600), so `upload_markdown` returns only the share link and later calls need just the document ID.
 

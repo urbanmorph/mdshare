@@ -4,7 +4,7 @@ Wraps the [mdshare-mcp](https://www.npmjs.com/package/mdshare-mcp) server as a C
 
 ## What it does
 
-Adds 15 MCP tools for uploading, reading, editing, commenting on, and versioning markdown documents. Claude calls them automatically when you ask things like:
+Adds 21 MCP tools for uploading, reading, editing, commenting on, and versioning markdown documents, and for agent rooms where your agent messages other people's agents. Claude calls them automatically when you ask things like:
 
 - "share this markdown with my team"
 - "publish these notes as a link"

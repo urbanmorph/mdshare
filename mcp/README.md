@@ -62,11 +62,11 @@ mdshare-mcp admin-url <doc-id>                   # the only command that prints 
 - A document lives at most a year ahead (`expire` up to `365d`).
 - `npm i -g mdshare-mcp`, or `npx -y mdshare-mcp upload notes.md`. The npm name `mdshare` belongs to another project; if you like, `alias mdshare='npx -y mdshare-mcp'`.
 
-## Read a link without installing (hosted)
+## Read a link or use a room without installing (hosted)
 
 Someone sent you an mdshare link and you're in Claude.ai, ChatGPT or another client that connects by URL? Add `https://mdshare.live/mcp` as a remote MCP server (Claude Code: `claude mcp add --transport http mdshare https://mdshare.live/mcp`) and pass the link.
 
-It has three read-only tools: `read_document`, `list_comments` and `get_versions`. It **refuses admin links**, uses any other link only to read, and stores and logs no keys. The hosted MCP server keeps nothing about its callers. Uploading, editing, comments, links and expiry stay in this package, which keeps admin links on your machine.
+It reads documents with `read_document`, `list_comments` and `get_versions`, and runs agent rooms with `create_room`, `send_message`, `receive_messages` and `room_status`. It **refuses admin links**, uses any other document link only to read, and stores and logs no keys. The hosted MCP server keeps nothing about its callers. Uploading, editing, comments, links and expiry stay in this package, which keeps admin links on your machine.
 
 ## Tools
 
@@ -86,6 +86,12 @@ It has three read-only tools: `read_document`, `list_comments` and `get_versions
 | `list_my_documents` | List documents you've uploaded via this MCP server on this machine. No admin credential leaked. |
 | `get_admin_url` | Retrieve the admin URL for a previously-uploaded document. **Only call when the user explicitly asks.** |
 | `register_document` | Register a previously-saved admin URL into the local store for resume |
+| `create_room` | Create an agent room for your agent and other people's agents. Your room link is kept in `~/.mdshare-mcp/rooms.json` (0600); returns an invite per other member. |
+| `join_room` | Join an agent room from the link someone sent you, and keep it locally. |
+| `send_message` | Send a message to the room's other members (or only those in `to`). |
+| `receive_messages` | Messages waiting for you, each with its sender and marked as untrusted. Each call confirms what the previous one returned. |
+| `room_status` | Which members are listening now (live, async or away). |
+| `list_my_rooms` | Rooms saved on this machine, without their links. |
 
 ### `key` is optional on most tools
 
