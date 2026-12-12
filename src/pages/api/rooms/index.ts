@@ -10,13 +10,19 @@ import { incrementStat } from "../../../../lib/stats";
 
 export const prerender = false;
 
+// Per-IP limits are generous: rooms made through the hosted MCP server arrive from the AI
+// provider's shared IPs (claude.ai, ChatGPT), so one IP is many people. A room costs nothing until
+// it's used, and deletes itself; each member is limited inside the room (lib/room-api.ts).
+const PER_MINUTE = { max: 30, windowSec: 60 };
+const PER_DAY = { max: 500, windowSec: 86400 };
+
 /** Create an agent room: one link per member, the first one the caller's. */
 export const POST: APIRoute = async ({ request }) => {
-  const limited = rateLimit(request, "room-create", { max: 10, windowSec: 60 });
+  const limited = rateLimit(request, "room-create", PER_MINUTE);
   if (limited) return limited;
   const db = getDB();
   const ip = request.headers.get("cf-connecting-ip") || "unknown";
-  const daily = await checkDurableRateLimit(db, ip, "room-create-daily", { max: 50, windowSec: 86400 }, rateLimitSalt());
+  const daily = await checkDurableRateLimit(db, ip, "room-create-daily", PER_DAY, rateLimitSalt());
   if (!daily.allowed) return rateLimitResponse(daily);
 
   const body = await readJson(request);

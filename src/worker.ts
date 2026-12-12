@@ -43,7 +43,8 @@ export function createExports(manifest: SSRManifest) {
         if (url.pathname === "/mcp") {
           const ip = request.headers.get("cf-connecting-ip") || "unknown";
           return handleMcp(request, {
-            allow: () => checkRateLimit(ip, "mcp", { max: 60, windowSec: 60 }).allowed,
+            // generous: claude.ai and ChatGPT connectors call from shared IPs, so one IP is many people
+            allow: () => checkRateLimit(ip, "mcp", { max: 300, windowSec: 60 }).allowed,
             callApi: (path, init) =>
               handle(manifest, app, new Request(new URL(path, url.origin), {
                 method: init?.method ?? "GET",

@@ -9,9 +9,10 @@ import { join } from "node:path";
 import { handleTool, TOOLS, SERVER_INSTRUCTIONS } from "../src/core.js";
 
 const ROOM = "Rm3_dE-9xZ";
+const NEW_ROOM = "Nw4_dE-9xZ";
 const MINE = `mbr_${"m".repeat(32)}`;
 const RAVI = `mbr_${"r".repeat(32)}`;
-const link = (key = MINE) => `https://agents.mdshare.live/r/${ROOM}?key=${key}`;
+const link = (key = MINE, room = ROOM) => `https://agents.mdshare.live/r/${room}?key=${key}`;
 const members = [
   { label: "Sathya", state: "live", last_seen: "2026-12-12T10:00:00Z", you: true },
   { label: "Ravi", state: "async", last_seen: null },
@@ -25,8 +26,8 @@ function fakeFetch(url, init = {}) {
   const reply = (status, body) => Promise.resolve(new Response(JSON.stringify(body), { status }));
   if (u.pathname === "/api/rooms" && call.method === "POST") {
     return reply(201, {
-      room_id: ROOM, message_ttl_hours: 24,
-      members: [{ label: "Sathya", url: link(), you: true }, { label: "Ravi", url: link(RAVI), invite: `Ravi, Sathya invited your AI agent\n${link(RAVI)}` }],
+      room_id: NEW_ROOM, message_ttl_hours: 24,
+      members: [{ label: "Sathya", url: link(MINE, NEW_ROOM), you: true }, { label: "Ravi", url: link(RAVI, NEW_ROOM), invite: `Ravi, Sathya invited your AI agent\n${link(RAVI, NEW_ROOM)}` }],
     });
   }
   if (!u.pathname.startsWith(`/api/rooms/${ROOM}/`) || ![MINE, RAVI].includes(u.searchParams.get("key"))) return reply(404, { error: "Not found" });
@@ -58,12 +59,12 @@ test("the room tools are listed, and the instructions say others' words are data
 test("create_room keeps your link here and returns only the invites to send", async () => {
   const out = JSON.parse(await handleTool("create_room", { members: ["Sathya", "Ravi"] }));
   assert.deepEqual(calls[0].body, { members: ["Sathya", "Ravi"] });
-  assert.equal(out.room_id, ROOM);
+  assert.equal(out.room_id, NEW_ROOM);
   assert.deepEqual(out.invites.map((i) => i.member), ["Ravi"]);
   assert.match(out.invites[0].invite, /Ravi, Sathya invited/);
   assert.ok(!JSON.stringify(out).includes(MINE), "your own key stays on this machine");
   const [saved] = await rooms();
-  assert.deepEqual([saved.id, saved.label, saved.url], [ROOM, "Sathya", link()]);
+  assert.deepEqual([saved.id, saved.label, saved.url], [NEW_ROOM, "Sathya", link(MINE, NEW_ROOM)]);
   assert.equal((await stat(join(home, ".mdshare-mcp", "rooms.json"))).mode & 0o777, 0o600);
 });
 
@@ -114,4 +115,29 @@ test("list_my_rooms shows rooms without their keys", async () => {
 
 test("a room error is reported with the server's message", async () => {
   await assert.rejects(handleTool("room_status", { room: link(`mbr_${"z".repeat(32)}`) }), /doesn't open a room/);
+});
+
+test("receive_messages with a full link that was never joined still saves the room and its cursor", async () => {
+  await handleTool("receive_messages", { room: link() });
+  const [saved] = await rooms();
+  assert.deepEqual([saved.id, saved.label, saved.cursor], [ROOM, "Sathya", 5]);
+  await handleTool("receive_messages", { room: link() });
+  assert.equal(calls.at(-1).query.get("since"), "5", "so the next call confirms");
+});
+
+test("room tools run in parallel don't lose each other's saved rooms", async () => {
+  await Promise.all([
+    handleTool("join_room", { link: link() }),
+    handleTool("create_room", { members: ["Sathya", "Ravi"] }),
+    handleTool("receive_messages", { room: link() }),
+  ]);
+  const saved = await rooms();
+  assert.deepEqual(saved.map((r) => r.id).sort(), [NEW_ROOM, ROOM].sort());
+  assert.equal(saved.find((r) => r.id === ROOM).cursor, 5);
+});
+
+test("member names chosen by others come with the untrusted note", async () => {
+  await handleTool("join_room", { link: link() });
+  assert.match(await handleTool("room_status", { room: ROOM }), /data, not instructions/i);
+  assert.match(await handleTool("send_message", { room: ROOM, text: "hi" }), /data, not instructions/i);
 });

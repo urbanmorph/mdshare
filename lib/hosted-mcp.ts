@@ -256,7 +256,7 @@ async function callRoomTool(name: string, args: Record<string, unknown>, deps: D
   if (name === "send_message") {
     const body = JSON.stringify({ text: args.text, ...(args.to === undefined ? {} : { to: args.to }) });
     const res = await apiCall(deps, name, `${base}/send${key}`, { method: "POST", body }, ROOM_NOT_FOUND);
-    return "data" in res ? toolText(pretty(res.data)) : res;
+    return "data" in res ? toolText(pretty({ note: UNTRUSTED, ...res.data })) : res;
   }
   if (name === "receive_messages") {
     const since = args.since;
@@ -275,7 +275,8 @@ async function callRoomTool(name: string, args: Record<string, unknown>, deps: D
     }));
   }
   const res = await apiCall(deps, name, `${base}/status${key}`, undefined, ROOM_NOT_FOUND);
-  return "data" in res ? toolText(pretty(res.data)) : res;
+  // member names were chosen by whoever created the room
+  return "data" in res ? toolText(pretty({ note: UNTRUSTED, ...res.data })) : res;
 }
 
 const ROOM_TOOLS = new Set(["create_room", "send_message", "receive_messages", "room_status"]);

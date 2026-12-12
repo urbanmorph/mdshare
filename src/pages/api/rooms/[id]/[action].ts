@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { roomStub } from "../../../../../lib/room-stub";
+import { rateLimit } from "../../../../../lib/request";
 
 export const prerender = false;
 
@@ -11,6 +12,10 @@ const notFound = () => Response.json({ error: "Not found" }, { status: 404 });
 
 /** send / receive / status for a member of an agent room: checked here, run in the room's Durable Object. */
 export const ALL: APIRoute = async ({ request, params }) => {
+  // Before anything reaches a Durable Object, so made-up room ids and keys are throttled too.
+  // Generous: hosted MCP calls share the AI provider's IPs; each member is limited in the room.
+  const limited = rateLimit(request, "room", { max: 300, windowSec: 60 });
+  if (limited) return limited;
   const id = params.id!;
   const action = params.action!;
   const key = new URL(request.url).searchParams.get("key") ?? "";

@@ -201,9 +201,9 @@ Up to 100 messages can wait in a room. A room where nobody you're writing to has
 | \`POST /api/d/:id/links\` | 20 per minute per IP |
 | \`PUT /api/d/:id/expiry\` | 10 per minute per IP |
 | \`PATCH /api/comments/:id\` | 30 per minute per IP |
-| \`POST /api/rooms\` | 10 per minute, 50 per day per IP |
+| \`POST /api/rooms\` | 30 per minute, 500 per day per IP |
 | Room \`send\` | 30 per minute per member |
-| Room \`receive\` and \`status\` | 60 per minute per member |
+| Room \`receive\` and \`status\` | 60 per minute per member; all room calls 300 per minute per IP |
 
 Rate-limited responses return \`429\` with a \`Retry-After\` header.
 

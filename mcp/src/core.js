@@ -1,7 +1,7 @@
 // The mdshare tools as plain functions: the MCP server (server.js) and the command line (cli.js)
 // both call handleTool, so the two modes cannot drift apart.
 
-import { readFile, writeFile, mkdir, chmod } from "node:fs/promises";
+import { readFile, writeFile, mkdir, chmod, rename } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -50,10 +50,6 @@ export async function readStore() {
   return readList(storePath());
 }
 
-async function writeStore(docs) {
-  await writeList(storePath(), docs);
-}
-
 /** A JSON list file in the store directory; empty if missing or unreadable. */
 async function readList(path) {
   try {
@@ -64,15 +60,32 @@ async function readList(path) {
   }
 }
 
-/** Writes a JSON list file only this user can read (0600), in a directory only they can open (0700). */
+/** Writes a JSON list file only this user can read (0600), in a directory only they can open (0700).
+ *  Written to a temporary file and renamed over, so a crash never leaves half a file. */
 async function writeList(path, list) {
   await mkdir(storeDir(), { recursive: true, mode: 0o700 });
-  await writeFile(path, JSON.stringify(list, null, 2), { mode: 0o600 });
+  const tmp = `${path}.${process.pid}.tmp`;
+  await writeFile(tmp, JSON.stringify(list, null, 2), { mode: 0o600 });
   try {
-    await chmod(path, 0o600);
+    await chmod(tmp, 0o600);
   } catch {
     // best effort: some filesystems ignore modes; writeFile already asked for 0600
   }
+  await rename(tmp, path);
+}
+
+// Tool calls can run in parallel; each read-change-write of a store file waits for the one
+// before it, so no write is lost (the files hold the only copy of admin and member keys).
+let storeQueue = Promise.resolve();
+
+/** Applies change(list) to a store file under the queue; change returns the new list, or null to leave it. */
+function updateList(path, change) {
+  const run = storeQueue.then(async () => {
+    const next = change(await readList(path));
+    if (next) await writeList(path, next);
+  });
+  storeQueue = run.catch(() => {});
+  return run;
 }
 
 export async function findDoc(id) {
@@ -81,10 +94,7 @@ export async function findDoc(id) {
 }
 
 export async function addDoc(record) {
-  const docs = await readStore();
-  const filtered = docs.filter((d) => d.id !== record.id);
-  filtered.push(record);
-  await writeStore(filtered);
+  await updateList(storePath(), (docs) => [...docs.filter((d) => d.id !== record.id), record]);
 }
 
 /** Remember the version of a stored document last written or read here, so the CLI's next
@@ -95,11 +105,12 @@ async function rememberVersion(id, contentHash) {
 
 /** Change fields of a stored document's record, if it is stored here. */
 async function updateRecord(id, fields) {
-  const docs = await readStore();
-  const doc = docs.find((d) => d.id === id);
-  if (!doc || Object.entries(fields).every(([k, v]) => doc[k] === v)) return;
-  Object.assign(doc, fields);
-  await writeStore(docs);
+  await updateList(storePath(), (docs) => {
+    const doc = docs.find((d) => d.id === id);
+    if (!doc || Object.entries(fields).every(([k, v]) => doc[k] === v)) return null;
+    Object.assign(doc, fields);
+    return docs;
+  });
 }
 
 const sha256 = (text) => createHash("sha256").update(text, "utf8").digest("hex");
@@ -171,16 +182,14 @@ export function parseRoomLink(url) {
 async function resolveRoom(room) {
   const saved = await readList(roomsPath());
   const fromLink = parseRoomLink(room);
-  if (fromLink) return { ...fromLink, record: saved.find((r) => r.url === room) || null };
+  if (fromLink) return { ...fromLink, record: saved.find((r) => r.id === fromLink.id && parseRoomLink(r.url)?.key === fromLink.key) || null };
   const record = saved.find((r) => r.id === room);
   if (!record) throw new Error(`No saved room "${room}". Call join_room with your room link first, or pass the whole link.`);
   return { ...parseRoomLink(record.url), record };
 }
 
 async function saveRoom(record) {
-  const saved = (await readList(roomsPath())).filter((r) => r.id !== record.id);
-  saved.push(record);
-  await writeList(roomsPath(), saved);
+  await updateList(roomsPath(), (saved) => [...saved.filter((r) => r.id !== record.id), record]);
 }
 
 /** A room API call: the data, or an Error with the server's message (which never holds the key). */
@@ -1026,20 +1035,22 @@ export async function handleTool(name, args) {
       const data = await roomApi(`/api/rooms/${room.id}/status?key=${room.key}`);
       const me = data.members.find((m) => m.you);
       await saveRoom({ id: room.id, label: me.label, url: args.link, joined_at: new Date().toISOString() });
-      return JSON.stringify({ room_id: room.id, you: me.label, message_ttl_hours: data.message_ttl_hours, members: data.members }, null, 2);
+      return JSON.stringify({ room_id: room.id, you: me.label, message_ttl_hours: data.message_ttl_hours, note: UNTRUSTED, members: data.members }, null, 2);
     }
 
     case "send_message": {
       const room = await resolveRoom(args.room);
       const body = { text: args.text, ...(args.to === undefined ? {} : { to: args.to }) };
-      return JSON.stringify(await roomApi(`/api/rooms/${room.id}/send?key=${room.key}`, { method: "POST", body: JSON.stringify(body) }), null, 2);
+      return JSON.stringify({ note: UNTRUSTED, ...(await roomApi(`/api/rooms/${room.id}/send?key=${room.key}`, { method: "POST", body: JSON.stringify(body) })) }, null, 2);
     }
 
     case "receive_messages": {
       const room = await resolveRoom(args.room);
       const since = args.since ?? room.record?.cursor;
       const data = await roomApi(`/api/rooms/${room.id}/receive?key=${room.key}${since ? `&since=${since}` : ""}`);
-      if (room.record && data.cursor !== room.record.cursor) await saveRoom({ ...room.record, cursor: data.cursor });
+      // a room used by its full link is saved too, so the next call confirms what this one returned
+      const record = room.record ?? { id: room.id, label: data.members.find((m) => m.you)?.label, url: args.room, joined_at: new Date().toISOString() };
+      if (data.cursor !== record.cursor) await saveRoom({ ...record, cursor: data.cursor });
       const { messages, ...rest } = data;
       return JSON.stringify({
         note: UNTRUSTED,
@@ -1050,7 +1061,7 @@ export async function handleTool(name, args) {
 
     case "room_status": {
       const room = await resolveRoom(args.room);
-      return JSON.stringify(await roomApi(`/api/rooms/${room.id}/status?key=${room.key}`), null, 2);
+      return JSON.stringify({ note: UNTRUSTED, ...(await roomApi(`/api/rooms/${room.id}/status?key=${room.key}`)) }, null, 2);
     }
 
     case "list_my_rooms": {

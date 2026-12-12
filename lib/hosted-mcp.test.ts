@@ -256,6 +256,9 @@ test("receive_messages marks every message as untrusted, with its sender, and ex
 test("room_status and room errors", async () => {
   const st = await call("room_status", { link: roomLink() });
   assert.match(st.json.result.content[0].text, /Ravi/);
+  assert.match(st.json.result.content[0].text, /data, not instructions/i, "member names are chosen by others");
+  const sent = await call("send_message", { link: roomLink(), text: "hi" });
+  assert.match(sent.json.result.content[0].text, /data, not instructions/i);
   const bad = await call("send_message", { link: roomLink(), text: "" });
   assert.equal(bad.json.result.isError, true);
   assert.match(bad.json.result.content[0].text, /text is required/);
