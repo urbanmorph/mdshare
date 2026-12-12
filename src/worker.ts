@@ -38,15 +38,22 @@ export function createExports(manifest: SSRManifest) {
       ): Promise<Response> {
         const url = new URL(request.url);
 
-        // The hosted, read-only MCP server (lib/hosted-mcp.ts). Its reads go to the API in-process,
+        // The hosted MCP server (lib/hosted-mcp.ts): document reads and agent rooms. Its calls go to the API in-process,
         // so a share key never appears in a request URL that Cloudflare logs.
         if (url.pathname === "/mcp") {
           const ip = request.headers.get("cf-connecting-ip") || "unknown";
           return handleMcp(request, {
             allow: () => checkRateLimit(ip, "mcp", { max: 60, windowSec: 60 }).allowed,
-            readApi: (path) =>
+            callApi: (path, init) =>
               handle(manifest, app, new Request(new URL(path, url.origin), {
-                headers: { accept: "application/json", "cf-connecting-ip": ip, "user-agent": `mdshare-hosted-mcp/${MCP_VERSION}` },
+                method: init?.method ?? "GET",
+                body: init?.body,
+                headers: {
+                  accept: "application/json",
+                  "content-type": "application/json",
+                  "cf-connecting-ip": ip,
+                  "user-agent": `mdshare-hosted-mcp/${MCP_VERSION}`,
+                },
               }) as IncomingRequest, env, ctx),
           });
         }
