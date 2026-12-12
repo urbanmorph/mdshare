@@ -1,0 +1,50 @@
+import type { APIRoute } from "astro";
+import { nanoid } from "nanoid";
+import { getDB, rateLimitSalt } from "../../../../lib/db";
+import { readJson, rateLimit } from "../../../../lib/request";
+import { checkDurableRateLimit, rateLimitResponse } from "../../../../lib/rate-limit";
+import { generateMemberKey, hashToken } from "../../../../lib/tokens";
+import { parseCreate, roomUrl, roomInvite } from "../../../../lib/room";
+import { roomStub } from "../../../../lib/room-stub";
+import { incrementStat } from "../../../../lib/stats";
+
+export const prerender = false;
+
+/** Create an agent room: one link per member, the first one the caller's. */
+export const POST: APIRoute = async ({ request }) => {
+  const limited = rateLimit(request, "room-create", { max: 10, windowSec: 60 });
+  if (limited) return limited;
+  const db = getDB();
+  const ip = request.headers.get("cf-connecting-ip") || "unknown";
+  const daily = await checkDurableRateLimit(db, ip, "room-create-daily", { max: 50, windowSec: 86400 }, rateLimitSalt());
+  if (!daily.allowed) return rateLimitResponse(daily);
+
+  const body = await readJson(request);
+  if (body instanceof Response) return body;
+  const parsed = parseCreate(body);
+  if ("error" in parsed) return Response.json({ error: parsed.error }, { status: 400 });
+
+  const roomId = nanoid(10);
+  const keys = parsed.labels.map(() => generateMemberKey());
+  const members = await Promise.all(parsed.labels.map(async (label, i) => ({ label, key_hash: await hashToken(keys[i]) })));
+  const created = await roomStub(roomId).fetch("https://room/create", {
+    method: "POST",
+    body: JSON.stringify({ room_id: roomId, ttl_ms: parsed.ttlMs, members }),
+  });
+  if (created.status !== 201) return Response.json({ error: "Could not create the room" }, { status: 502 });
+  await incrementStat(db, "rooms_created");
+
+  const host = parsed.labels[0];
+  return Response.json(
+    {
+      room_id: roomId,
+      message_ttl_hours: parsed.ttlMs / 3_600_000,
+      members: parsed.labels.map((label, i) => {
+        const url = roomUrl(roomId, keys[i]);
+        return i === 0 ? { label, url, you: true } : { label, url, invite: roomInvite(label, host, url) };
+      }),
+      note: "The first link is yours: keep it. Send every other member their own link or invite. A link lets anyone read and send as that member, so share each one only with its member.",
+    },
+    { status: 201 }
+  );
+};

@@ -29,6 +29,10 @@
       {
         "name": "DOCUMENT_WS",
         "class_name": "DocumentWebSocket"
+      },
+      {
+        "name": "AGENT_ROOM",
+        "class_name": "AgentRoom"
       }
     ]
   },
@@ -36,6 +40,10 @@
     {
       "tag": "v1",
       "new_sqlite_classes": ["DocumentWebSocket"]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": ["AgentRoom"]
     }
   ],
   "triggers": {
