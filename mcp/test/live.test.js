@@ -209,3 +209,57 @@ test("listen --quiet asks the room what's unread: one line per burst, never the 
   room.onEnd("done");
   await done;
 });
+
+test("listen --quiet: one room lookup per burst; a failed lookup is noted on stderr and survived", async () => {
+  const out = [];
+  const err = [];
+  let room;
+  let calls = 0;
+  let fail = false;
+  const io = { out: (s) => out.push(s), err: (s) => err.push(s), connectRoom: (o) => ((room = o), { ack() {}, stop() {} }) };
+  globalThis.fetch = async () => {
+    calls++;
+    await new Promise((r) => setTimeout(r, 20));
+    if (fail) return new Response(JSON.stringify({ error: "Too many requests" }), { status: 429 });
+    return new Response(JSON.stringify({ messages: [msg(1), msg(2), msg(3)], expired: [] }), { status: 200 });
+  };
+  const done = run(["listen", `https://agents.mdshare.live/r/${ROOM}?key=${KEY}`, "--quiet"], io);
+  await until(() => room);
+  for (let i = 1; i <= 3; i++) room.onMessage(msg(i)); // a burst, e.g. the hello batch
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(out.length, 1);
+  assert.ok(calls <= 2, `one lookup per burst, not one per message (${calls})`);
+  fail = true;
+  room.onMessage(msg(4));
+  await new Promise((r) => setTimeout(r, 100));
+  assert.match(err.join(""), /couldn't check the room/);
+  fail = false;
+  room.onEnd("done");
+  assert.equal(await done, 1, "still running until the room ends it");
+});
+
+test("listen says on stdout when it stops for good, and that it shouldn't be restarted", async () => {
+  const out = [];
+  let room;
+  const io = { out: (s) => out.push(s), err() {}, connectRoom: (o) => ((room = o), { ack() {}, stop() {} }) };
+  const done = run(["listen", `https://agents.mdshare.live/r/${ROOM}?key=${KEY}`, "--quiet"], io);
+  await until(() => room);
+  room.onEnd("Replaced by a newer connection");
+  assert.equal(await done, 1);
+  assert.match(out.join(""), /Stopped watching: Replaced by a newer connection\. Don't restart this watcher\./);
+});
+
+test("listen takes the room from MDSHARE_ROOM, so a link's key stays out of the command line", async () => {
+  let room;
+  const io = { out() {}, err() {}, connectRoom: (o) => ((room = o), { ack() {}, stop() {} }) };
+  process.env.MDSHARE_ROOM = `https://agents.mdshare.live/r/${ROOM}?key=${KEY}`;
+  try {
+    const done = run(["listen", "--quiet"], io);
+    await until(() => room);
+    assert.equal(room.key, KEY);
+    room.onEnd("done");
+    await done;
+  } finally {
+    delete process.env.MDSHARE_ROOM;
+  }
+});

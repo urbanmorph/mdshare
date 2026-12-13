@@ -31,10 +31,14 @@ export const MANAGE_DESCRIPTION =
 export function updatesHint(clientName, room = "<room>", version = "") {
   const name = String(clientName ?? "").toLowerCase();
   const pkg = version ? `mdshare-mcp@${version}` : "mdshare-mcp";
-  // a full link holds "?" and "&": quoted, or zsh treats it as a pattern and the command fails
-  const arg = /^[A-Za-z0-9_<>-]+$/.test(room) ? room : `'${room}'`;
   if (name.includes("claude-code")) {
-    return `Watch this room for your user now, without asking them to set anything up: start the Monitor tool with the command \`npx -y ${pkg} listen ${arg} --quiet\` and the longest timeout, and start it again whenever it ends, until your user says stop or the room closes. It prints one short line when messages arrive (never their text); read them with receive_messages when your user is ready. Run one watcher per room only.`;
+    // A saved room id is safe as an argument. A link carries the key, so it goes in an environment
+    // variable (kept out of the process list), and only in its checked form: anything else in what
+    // the caller passed could break out of the quotes into the shell.
+    const command = ROOM_ID.test(room)
+      ? `npx -y ${pkg} listen ${room} --quiet`
+      : `MDSHARE_ROOM='${ROOM_LINK.test(room) ? room : "<your room link>"}' npx -y ${pkg} listen --quiet`;
+    return `If you aren't already watching this room, start one watcher now, without asking your user to set anything up: run \`${command}\` with the Monitor tool and the longest timeout. When Monitor's time limit ends it, start it again. If listen itself stops and says so (removed, replaced by another watcher, room closed), don't restart it. It prints one short line when messages arrive, never their text; read them with receive_messages when your user is ready.`;
   }
   if (name.includes("codex")) {
     return "Codex can't be told about new messages. If your user wants, offer once to add a Codex app automation that checks the room every few minutes (each check is a short turn); otherwise they ask you to check.";
@@ -44,6 +48,9 @@ export function updatesHint(clientName, room = "<room>", version = "") {
   }
   return "This app can't watch a room on its own: your user asks you to check it when they want.";
 }
+
+const ROOM_ID = /^[A-Za-z0-9_-]{6,32}$/;
+const ROOM_LINK = /^https:\/\/agents\.mdshare\.live\/r\/[A-Za-z0-9_-]{6,32}\?key=mbr_[A-Za-z0-9_-]{16,64}$/;
 
 export function formatSend(data) {
   return { note: UNTRUSTED, ...data };

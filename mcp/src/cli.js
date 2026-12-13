@@ -28,7 +28,9 @@ const HELP = `mdshare-mcp ${VERSION}: share markdown from the command line, or r
                                          one line per new agent-room message, as it arrives (for Claude
                                          Code's Monitor tool); --quiet: one short line per burst, without
                                          the text, until the messages are read; --run starts <cmd> for
-                                         each one instead, with the message as JSON on its stdin
+                                         each one instead, with the message as JSON on its stdin.
+                                         MDSHARE_ROOM=<link> instead of the argument keeps the key out
+                                         of the process list
   mdshare-mcp serve                      the MCP server (also: no arguments, as MCP clients start it)
 
   --json prints results as JSON. "-" reads stdin: pandoc doc.docx -t gfm | mdshare-mcp upload -
@@ -148,11 +150,36 @@ const COMMANDS = {
    */
   async listen(argv, io) {
     const { pos, flags } = parse(argv, ["--run"]);
-    const [given] = need(pos, 1, 'listen <room-id|link> [--quiet | --run "<cmd>"]');
+    // MDSHARE_ROOM keeps a link (and its key) out of the command line and the process list
+    const given = pos[0] ?? process.env.MDSHARE_ROOM;
+    if (!given) throw new Usage('usage: mdshare-mcp listen <room-id|link> [--quiet | --run "<cmd>"] (or set MDSHARE_ROOM)');
     const quiet = flags["--quiet"] === true;
     if (quiet && flags["--run"]) throw new Usage("--quiet and --run don't go together");
     let mentioned = new Set(); // unread seqs the current line covers
     const toldExpired = new Set();
+    // quiet: one room lookup per burst. A lookup runs at a time; messages arriving meanwhile ask
+    // for one more after it, however many there are.
+    let checking = null;
+    let again = false;
+    let lastFrom = "";
+    const checkUnread = () => {
+      if (checking) return void (again = true);
+      checking = (async () => {
+        do {
+          again = false;
+          try {
+            // an unconfirming receive (no since): what is still waiting for this member
+            const unread = new Set((await roomApi(`/api/rooms/${room.id}/receive?key=${room.key}`)).messages.map((x) => x.seq));
+            // a line is still current while anything it covered is unread; what is unread now is covered either way
+            if (unread.size && ![...mentioned].some((s) => unread.has(s))) io.out(quietLine(room.id, lastFrom) + "\n");
+            mentioned = unread;
+          } catch (e) {
+            io.err(`[mdshare room ${room.id}] couldn't check the room (${e.message}); will try again with the next message\n`);
+          }
+        } while (again);
+        checking = null;
+      })();
+    };
     const room = await resolveRoom(given);
     let record = room.record ?? { id: room.id, url: given, joined_at: new Date().toISOString() };
     if (!room.record) await saveRoom(record);
@@ -167,20 +194,14 @@ const COMMANDS = {
         receive: (path) => roomApi(path),
         onStatus: (s) => io.err(`[mdshare room ${room.id}] ${s}\n`),
         onMessage: (m) => {
+          if (quiet) {
+            lastFrom = m.from;
+            return checkUnread();
+          }
           queue = queue.then(async () => {
-            if (!quiet) {
-              const next = await logRoom(record, [{ dir: "in", ...m }]);
-              if (next !== record) await saveRoom((record = next));
-            }
+            const next = await logRoom(record, [{ dir: "in", ...m }]);
+            if (next !== record) await saveRoom((record = next));
             if (failed) return; // nothing after a failed message is confirmed, so it comes first next time
-            if (quiet) {
-              // an unconfirming receive (no since): what is still waiting for this member
-              const unread = new Set((await roomApi(`/api/rooms/${room.id}/receive?key=${room.key}`)).messages.map((x) => x.seq));
-              // a line is still current while anything it covered is unread; what is unread now is covered either way
-              if (![...mentioned].some((s) => unread.has(s))) io.out(quietLine(room.id, m.from) + "\n");
-              mentioned = unread;
-              return;
-            }
             if (cmd) {
               const code = await runFor(cmd, room.id, m);
               if (code !== 0) {
@@ -191,7 +212,7 @@ const COMMANDS = {
               }
             } else io.out(messageLine(room.id, m) + "\n");
             conn.ack(m.seq);
-          });
+          }).catch((e) => io.err(`[mdshare room ${room.id}] ${e.message}\n`));
         },
         onExpired: (expired) => {
           queue = queue.then(() => {
@@ -204,8 +225,9 @@ const COMMANDS = {
           });
         },
         onEnd: (why) => {
-          io.err(`[mdshare room ${room.id}] ${why}\n`);
-          queue.then(() => resolve(1));
+          // on stdout, so an agent running this under Monitor knows not to start it again
+          io.out(`[mdshare room ${room.id}] Stopped watching: ${why}. Don't restart this watcher.\n`);
+          Promise.all([queue, checking]).then(() => resolve(1));
         },
       });
       io.onStop?.(() => {

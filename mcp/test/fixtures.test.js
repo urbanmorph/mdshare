@@ -29,7 +29,7 @@ for (const c of fixture.cases) {
     const { key, ...request } = seen.at(-1);
     assert.equal(key, fixture.key);
     assert.deepEqual(request, c.request);
-    const expected = JSON.parse(JSON.stringify(c.result).replaceAll("{roomarg}", fixture.room_id).replaceAll("{room}", fixture.room_id).replaceAll("{version}", VERSION));
+    const expected = JSON.parse(JSON.stringify(c.result).replaceAll("{watchcmd}", `npx -y mdshare-mcp@${VERSION} listen ${fixture.room_id} --quiet`));
     assert.deepEqual(out, expected);
   });
 }

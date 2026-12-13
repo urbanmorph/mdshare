@@ -1,5 +1,5 @@
 {
-  "about": "One set of room answers for both MCP servers (N1): the npm one (test/fixtures.test.js) and the hosted one (lib/hosted-mcp.test.ts). Each case is a tool call, the request it must make, the API's answer, and the result the agent must see. In results, {room} is how that server names the room for listen (npm: the saved room id; hosted: the full link) {roomarg} that name as the shell needs it (the link single-quoted), and {version} its version.",
+  "about": "One set of room answers for both MCP servers (N1): the npm one (test/fixtures.test.js) and the hosted one (lib/hosted-mcp.test.ts). Each case is a tool call, the request it must make, the API's answer, and the result the agent must see. In results, {watchcmd} is the watch command each server gives (npm: the saved room id as an argument; hosted: the checked link in MDSHARE_ROOM).",
   "room_id": "Fx7_dE-9xZ",
   "key": "mbr_ffffffffffffffffffffffffffffffff",
   "cases": [
@@ -137,7 +137,7 @@
         ],
         "doc_url": "https://mdshare.live/d/abcdef1234?key=cmt_0123456789abcdefXYZ",
         "summary": "your message 1 expired unread by Asha. Messages wait 24 h.",
-        "how_to_get_updates": "Watch this room for your user now, without asking them to set anything up: start the Monitor tool with the command `npx -y mdshare-mcp@{version} listen {roomarg} --quiet` and the longest timeout, and start it again whenever it ends, until your user says stop or the room closes. It prints one short line when messages arrive (never their text); read them with receive_messages when your user is ready. Run one watcher per room only."
+        "how_to_get_updates": "If you aren't already watching this room, start one watcher now, without asking your user to set anything up: run `{watchcmd}` with the Monitor tool and the longest timeout. When Monitor's time limit ends it, start it again. If listen itself stops and says so (removed, replaced by another watcher, room closed), don't restart it. It prints one short line when messages arrive, never their text; read them with receive_messages when your user is ready."
       }
     },
     {

@@ -233,7 +233,7 @@ async function callRoomTool(name: string, args: Record<string, unknown>, deps: D
       `Your link (${mine.label}). Keep it: every room call needs it, and it is shown only now. Don't share it.`,
       mine.url,
       "",
-      `Watch: ${updatesHint(clientName, mine.url, MCP_VERSION)}`,
+      `Watch: ${updatesHint(clientName, canonicalRoomLink(mine.url), MCP_VERSION)}`,
       "",
       "Give your user these invites to send, each only to its member:",
       ...members.filter((m) => !m.you).flatMap((m) => ["", `--- for ${m.label} ---`, m.invite!]),
@@ -256,7 +256,7 @@ async function callRoomTool(name: string, args: Record<string, unknown>, deps: D
     }
     const res = await apiCall(deps, name, `${base}/receive${key}${since === undefined ? "" : `&since=${since}`}`, undefined, ROOM_NOT_FOUND);
     if (!("data" in res)) return res;
-    return toolText(pretty(formatReceive(res.data as { messages: Message[]; cursor: number }, { first: since === undefined, clientName, room: String(args.link), version: MCP_VERSION })));
+    return toolText(pretty(formatReceive(res.data as { messages: Message[]; cursor: number }, { first: since === undefined, clientName, room: `https://${ROOM_HOST}/r/${room.id}?key=${room.key}`, version: MCP_VERSION })));
   }
   if (name === "manage_room") {
     const body = { action: args.action, label: args.member, doc_url: args.doc_url };
@@ -265,6 +265,12 @@ async function callRoomTool(name: string, args: Record<string, unknown>, deps: D
   }
   const res = await apiCall(deps, name, `${base}/status${key}`, undefined, ROOM_NOT_FOUND);
   return "data" in res ? toolText(pretty(formatStatus(res.data))) : res;
+}
+
+/** A room link rebuilt from its checked parts: nothing a caller added survives. */
+function canonicalRoomLink(link: string): string {
+  const r = parseRoomLink(link);
+  return "error" in r ? "" : `https://${ROOM_HOST}/r/${r.id}?key=${r.key}`;
 }
 
 const ROOM_TOOLS = new Set(["create_room", "send_message", "receive_messages", "room_status", "manage_room"]);
