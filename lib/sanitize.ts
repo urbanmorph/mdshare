@@ -2,6 +2,7 @@ import { unified } from "unified";
 import remarkParse from "remark-parse";
 import remarkStringify from "remark-stringify";
 import type { Root, Node, Link, Image, Definition } from "mdast";
+import { sha256Hex } from "./hash.ts";
 
 const ALLOWED_PROTOCOLS = ["http:", "https:", "mailto:"];
 const MAX_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
@@ -244,9 +245,5 @@ export function titleFrom(content: string): string | null {
  * Compute SHA-256 hash of content for change detection.
  */
 export async function contentHash(content: string): Promise<string> {
-  const encoder = new TextEncoder();
-  const data = encoder.encode(content);
-  const hashBuffer = await crypto.subtle.digest("SHA-256", data);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
+  return sha256Hex(content);
 }

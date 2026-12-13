@@ -1,3 +1,4 @@
+import { sha256Hex } from "./hash.ts";
 /**
  * Simple in-memory rate limiter using Cloudflare Workers global scope.
  * Tracks request counts per IP with a sliding window.
@@ -70,9 +71,7 @@ export function checkRateLimit(
  * secret; without it the IP is still hashed (with an empty salt), never stored.
  */
 export async function rateLimitKey(action: string, ip: string, salt: string | undefined): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${salt ?? ""}:${ip}`));
-  const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
-  return `${action}:${hex}`;
+  return `${action}:${await sha256Hex(`${salt ?? ""}:${ip}`)}`;
 }
 
 /**

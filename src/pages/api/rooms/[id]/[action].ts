@@ -3,12 +3,12 @@ import { roomStub } from "../../../../../lib/room-stub";
 import { rateLimit } from "../../../../../lib/request";
 import { isSessionGone } from "../../../../../lib/ws-errors";
 import { roomRestarting } from "../../../../../lib/room-stub";
+import { METHOD } from "../../../../../lib/room-api";
 import { ROOM_ID, MEMBER_KEY, clientOf } from "../../../../../lib/room";
 import { generateMemberKey } from "../../../../../lib/tokens";
 
 export const prerender = false;
 
-const METHOD: Record<string, string> = { send: "POST", receive: "GET", status: "GET", manage: "POST" };
 const MAX_BODY = 64 * 1024;
 const notFound = () => Response.json({ error: "Not found" }, { status: 404 });
 
@@ -21,7 +21,7 @@ export const ALL: APIRoute = async ({ request, params }) => {
   const id = params.id!;
   const action = params.action!;
   const key = new URL(request.url).searchParams.get("key") ?? "";
-  if (!ROOM_ID.test(id) || !MEMBER_KEY.test(key) || METHOD[action] !== request.method) return notFound();
+  if (!ROOM_ID.test(id) || !MEMBER_KEY.test(key) || (METHOD as Record<string, string>)[action] !== request.method) return notFound();
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) {
     return Response.json({ error: "Request too large" }, { status: 413 });
   }

@@ -15,7 +15,8 @@ const LIMITS = {
   manage: { max: 30, windowSec: 60 },
 } as const;
 type Action = keyof typeof LIMITS;
-const METHOD: Record<Action, string> = { send: "POST", receive: "GET", status: "GET", manage: "POST" };
+/** The HTTP method of each room action (the public route checks it too). */
+export const METHOD: Record<Action, string> = { send: "POST", receive: "GET", status: "GET", manage: "POST" };
 const CLIENTS = new Set<Client>(["claude", "chatgpt", "codex", "cursor", "other"]);
 
 /** What the Durable Object does after a room call: push to live connections, close them, delete the room. */

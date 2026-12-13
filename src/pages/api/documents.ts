@@ -6,14 +6,14 @@ import { encryptToken } from "../../../lib/token-crypto";
 import { sanitizeMarkdown, contentHash, validateIsText, sanitizeTitle, titleFrom } from "../../../lib/sanitize";
 import { checkRateLimit, checkDurableRateLimit, rateLimitResponse } from "../../../lib/rate-limit";
 import { incrementStatStatement } from "../../../lib/stats";
-import { decodeHeader } from "../../../lib/request";
+import { decodeHeader, clientIp } from "../../../lib/request";
 import { documentSource } from "../../../lib/document-source";
 
 export const prerender = false;
 
 export const POST: APIRoute = async ({ request }) => {
   const t0 = Date.now();
-  const ip = request.headers.get("cf-connecting-ip") || "unknown";
+  const ip = clientIp(request);
   const db = getDB();
 
   // Cheap first line: per-isolate burst guard (no DB hit).

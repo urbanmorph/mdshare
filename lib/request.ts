@@ -66,12 +66,17 @@ export function parseFutureDate(
 }
 
 /** The per-isolate rate limit for this client and action: null while allowed, else the 429. */
+/** The caller's IP as Cloudflare reports it, or "unknown" (local dev). Hashed before any use in storage. */
+export function clientIp(request: Request): string {
+  return request.headers.get("cf-connecting-ip") || "unknown";
+}
+
 export function rateLimit(
   request: Request,
   action: string,
   config: { max: number; windowSec: number }
 ): Response | null {
-  const ip = request.headers.get("cf-connecting-ip") || "unknown";
+  const ip = clientIp(request);
   const result = checkRateLimit(ip, action, config);
   return result.allowed ? null : rateLimitResponse(result);
 }

@@ -1,4 +1,5 @@
 import { nanoid, customAlphabet } from "nanoid";
+import { sha256Hex } from "./hash.ts";
 
 // The last character is never "_" or "-": Markdown renderers and terminal auto-linkers drop
 // those from the end of a URL, and the clicked link then opens a 404.
@@ -34,11 +35,7 @@ function keyWithPrefix(prefix: string): string {
  * SHA-256 hash a token for storage.
  */
 export async function hashToken(token: string): Promise<string> {
-  const encoder = new TextEncoder();
-  const data = encoder.encode(token);
-  const hashBuffer = await crypto.subtle.digest("SHA-256", data);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
+  return sha256Hex(token);
 }
 
 /**

@@ -6,7 +6,6 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { UNTRUSTED, ROOM_PROPS, MANAGE_DESCRIPTION, formatSend, formatReceive, formatStatus, formatManage, updatesHint } from "./room-format.js";
-import { connectRoom } from "./live.js";
 
 export const VERSION = "1.8.2";
 // MDSHARE_URL points at another server (a local `npm run dev` for testing); read at call time.
@@ -151,6 +150,13 @@ async function resolveKey(documentId, providedKey) {
   if (!documentId) return null;
   const doc = await findDoc(documentId);
   return doc?.admin_key || null;
+}
+
+/** The key for a document tool: the one given, or the stored admin key; else a clear error. */
+async function requireKey(args) {
+  const key = await resolveKey(args.document_id, args.key);
+  if (!key) throw new Error(noKeyMessage(args.document_id));
+  return key;
 }
 
 function stripAdminFields(doc) {
@@ -849,8 +855,7 @@ export async function handleTool(name, args) {
     }
 
     case "update_document": {
-      const key = await resolveKey(args.document_id, args.key);
-      if (!key) throw new Error(noKeyMessage(args.document_id));
+      const key = await requireKey(args);
       let body;
       let usedFilePath = false;
       if (args.file_path) {
@@ -882,8 +887,7 @@ export async function handleTool(name, args) {
     }
 
     case "patch_document": {
-      const key = await resolveKey(args.document_id, args.key);
-      if (!key) throw new Error(noKeyMessage(args.document_id));
+      const key = await requireKey(args);
       let operations;
       let usedFilePath = false;
       if (args.file_path) {
@@ -934,8 +938,7 @@ export async function handleTool(name, args) {
     }
 
     case "generate_link": {
-      const key = await resolveKey(args.document_id, args.key);
-      if (!key) throw new Error(noKeyMessage(args.document_id));
+      const key = await requireKey(args);
       const { data } = await api(
         `/api/d/${seg(args.document_id)}/links?key=${key}`,
         {
@@ -951,15 +954,13 @@ export async function handleTool(name, args) {
     }
 
     case "list_links": {
-      const key = await resolveKey(args.document_id, args.key);
-      if (!key) throw new Error(noKeyMessage(args.document_id));
+      const key = await requireKey(args);
       const { data } = await api(`/api/d/${seg(args.document_id)}/links?key=${key}`);
       return JSON.stringify(data, null, 2);
     }
 
     case "revoke_link": {
-      const key = await resolveKey(args.document_id, args.key);
-      if (!key) throw new Error(noKeyMessage(args.document_id));
+      const key = await requireKey(args);
       const { data } = await api(
         `/api/links/${seg(args.link_token)}?key=${key}`,
         {
@@ -971,8 +972,7 @@ export async function handleTool(name, args) {
     }
 
     case "set_expiry": {
-      const key = await resolveKey(args.document_id, args.key);
-      if (!key) throw new Error(noKeyMessage(args.document_id));
+      const key = await requireKey(args);
       const { status, data } = await api(
         `/api/d/${seg(args.document_id)}/expiry?key=${key}`,
         {
@@ -985,15 +985,13 @@ export async function handleTool(name, args) {
     }
 
     case "list_comments": {
-      const key = await resolveKey(args.document_id, args.key);
-      if (!key) throw new Error(noKeyMessage(args.document_id));
+      const key = await requireKey(args);
       const { data } = await api(`/api/d/${seg(args.document_id)}/comments?key=${key}`);
       return JSON.stringify(data && typeof data === "object" && Array.isArray(data.comments) ? { note: UNTRUSTED, ...data } : data, null, 2);
     }
 
     case "post_comment": {
-      const key = await resolveKey(args.document_id, args.key);
-      if (!key) throw new Error(noKeyMessage(args.document_id));
+      const key = await requireKey(args);
       const body = {
         content: args.content,
         author_name: args.author_name || "AI Assistant",
@@ -1017,8 +1015,7 @@ export async function handleTool(name, args) {
     }
 
     case "get_versions": {
-      const key = await resolveKey(args.document_id, args.key);
-      if (!key) throw new Error(noKeyMessage(args.document_id));
+      const key = await requireKey(args);
       const { data } = await api(`/api/d/${seg(args.document_id)}/versions?key=${key}`);
       return JSON.stringify(data, null, 2);
     }

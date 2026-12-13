@@ -1,3 +1,4 @@
+import { sha256Hex } from "./hash.ts";
 // The server side of "Recent documents" sync (lib/keyring.ts is the browser
 // side). It stores an encrypted blob per keyring id and can't read it or tell
 // whose it is. The write key is kept only as a SHA-256 hash and gates update and
@@ -31,10 +32,7 @@ export interface KeyringStore {
 
 const err = (status: number, error: string) => Response.json({ error }, { status });
 
-async function hashKey(key: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
+const hashKey = sha256Hex;
 
 // Constant-time hex compare (both are SHA-256 hex, same length when valid).
 function sameHash(a: string, b: string): boolean {
