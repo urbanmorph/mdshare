@@ -19,6 +19,7 @@ import { LINK_HEADER, LINK_EXPIRES_HEADER, DOC_EXPIRES_HEADER } from "../lib/bro
 import { handleMcp } from "../lib/hosted-mcp";
 import { checkRateLimit } from "../lib/rate-limit";
 import { ROOM_ID, clientOf } from "../lib/room";
+import { roomRestarting } from "../lib/room-stub";
 export { DocumentWebSocket, AgentRoom };
 
 interface Env {
@@ -72,7 +73,13 @@ export function createExports(manifest: SSRManifest) {
             return Response.json({ error: "Too many requests" }, { status: 429 });
           }
           if (!ROOM_ID.test(live[1])) return Response.json({ error: "Not found" }, { status: 404 });
-          return env.AGENT_ROOM.get(env.AGENT_ROOM.idFromName(live[1])).fetch(request);
+          try {
+            return await env.AGENT_ROOM.get(env.AGENT_ROOM.idFromName(live[1])).fetch(request);
+          } catch (err) {
+            // the room restarted under the upgrade (a deploy, maintenance): the client reconnects
+            if (isSessionGone(err)) return roomRestarting();
+            throw err;
+          }
         }
 
         // Intercept WebSocket upgrades before they reach Astro

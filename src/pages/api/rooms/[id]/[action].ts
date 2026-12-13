@@ -1,10 +1,10 @@
 import type { APIRoute } from "astro";
 import { roomStub } from "../../../../../lib/room-stub";
 import { rateLimit } from "../../../../../lib/request";
+import { isSessionGone } from "../../../../../lib/ws-errors";
+import { roomRestarting } from "../../../../../lib/room-stub";
 import { ROOM_ID, MEMBER_KEY, clientOf } from "../../../../../lib/room";
 import { generateMemberKey } from "../../../../../lib/tokens";
-import { checkDocLink } from "../../../../../lib/room-doc";
-import { getDB } from "../../../../../lib/db";
 
 export const prerender = false;
 
@@ -28,20 +28,19 @@ export const ALL: APIRoute = async ({ request, params }) => {
   // content-length can be absent (chunked), so the body read is capped too
   let body = request.method === "POST" ? await request.text() : undefined;
   if (body !== undefined && body.length > MAX_BODY) return Response.json({ error: "Request too large" }, { status: 413 });
-  if (action === "manage") {
-    body = manageBody(body!);
-    const { action: act, doc_url } = JSON.parse(body) ?? {};
-    if (act === "set_doc" && doc_url) {
-      const doc = await checkDocLink(getDB(), doc_url);
-      if ("error" in doc) return Response.json({ error: doc.error }, { status: 400 });
-    }
-  }
+  if (action === "manage") body = manageBody(body!); // the room checks a doc_url, after the creator check
   const since = new URL(request.url).searchParams.get("since");
-  return roomStub(id).fetch(`https://room/${action}${since !== null ? `?since=${encodeURIComponent(since)}` : ""}`, {
-    method: request.method,
-    headers: { "x-room-key": key, "x-room-client": clientOf(`${request.headers.get("x-room-client") ?? ""} ${request.headers.get("user-agent") ?? ""}`) },
-    body,
-  });
+  try {
+    return await roomStub(id).fetch(`https://room/${action}${since !== null ? `?since=${encodeURIComponent(since)}` : ""}`, {
+      method: request.method,
+      headers: { "x-room-key": key, "x-room-client": clientOf(`${request.headers.get("x-room-client") ?? ""} ${request.headers.get("user-agent") ?? ""}`) },
+      body,
+    });
+  } catch (err) {
+    // the room's Durable Object restarted under the request (a deploy, Cloudflare maintenance): retry
+    if (isSessionGone(err)) return roomRestarting();
+    throw err;
+  }
 };
 
 /** Only the fields a host action takes; a new member's key is always made here, never by the caller. */

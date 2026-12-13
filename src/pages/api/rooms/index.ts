@@ -5,7 +5,8 @@ import { readJson, rateLimit } from "../../../../lib/request";
 import { checkDurableRateLimit, rateLimitResponse } from "../../../../lib/rate-limit";
 import { generateMemberKey, hashToken } from "../../../../lib/tokens";
 import { parseCreate, roomUrl, roomInvite } from "../../../../lib/room";
-import { roomStub } from "../../../../lib/room-stub";
+import { roomStub, roomRestarting } from "../../../../lib/room-stub";
+import { isSessionGone } from "../../../../lib/ws-errors";
 import { incrementStat } from "../../../../lib/stats";
 import { checkDocLink } from "../../../../lib/room-doc";
 
@@ -38,12 +39,19 @@ export const POST: APIRoute = async ({ request }) => {
   const roomId = nanoid(10);
   const keys = parsed.labels.map(() => generateMemberKey());
   const members = await Promise.all(parsed.labels.map(async (label, i) => ({ label, key_hash: await hashToken(keys[i]) })));
-  const created = await roomStub(roomId).fetch("https://room/create", {
-    method: "POST",
-    body: JSON.stringify({ room_id: roomId, ttl_ms: parsed.ttlMs, doc_url: parsed.docUrl, members }),
-  });
+  let created: Response;
+  try {
+    created = await roomStub(roomId).fetch("https://room/create", {
+      method: "POST",
+      body: JSON.stringify({ room_id: roomId, ttl_ms: parsed.ttlMs, doc_url: parsed.docUrl, members }),
+    });
+  } catch (err) {
+    if (isSessionGone(err)) return roomRestarting();
+    throw err;
+  }
   if (created.status !== 201) return Response.json({ error: "Could not create the room" }, { status: 502 });
-  await incrementStat(db, "rooms_created");
+  // the room exists now: a failed count must not answer 500 (the client would retry and make another)
+  await incrementStat(db, "rooms_created").catch((err) => console.error("rooms_created count failed", String(err)));
 
   const host = parsed.labels[0];
   return Response.json(
