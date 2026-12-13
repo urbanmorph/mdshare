@@ -67,3 +67,8 @@ mdshare is deliberately minimal. The core value is: upload markdown, get a link,
 The project uses its own Cloudflare API token (separate from other projects).
 Store in `.dev.vars` for local dev. CI/CD uses GitHub secrets.
 Prefix wrangler commands with the token: `CLOUDFLARE_API_TOKEN=... npx wrangler ...`
+
+`agents.mdshare.live` only serves rooms: a Cloudflare redirect rule (zone mdshare.live, Single Redirects)
+sends its root to `/agent-rooms` and every other page to mdshare.live. The rule's source of truth is
+`ops/agents-redirect.ruleset.json`; apply changes with a PUT to the zone's
+`rulesets/phases/http_request_dynamic_redirect/entrypoint` (token needs Zone > Single Redirect > Edit).
