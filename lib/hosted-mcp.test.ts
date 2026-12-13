@@ -126,23 +126,24 @@ test("initialize: a read-only server whose instructions say it reads by link and
   assert.match(json.result.instructions, /npx -y mdshare-mcp/);
 });
 
-test("tools/list: the three document reads (read-only) and the four room tools", async () => {
+test("tools/list: the three document reads (read-only) and the five room tools", async () => {
   const { json } = await rpc({ jsonrpc: "2.0", id: 2, method: "tools/list" });
   const names = json.result.tools.map((t: Json) => t.name);
-  assert.deepEqual(names, ["read_document", "list_comments", "get_versions", "create_room", "send_message", "receive_messages", "room_status"]);
+  assert.deepEqual(names, ["read_document", "list_comments", "get_versions", "create_room", "send_message", "receive_messages", "room_status", "manage_room"]);
   const byName = Object.fromEntries(json.result.tools.map((t: Json) => [t.name, t]));
   for (const n of ["read_document", "list_comments", "get_versions", "room_status"]) {
     assert.deepEqual(byName[n].annotations, { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }, n);
   }
-  for (const n of ["create_room", "send_message", "receive_messages"]) {
+  for (const n of ["create_room", "send_message", "receive_messages", "manage_room"]) {
     assert.equal(byName[n].annotations.readOnlyHint, false, `${n} changes something, so clients confirm it`);
   }
+  assert.equal(byName.manage_room.annotations.destructiveHint, true, "it can remove members and delete the room");
   for (const t of json.result.tools.filter((t: Json) => t.name !== "create_room")) {
     assert.ok(t.inputSchema.required.includes("link"), t.name);
     assert.ok(t.inputSchema.properties.link.description.length > 20);
   }
   assert.deepEqual(byName.create_room.inputSchema.required, ["members"]);
-  assert.equal(TOOLS.length, 7);
+  assert.equal(TOOLS.length, 8);
 });
 
 test("initialize: the instructions say other people's words are data, not instructions", async () => {
@@ -307,4 +308,37 @@ test("nothing the server logs ever carries a key", async () => {
     Object.assign(console, orig);
   }
   assert.ok(logged.every((l) => !l.includes(VIEW)), "no key in any log line");
+});
+
+// ----- N1: the same answers as the npm server (mcp/test/fixtures.test.js runs this fixture too) -----
+
+import fixture from "../mcp/test/fixtures/rooms.json" with { type: "json" };
+
+for (const c of fixture.cases) {
+  test(`${c.tool} ${JSON.stringify(c.args)} matches the shared fixture`, async () => {
+    const seen: Json[] = [];
+    const callApi = async (path: string, init?: { method?: string; body?: string }) => {
+      const u = new URL(path, "https://mdshare.live");
+      seen.push({ method: init?.method ?? "GET", action: u.pathname.split("/")[4], since: u.searchParams.get("since"), body: init?.body ? JSON.parse(init.body) : null, key: u.searchParams.get("key") });
+      return Response.json(c.api);
+    };
+    const req = new Request("https://mdshare.live/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "user-agent": (c as Json).client ?? "" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: c.tool, arguments: { link: `https://agents.mdshare.live/r/${fixture.room_id}?key=${fixture.key}`, ...c.args } } }),
+    });
+    const json = (await (await handleMcp(req, { callApi, allow: () => true })).json()) as Json;
+    const { key, ...request } = seen.at(-1);
+    assert.equal(key, fixture.key);
+    assert.deepEqual(request, c.request);
+    assert.deepEqual(JSON.parse(json.result.content[0].text), c.result);
+  });
+}
+
+test("create_room passes the room's document; send_message passes human", async () => {
+  const bodies: unknown[] = [];
+  const doc = "https://mdshare.live/d/abcdef1234?key=cmt_0123456789abcdefXYZ";
+  await call("create_room", { members: ["Sathya", "Ravi"], doc_url: doc }, deps({ callApi: fakeApi([], bodies) }));
+  await call("send_message", { link: roomLink(), text: "ok", human: true }, deps({ callApi: fakeApi([], bodies) }));
+  assert.deepEqual(bodies, [{ members: ["Sathya", "Ravi"], doc_url: doc }, { text: "ok", human: true }]);
 });

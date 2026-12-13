@@ -1,32 +1,176 @@
 import { DurableObject } from "cloudflare:workers";
-import { Room } from "../lib/room";
-import { roomRequest } from "../lib/room-api";
+import { Room, ROOM_STATS } from "../lib/room";
+import { memberOf, roomRequest, type Effects } from "../lib/room-api";
+import { checkRateLimit } from "../lib/rate-limit";
+import { incrementStatStatement } from "../lib/stats";
+
+/** idx is null until the socket says hello with a key; `more` while a batch is still waiting. */
+type Attachment = { idx: number | null; at: number; more?: boolean };
+/** Live connections per room, and per member: a couple each is plenty. */
+const MAX_SOCKETS = 16;
+const PER_MEMBER = 2;
+/** A socket that hasn't said hello by then is closed, so strangers can't fill the room. */
+const HELLO_MS = 10_000;
+const PING = '{"type":"ping"}';
 
 /**
  * One agent room (lib/room.ts) in its own SQLite storage. Requests come only from the public
- * routes (src/pages/api/rooms/). An alarm expires messages and deletes the room once it has been
- * quiet long enough, so nothing outlives its lifetime even if nobody calls again.
+ * routes (src/pages/api/rooms/, and the live upgrade in src/worker.ts). An alarm expires messages,
+ * sends the usage counts to D1, and deletes the room once it has been quiet long enough, so
+ * nothing outlives its lifetime even if nobody calls again.
+ *
+ * Live connections (R8) use the Hibernation API: the object sleeps between messages, and
+ * keep-alive pings are answered without waking it. The member's key arrives in the first
+ * message, never in the URL. A connection receives each new message the moment it's sent, but
+ * confirming is still explicit ({"type":"ack","since":N}), so a client that drops a message gets it again.
  */
-export class AgentRoom extends DurableObject {
+export class AgentRoom extends DurableObject<{ DB: D1Database }> {
   private room = new Room(this.ctx.storage.sql);
+
+  constructor(ctx: DurableObjectState, env: { DB: D1Database }) {
+    super(ctx, env);
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, '{"type":"pong"}'));
+  }
 
   async fetch(request: Request): Promise<Response> {
     const now = Date.now();
-    const response = await roomRequest(this.room, this.ctx.id.toString(), request, now);
-    if (this.room.exists()) {
-      const { nextAt } = this.room.nextWake(now);
-      if (nextAt !== null) await this.ctx.storage.setAlarm(nextAt);
+    if (request.headers.get("Upgrade") === "websocket") {
+      const [client, server] = Object.values(new WebSocketPair());
+      if (!this.room.exists()) {
+        // closed with a code the client knows is final, so it stops reconnecting
+        server.accept();
+        server.close(4004, "Not found");
+        return new Response(null, { status: 101, webSocket: client });
+      }
+      for (const ws of this.sockets()) {
+        const a = ws.deserializeAttachment() as Attachment;
+        if (a.idx === null && now - a.at > HELLO_MS) ws.close(4008, "Say hello with your key first");
+      }
+      if (this.sockets().length >= MAX_SOCKETS) return Response.json({ error: "Too many connections" }, { status: 429 });
+      this.ctx.acceptWebSocket(server);
+      server.serializeAttachment({ idx: null, at: now } satisfies Attachment);
+      return new Response(null, { status: 101, webSocket: client });
     }
+    this.syncSockets();
+    const response = await roomRequest(this.room, this.room.exists() ? this.room.roomId() : "", request, now, this.effects());
+    await this.schedule(now);
     return response;
   }
 
-  async alarm(): Promise<void> {
-    const { deleteAll, nextAt } = this.room.sweep(Date.now());
-    if (deleteAll) {
-      await this.ctx.storage.deleteAll();
-      this.room = new Room(this.ctx.storage.sql);
-    } else if (nextAt !== null) {
-      await this.ctx.storage.setAlarm(nextAt);
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    if (typeof message !== "string" || message.length > 2048) return ws.close(1009, "Message too large");
+    let msg: { type?: string; key?: unknown; since?: unknown };
+    try {
+      msg = JSON.parse(message);
+    } catch {
+      return ws.close(1003, "Send JSON");
     }
+    const now = Date.now();
+    const since = Number.isSafeInteger(msg.since) && (msg.since as number) > 0 ? (msg.since as number) : 0;
+    const att = ws.deserializeAttachment() as Attachment;
+    const idx = att.idx;
+
+    if (msg.type === "hello" && idx === null) {
+      const me = await memberOf(this.room, typeof msg.key === "string" ? msg.key : null);
+      if (!me) return ws.close(4004, "Not found");
+      // a member's oldest connections make way for a new one
+      const theirs = this.sockets()
+        .map((s) => ({ s, a: s.deserializeAttachment() as Attachment }))
+        .filter((x) => x.s !== ws && x.a.idx === me.idx)
+        .sort((x, y) => x.a.at - y.a.at) // getWebSockets() isn't in any order
+        .map((x) => x.s);
+      for (const old of theirs.slice(0, Math.max(0, theirs.length - PER_MEMBER + 1))) old.close(4009, "Replaced by a newer connection");
+      this.room.expire(now);
+      const batch = this.room.receive(me, since, now);
+      ws.serializeAttachment({ idx: me.idx, at: att.at, more: batch.has_more } satisfies Attachment);
+      ws.send(JSON.stringify({ type: "messages", ...batch }));
+    } else if (msg.type === "ack" && idx !== null) {
+      const me = this.memberAt(idx);
+      if (!me) return ws.close(4003, "Removed from the room");
+      if (!checkRateLimit(`${this.room.roomId()}:${idx}`, "room-receive", { max: 60, windowSec: 60 }).allowed) return;
+      this.room.touch(idx, now);
+      if (since) this.room.confirm(me, since, now);
+      // more than one batch was waiting: send the next once this one is confirmed
+      if (att.more) {
+        const batch = this.room.receive(me, 0, now);
+        ws.serializeAttachment({ ...att, more: batch.has_more } satisfies Attachment);
+        ws.send(JSON.stringify({ type: "messages", ...batch }));
+      }
+    } else {
+      return ws.close(1008, idx === null ? "Say hello with your key first" : msg.type === "hello" ? "Already said hello" : "Unknown message");
+    }
+    await this.schedule(now);
+  }
+
+  async alarm(): Promise<void> {
+    const now = Date.now();
+    this.syncSockets();
+    const { deleteAll, expiredFor } = this.room.sweep(now);
+    if (deleteAll) return this.wipe("Room deleted");
+    for (const ws of this.sockets()) {
+      const { idx } = ws.deserializeAttachment() as Attachment;
+      const me = idx === null ? null : this.memberAt(idx);
+      if (me && expiredFor.includes(me.idx)) ws.send(JSON.stringify({ type: "expired", expired: this.room.notices(me) }));
+    }
+    if (this.room.statsDue(now)) await this.flushStats();
+    // after the flush, which moves the next wake-up past the counts
+    const { nextAt } = this.room.nextWake(now);
+    if (nextAt !== null) await this.ctx.storage.setAlarm(Math.max(nextAt, now + 1000));
+  }
+
+  private effects(): Effects {
+    return {
+      delivered: (seq) => {
+        const to = new Set(this.room.recipientsOf(seq));
+        const msg = this.room.message(seq);
+        if (!msg || !to.size) return;
+        const frame = JSON.stringify({ type: "message", ...msg });
+        for (const ws of this.sockets()) if (to.has((ws.deserializeAttachment() as Attachment).idx ?? -1)) ws.send(frame);
+      },
+      removed: (idx) => {
+        for (const ws of this.sockets()) if ((ws.deserializeAttachment() as Attachment).idx === idx) ws.close(4003, "Removed from the room");
+      },
+      closed: () => this.wipe("Room closed"),
+    };
+  }
+
+  private memberAt(idx: number) {
+    return this.room.exists() ? this.room.memberAt(idx) : null;
+  }
+
+  private sockets(): WebSocket[] {
+    return this.ctx.getWebSockets();
+  }
+
+  /** A live connection counts as checking in: its last keep-alive is when its member was last seen. */
+  private syncSockets() {
+    if (!this.room.exists()) return;
+    for (const ws of this.sockets()) {
+      const { idx } = ws.deserializeAttachment() as Attachment;
+      const at = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime();
+      if (idx !== null && at) this.room.touch(idx, at);
+    }
+  }
+
+  private async schedule(now: number) {
+    if (!this.room.exists()) return;
+    const { nextAt } = this.room.nextWake(now);
+    if (nextAt !== null) await this.ctx.storage.setAlarm(nextAt);
+  }
+
+  /** Writes the room's usage counts (no content) to the D1 stats table. */
+  private async flushStats() {
+    const stats = this.room.takeStats();
+    const db = this.env.DB;
+    const rows = ROOM_STATS.filter((k) => stats[k]).map((k) => incrementStatStatement(db, k, stats[k]!));
+    if (rows.length) await db.batch(rows);
+  }
+
+  /** Closes every connection and deletes everything the room kept. */
+  private async wipe(reason: string) {
+    await this.flushStats().catch((err) => console.error("room stats flush failed", String(err)));
+    for (const ws of this.sockets()) ws.close(4000, reason);
+    await this.ctx.storage.deleteAll();
+    this.room = new Room(this.ctx.storage.sql);
   }
 }

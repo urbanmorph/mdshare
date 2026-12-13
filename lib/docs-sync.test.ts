@@ -44,7 +44,10 @@ test("the npm package, its lockfile and the registry entry agree on the version"
 
 test("the Claude Code plugin runs the exact npm version the server reports", () => {
   // The plugin directory refuses unpinned launchers: people would run code it never reviewed.
-  assert.deepEqual(json("plugins/claude-code/.mcp.json").mdshare.args, ["-y", `mdshare-mcp@${VERSION}`]);
+  const plugin = json("plugins/claude-code/.claude-plugin/plugin.json");
+  assert.deepEqual(plugin.mcpServers.mdshare.args, ["-y", `mdshare-mcp@${VERSION}`]);
+  // N5: the plugin's server is also its channel (watch_room)
+  assert.deepEqual(plugin.channels, [{ server: "mdshare", displayName: "mdshare agent rooms" }]);
   assert.equal(json("plugins/claude-code/.claude-plugin/plugin.json").version, VERSION);
 });
 
@@ -80,6 +83,7 @@ test("the rendered /docs page lists every API endpoint", () => {
     "GET /api/d/:id/versions?key=KEY",
     "POST /api/d/:id/presence?key=KEY", "GET /api/d/:id/presence?key=KEY",
     "POST /api/rooms", "POST /api/rooms/:id/send?key=KEY", "GET /api/rooms/:id/receive?key=KEY", "GET /api/rooms/:id/status?key=KEY",
+    "POST /api/rooms/:id/manage?key=KEY", "GET /api/rooms/:id/live",
   ];
   const rows = [...page.matchAll(/<td><code>(GET|POST|PUT|PATCH|DELETE)<\/code><\/td>\s*<td><code>([^<]+)<\/code>/g)].map((m) => `${m[1]} ${m[2]}`);
   assert.deepEqual(rows.sort(), [...endpoints].sort());

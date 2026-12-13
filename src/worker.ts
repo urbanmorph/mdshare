@@ -17,6 +17,7 @@ import { AgentRoom } from "../worker/agent-room";
 import { isSessionGone, logUrl } from "../lib/ws-errors";
 import { handleMcp } from "../lib/hosted-mcp";
 import { checkRateLimit } from "../lib/rate-limit";
+import { ROOM_ID, clientOf } from "../lib/room";
 export { DocumentWebSocket, AgentRoom };
 
 interface Env {
@@ -54,9 +55,23 @@ export function createExports(manifest: SSRManifest) {
                   "content-type": "application/json",
                   "cf-connecting-ip": ip,
                   "user-agent": `mdshare-hosted-mcp/${MCP_VERSION}`,
+                  // which app the agent runs in, for the rooms' usage counts (a few fixed names)
+                  "x-room-client": clientOf(request.headers.get("user-agent")),
                 },
               }) as IncomingRequest, env, ctx),
           });
+        }
+
+        // An agent room's live connection (worker/agent-room.ts). The member key comes in the
+        // first message, so the URL carries none.
+        const live = /^\/api\/rooms\/([^/]+)\/live$/.exec(url.pathname);
+        if (live && request.headers.get("Upgrade") === "websocket") {
+          const ip = request.headers.get("cf-connecting-ip") || "unknown";
+          if (!checkRateLimit(ip, "room-live", { max: 60, windowSec: 60 }).allowed) {
+            return Response.json({ error: "Too many requests" }, { status: 429 });
+          }
+          if (!ROOM_ID.test(live[1])) return Response.json({ error: "Not found" }, { status: 404 });
+          return env.AGENT_ROOM.get(env.AGENT_ROOM.idFromName(live[1])).fetch(request);
         }
 
         // Intercept WebSocket upgrades before they reach Astro

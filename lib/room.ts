@@ -21,7 +21,38 @@ export const ROOM = {
   liveMs: 2 * 60_000,
   /** a quiet room is deleted this long after its last message lifetime ran out */
   graceMs: 7 * 24 * 3_600_000,
+  /** agent messages in a row, with no message a person typed or approved, before sends are refused */
+  hopLimit: 20,
+  /** usage counts wait in the room at most this long before going to the stats table */
+  statsFlushMs: 10 * 60_000,
 } as const;
+
+/** The usage counts a room keeps (no content), sent to the D1 stats table now and then. */
+export const ROOM_STATS = [
+  "room_messages_sent",
+  "room_messages_confirmed",
+  "room_messages_expired",
+  "rooms_active",
+  "room_hop_limit",
+  "room_throttled",
+  "room_calls_claude",
+  "room_calls_chatgpt",
+  "room_calls_codex",
+  "room_calls_cursor",
+  "room_calls_other",
+] as const;
+export type RoomStat = (typeof ROOM_STATS)[number];
+export type Client = "claude" | "chatgpt" | "codex" | "cursor" | "other";
+
+/** Which app a request came from, by its user agent, in a few fixed groups (so no free text is stored). */
+export function clientOf(userAgent: string | null): Client {
+  const ua = (userAgent ?? "").toLowerCase();
+  if (ua.includes("codex")) return "codex";
+  if (ua.includes("chatgpt") || ua.includes("openai")) return "chatgpt";
+  if (ua.includes("cursor")) return "cursor";
+  if (ua.includes("claude") || ua.includes("anthropic")) return "claude";
+  return "other";
+}
 
 /** The slice of the Durable Object SQL API (ctx.storage.sql) the room uses. */
 export type Sql = { exec(query: string, ...bindings: unknown[]): { toArray(): unknown[] } };
@@ -37,10 +68,14 @@ export class RoomError extends Error {
 export type Member = { idx: number; label: string };
 export type MemberState = { label: string; state: "live" | "async" | "away"; last_seen: string | null; you?: true };
 
+const KV = "CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v) WITHOUT ROWID";
+/** Version 2 added kv and messages.sender_label (so a removed member's messages keep their name). */
+const SCHEMA_VERSION = 2;
 const SCHEMA = `
+${KV};
 CREATE TABLE IF NOT EXISTS meta (id INTEGER PRIMARY KEY CHECK (id = 1), room_id TEXT NOT NULL, ttl_ms INTEGER NOT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS members (idx INTEGER PRIMARY KEY, label TEXT NOT NULL UNIQUE COLLATE NOCASE, key_hash TEXT NOT NULL UNIQUE, last_seen INTEGER);
-CREATE TABLE IF NOT EXISTS messages (seq INTEGER PRIMARY KEY AUTOINCREMENT, sender INTEGER NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS messages (seq INTEGER PRIMARY KEY AUTOINCREMENT, sender INTEGER NOT NULL, sender_label TEXT, body TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS messages_at ON messages (at);
 CREATE TABLE IF NOT EXISTS pending (member INTEGER NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY (member, seq)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS pending_seq ON pending (seq);
@@ -59,10 +94,44 @@ export class Room {
   /** Whether this room was created. Nothing is written until then, so an unknown room ID leaves no storage. */
   exists(): boolean {
     // cached once true: a room is only ever deleted by wiping the whole Durable Object
-    this.created ||= this.rows("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'").length > 0 && this.meta() !== null;
+    if (!this.created && this.rows("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'").length > 0 && this.meta() !== null) {
+      this.migrate();
+      this.created = true;
+    }
     return this.created;
   }
   private created = false;
+
+  /** Brings a room made by an older version up to the current schema. */
+  private migrate() {
+    this.sql.exec(KV);
+    if (Number(this.get("schema") ?? 1) < 2) this.sql.exec("ALTER TABLE messages ADD COLUMN sender_label TEXT");
+    this.set("schema", SCHEMA_VERSION);
+  }
+
+  private get(k: string): unknown {
+    return this.rows<{ v: unknown }>("SELECT v FROM kv WHERE k = ?", k)[0]?.v ?? null;
+  }
+  private set(k: string, v: unknown) {
+    if (v === null) this.sql.exec("DELETE FROM kv WHERE k = ?", k);
+    else this.sql.exec("INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", k, v);
+  }
+
+  /** Adds to a usage count; the counts are sent to the stats table by takeStats. */
+  count(stat: RoomStat, now: number, n = 1) {
+    if (n <= 0) return;
+    if (this.get("stats_since") === null) this.set("stats_since", now);
+    this.sql.exec("INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = v + excluded.v", `stat:${stat}`, n);
+  }
+
+  /** The usage counts so far, cleared: the caller writes them to the stats table. */
+  takeStats(): Partial<Record<RoomStat, number>> {
+    if (!this.exists()) return {};
+    const out: Partial<Record<RoomStat, number>> = {};
+    for (const r of this.rows<{ k: string; v: number }>("SELECT k, v FROM kv WHERE k LIKE 'stat:%'")) out[r.k.slice(5) as RoomStat] = r.v;
+    this.sql.exec("DELETE FROM kv WHERE k LIKE 'stat:%' OR k = 'stats_since'");
+    return out;
+  }
 
   private rows<T>(query: string, ...b: unknown[]): T[] {
     return this.sql.exec(query, ...b).toArray() as T[];
@@ -78,11 +147,79 @@ export class Room {
     return m;
   }
 
-  create(roomId: string, members: { label: string; keyHash: string }[], ttlMs: number, now: number) {
+  create(roomId: string, members: { label: string; keyHash: string }[], ttlMs: number, now: number, docUrl: string | null = null) {
     if (this.exists()) throw new RoomError(409, "Room already exists");
     this.sql.exec(SCHEMA);
+    this.set("schema", SCHEMA_VERSION);
     this.sql.exec("INSERT INTO meta (id, room_id, ttl_ms, created_at) VALUES (1, ?, ?, ?)", roomId, ttlMs, now);
     members.forEach((m, idx) => this.sql.exec("INSERT INTO members (idx, label, key_hash) VALUES (?, ?, ?)", idx, m.label, m.keyHash));
+    this.set("next_idx", members.length);
+    if (docUrl) this.set("doc_url", docUrl);
+  }
+
+  /** The room's own ID (its links use it; the Durable Object's ID is different). */
+  roomId(): string {
+    return this.ttl().room_id;
+  }
+
+  /** The room's document link (R9), or null. */
+  doc(): string | null {
+    return (this.get("doc_url") as string | null) ?? null;
+  }
+
+  /** The member who created the room. Only they can change it. */
+  private host(me: Member) {
+    if (me.idx !== 0) throw new RoomError(403, "Only the member who created the room can change it");
+  }
+
+  /** Adds a member (host only). The caller makes their key; only its hash is passed. */
+  addMember(me: Member, label: string, keyHash: string, now: number): Member {
+    this.ttl();
+    this.host(me);
+    this.seen(me, now);
+    const name = typeof label === "string" ? label.trim() : "";
+    const bad = labelError(name);
+    if (bad) throw new RoomError(400, bad);
+    const n = this.rows<{ n: number; top: number }>("SELECT COUNT(*) AS n, MAX(idx) AS top FROM members")[0];
+    if (n.n >= ROOM.maxMembers) throw new RoomError(409, `A room has at most ${ROOM.maxMembers} members`);
+    if (this.rows("SELECT 1 FROM members WHERE label = ?", name).length) throw new RoomError(409, `There is already a member called "${name}"`);
+    // never reused: a removed member's messages and notices must not become a newcomer's
+    const idx = Math.max(n.top + 1, Number(this.get("next_idx") ?? 0));
+    this.set("next_idx", idx + 1);
+    this.sql.exec("INSERT INTO members (idx, label, key_hash) VALUES (?, ?, ?)", idx, name, keyHash);
+    return { idx, label: name };
+  }
+
+  /**
+   * Removes a member (host only): their link stops working at once, and messages waiting only
+   * for them are dropped. Messages they sent still reach the others, under their name.
+   */
+  removeMember(me: Member, label: string, now: number): Member {
+    this.ttl();
+    this.host(me);
+    this.seen(me, now);
+    const gone = this.rows<Member>("SELECT idx, label FROM members WHERE label = ?", String(label ?? "").trim())[0];
+    if (!gone) throw new RoomError(400, `No member is called "${label}"`);
+    if (gone.idx === me.idx) throw new RoomError(400, "You can't remove yourself; close the room instead");
+    this.sql.exec("DELETE FROM pending WHERE member = ?", gone.idx);
+    this.sql.exec("DELETE FROM messages WHERE NOT EXISTS (SELECT 1 FROM pending p WHERE p.seq = messages.seq)");
+    this.sql.exec("DELETE FROM notices WHERE sender = ?", gone.idx);
+    this.sql.exec("DELETE FROM members WHERE idx = ?", gone.idx);
+    return { idx: gone.idx, label: gone.label };
+  }
+
+  /** Host only: the caller then deletes everything (Durable Object deleteAll). */
+  close(me: Member) {
+    this.ttl();
+    this.host(me);
+  }
+
+  /** Sets or clears the room's document (host only). Pass a link checked by parseDocLink. */
+  setDoc(me: Member, docUrl: string | null, now: number) {
+    this.ttl();
+    this.host(me);
+    this.seen(me, now);
+    this.set("doc_url", docUrl);
   }
 
   member(keyHash: string): Member | null {
@@ -90,11 +227,17 @@ export class Room {
     return m ? { idx: m.idx, label: m.label } : null;
   }
 
+  /** The member at this index, if they're still in the room. */
+  memberAt(idx: number): Member | null {
+    const m = this.rows<Member>("SELECT idx, label FROM members WHERE idx = ?", idx)[0];
+    return m ? { idx: m.idx, label: m.label } : null;
+  }
+
   private seen(me: Member, now: number) {
     this.sql.exec("UPDATE members SET last_seen = ? WHERE idx = ?", now, me.idx);
   }
 
-  send(me: Member, text: string, to: string[] | undefined, now: number) {
+  send(me: Member, text: string, to: string[] | undefined, now: number, human = false) {
     const { ttl_ms, created_at } = this.ttl();
     const body = typeof text === "string" ? text.trim() : "";
     if (!body) throw new RoomError(400, "Message text is required");
@@ -118,50 +261,106 @@ export class Room {
     if (recipients.every((r) => now - (r.last_seen ?? created_at) > ttl_ms)) {
       throw new RoomError(409, "This room is dormant: nobody you're writing to has checked in for a whole message lifetime");
     }
-    const waiting = this.rows<{ n: number }>("SELECT COUNT(*) AS n FROM messages")[0].n;
+    const waiting = this.pendingCount();
     if (waiting >= ROOM.maxPending) throw new RoomError(429, `${ROOM.maxPending} messages are already waiting to be picked up`);
+    // Two agents answering each other with no person in the loop: stop until a person steps in.
+    const run = Number(this.get("agent_run") ?? 0);
+    if (!human && run >= ROOM.hopLimit) {
+      this.count("room_hop_limit", now);
+      throw new RoomError(
+        409,
+        `${ROOM.hopLimit} messages in a row were sent by agents with no person approving one. Ask your user: once they type or approve the next message, send it with human: true`
+      );
+    }
 
     this.seen(me, now);
+    this.set("agent_run", human ? 0 : run + 1);
     const { seq } = this.rows<{ seq: number }>(
-      "INSERT INTO messages (sender, body, at) VALUES (?, ?, ?) RETURNING seq",
+      "INSERT INTO messages (sender, sender_label, body, at) VALUES (?, ?, ?, ?) RETURNING seq",
       me.idx,
+      me.label,
       body,
       now
     )[0];
     for (const r of recipients) this.sql.exec("INSERT INTO pending (member, seq) VALUES (?, ?)", r.idx, seq);
-    return { seq, to: recipients.map((r) => r.label), members: this.states(me, now) };
+    this.count("room_messages_sent", now);
+    // the first time a second member sends, the room is in use (§11 adoption)
+    const senders = new Set(String(this.get("senders") ?? "").split(",").filter(Boolean));
+    if (!senders.has(String(me.idx)) && senders.size < 2) {
+      senders.add(String(me.idx));
+      this.set("senders", [...senders].join(","));
+      if (senders.size === 2) this.count("rooms_active", now);
+    }
+    const members = this.states(me, now);
+    const names = new Set(recipients.map((r) => r.label));
+    return {
+      seq,
+      to: recipients.map((r) => r.label),
+      members,
+      summary: sendSummary(members.filter((m) => names.has(m.label)), ttl_ms, now),
+    };
+  }
+
+  /** The message just sent, as a recipient's live connection gets it (worker/agent-room.ts). */
+  message(seq: number) {
+    const m = this.rows<{ seq: number; from: string; text: string; at: number }>(
+      `SELECT m.seq, COALESCE(m.sender_label, s.label) AS "from", m.body AS text, m.at FROM messages m
+       LEFT JOIN members s ON s.idx = m.sender WHERE m.seq = ?`,
+      seq
+    )[0];
+    return m ? { ...m, at: iso(m.at)! } : null;
+  }
+
+  /** Who a message is still waiting for (member indexes). */
+  recipientsOf(seq: number): number[] {
+    return this.rows<{ member: number }>("SELECT member FROM pending WHERE seq = ?", seq).map((r) => r.member);
   }
 
   /** Confirms everything up to `since`, then returns what is still waiting for this member. */
   receive(me: Member, since: number, now: number) {
-    this.ttl();
+    const { ttl_ms } = this.ttl();
     this.seen(me, now);
-    if (since > 0) {
-      this.sql.exec("DELETE FROM pending WHERE member = ? AND seq <= ?", me.idx, since);
-      this.sql.exec("DELETE FROM messages WHERE seq <= ? AND NOT EXISTS (SELECT 1 FROM pending p WHERE p.seq = messages.seq)", since);
-      this.sql.exec("DELETE FROM notices WHERE sender = ? AND seq <= ?", me.idx, since);
-    }
+    if (since > 0) this.confirm(me, since, now);
     const found = this.rows<{ seq: number; from: string; text: string; at: number }>(
-      `SELECT m.seq, s.label AS "from", m.body AS text, m.at FROM pending p
-       JOIN messages m ON m.seq = p.seq JOIN members s ON s.idx = m.sender
+      `SELECT m.seq, COALESCE(m.sender_label, s.label) AS "from", m.body AS text, m.at FROM pending p
+       JOIN messages m ON m.seq = p.seq LEFT JOIN members s ON s.idx = m.sender
        WHERE p.member = ? ORDER BY p.seq LIMIT ?`,
       me.idx,
       ROOM.receiveBatch + 1
     );
     const has_more = found.length > ROOM.receiveBatch;
     const messages = found.slice(0, ROOM.receiveBatch).map((m) => ({ ...m, at: iso(m.at)! }));
-    const expired = this.rows<{ seq: number; unread_by: string }>(
-      "SELECT seq, unread_by FROM notices WHERE sender = ? ORDER BY seq",
-      me.idx
-    ).map((n) => ({ seq: n.seq, unread_by: JSON.parse(n.unread_by) as string[] }));
+    const expired = this.notices(me);
     const cursor = Math.max(since, ...messages.map((m) => m.seq), ...expired.map((n) => n.seq));
-    return { messages, has_more, cursor, expired, members: this.states(me, now) };
+    const members = this.states(me, now);
+    return { messages, has_more, cursor, expired, members, doc_url: this.doc(), summary: roomSummary(members, expired, ttl_ms, now) };
+  }
+
+  /** Confirms everything up to `since` for this member: deletes what nobody is waiting for any more. */
+  confirm(me: Member, since: number, now: number) {
+    this.sql.exec("DELETE FROM pending WHERE member = ? AND seq <= ?", me.idx, since);
+    const done = this.rows("DELETE FROM messages WHERE seq <= ? AND NOT EXISTS (SELECT 1 FROM pending p WHERE p.seq = messages.seq) RETURNING seq", since);
+    this.count("room_messages_confirmed", now, done.length);
+    this.sql.exec("DELETE FROM notices WHERE sender = ? AND seq <= ?", me.idx, since);
+  }
+
+  /** This member's messages that expired unread, until they confirm them. */
+  notices(me: Member): { seq: number; unread_by: string[] }[] {
+    return this.rows<{ seq: number; unread_by: string }>("SELECT seq, unread_by FROM notices WHERE sender = ? ORDER BY seq", me.idx).map(
+      (n) => ({ seq: n.seq, unread_by: JSON.parse(n.unread_by) as string[] })
+    );
   }
 
   status(me: Member, now: number) {
     const { ttl_ms } = this.ttl();
     this.seen(me, now);
-    return { message_ttl_hours: ttl_ms / 3_600_000, members: this.states(me, now) };
+    const members = this.states(me, now);
+    return { message_ttl_hours: ttl_ms / 3_600_000, members, doc_url: this.doc(), summary: roomSummary(members, this.notices(me), ttl_ms, now) };
+  }
+
+  /** Marks members as seen (a live connection's keep-alive), never moving last_seen back. */
+  touch(idx: number, at: number) {
+    this.sql.exec("UPDATE members SET last_seen = MAX(COALESCE(last_seen, 0), ?) WHERE idx = ?", at, idx);
   }
 
   private states(me: Member, now: number): MemberState[] {
@@ -184,14 +383,14 @@ export class Room {
    * Expires messages past their lifetime (telling each sender who never read them), and says
    * when to run again, or that the room has been quiet long enough to delete.
    */
-  sweep(now: number): { deleteAll: boolean; nextAt: number | null } {
-    if (!this.exists()) return { deleteAll: true, nextAt: null };
-    this.expire(now);
-    return this.nextWake(now);
+  sweep(now: number): { deleteAll: boolean; nextAt: number | null; expiredFor: number[] } {
+    if (!this.exists()) return { deleteAll: true, nextAt: null, expiredFor: [] };
+    const expiredFor = this.expire(now);
+    return { ...this.nextWake(now), expiredFor };
   }
 
-  /** Deletes messages past their lifetime and leaves each sender a notice of who never read them. */
-  expire(now: number) {
+  /** Deletes messages past their lifetime and leaves each sender a notice of who never read them. Returns those senders. */
+  expire(now: number): number[] {
     const m = this.ttl();
     const cutoff = now - m.ttl_ms;
     const old = this.rows<{ seq: number; sender: number; unread_by: string }>(
@@ -203,27 +402,92 @@ export class Room {
     for (const o of old) this.sql.exec("INSERT OR REPLACE INTO notices (sender, seq, unread_by) VALUES (?, ?, ?)", o.sender, o.seq, o.unread_by);
     this.sql.exec("DELETE FROM pending WHERE seq IN (SELECT seq FROM messages WHERE at < ?)", cutoff);
     this.sql.exec("DELETE FROM messages WHERE at < ?", cutoff);
+    this.count("room_messages_expired", now, old.length);
+    // a notice nobody will read (its sender never checks in again) goes with the room; cap them meanwhile
+    this.sql.exec(
+      "DELETE FROM notices WHERE seq NOT IN (SELECT seq FROM notices ORDER BY seq DESC LIMIT ?)",
+      ROOM.maxPending
+    );
+    return [...new Set(old.map((o) => o.sender))];
   }
 
-  /** When the next message expires, or when the quiet room should be deleted. */
+  /** When the next message expires, the usage counts are due, or the quiet room should be deleted. */
   nextWake(now: number): { deleteAll: boolean; nextAt: number | null } {
     const m = this.ttl();
     const lastActive = this.rows<{ t: number }>("SELECT MAX(COALESCE(last_seen, ?)) AS t FROM members", m.created_at)[0].t;
     const deleteAt = lastActive + m.ttl_ms + ROOM.graceMs;
     if (now > deleteAt) return { deleteAll: true, nextAt: null };
     const oldest = this.rows<{ at: number | null }>("SELECT MIN(at) AS at FROM messages")[0].at;
-    return { deleteAll: false, nextAt: oldest === null ? deleteAt : Math.min(oldest + m.ttl_ms, deleteAt) };
+    const statsSince = this.get("stats_since") as number | null;
+    const due = [deleteAt, oldest === null ? null : oldest + m.ttl_ms, statsSince === null ? null : statsSince + ROOM.statsFlushMs];
+    return { deleteAll: false, nextAt: Math.min(...due.filter((t): t is number => t !== null)) };
+  }
+
+  /** Whether the usage counts have waited long enough to be written. */
+  statsDue(now: number): boolean {
+    const since = this.exists() ? (this.get("stats_since") as number | null) : null;
+    return since !== null && now >= since + ROOM.statsFlushMs;
   }
 }
 
+const ago = (ms: number) => (ms < 3_600_000 ? `${Math.max(1, Math.round(ms / 60_000))} min` : `${Math.round(ms / 3_600_000)} h`);
+
+/** H4: one line on whether the recipients will see a message, for the agent to tell its person. */
+export function sendSummary(recipients: MemberState[], ttlMs: number, now: number): string {
+  return recipients
+    .map((r) => {
+      if (r.state === "live") return `delivered to ${r.label} (listening)`;
+      const seen = r.last_seen === null ? null : now - Date.parse(r.last_seen);
+      if (r.state === "away") return `${r.label} hasn't checked in for ${ago(seen!)}; the message will probably expire`;
+      return `queued for ${r.label}, ${seen === null ? "who hasn't joined yet" : `last seen ${ago(seen)} ago`}; expires in ${ago(ttlMs)}`;
+    })
+    .join(". ");
+}
+
+/** H4: one line on who is listening, and which of your messages expired unread. */
+export function roomSummary(members: MemberState[], expired: { seq: number; unread_by: string[] }[], ttlMs: number, now: number): string {
+  const others = members
+    .filter((m) => !m.you)
+    .map((m) => {
+      if (m.state === "live") return `${m.label} is listening now`;
+      if (m.last_seen === null) return `${m.label} hasn't joined yet`;
+      const seen = now - Date.parse(m.last_seen);
+      return m.state === "away" ? `${m.label} hasn't checked in for ${ago(seen)}` : `${m.label} was last seen ${ago(seen)} ago`;
+    });
+  const lost = expired.map((e) => `your message ${e.seq} expired unread by ${e.unread_by.join(", ")}`);
+  return [...others, ...lost].join("; ") + `. Messages wait ${ago(ttlMs)}.`;
+}
+
+/** A document link a room may point to (R9): an mdshare share link, never an admin one. */
+export function parseDocLink(link: unknown): { id: string; key: string; url: string } | { error: string } {
+  const m = typeof link === "string" ? /^https:\/\/mdshare\.live\/d\/([A-Za-z0-9_-]{6,32})\?key=((viw|cmt|edt)_[A-Za-z0-9_-]{16,64})$/.exec(link.trim()) : null;
+  if (!m) {
+    return typeof link === "string" && /key=adm_/.test(link)
+      ? { error: "That is an admin link, which gives full control. Use a view, comment or edit link (generate_link)" }
+      : { error: "doc_url must be an mdshare share link: https://mdshare.live/d/<id>?key=viw_|cmt_|edt_..." };
+  }
+  return { id: m[1], key: m[2], url: `https://mdshare.live/d/${m[1]}?key=${m[2]}` };
+}
+
+/**
+ * Why a member name can't be used, or null. Names appear in other agents' sessions (channel tags,
+ * listen lines), so they carry no markup or control characters that could fake a frame there.
+ */
+export function labelError(name: string): string | null {
+  if (!name || name.length > ROOM.labelMax) return `Each member name must be 1 to ${ROOM.labelMax} characters`;
+  if (/[<>"`\\\p{Cc}]/u.test(name)) return 'Member names can\'t contain < > " ` \\ or control characters';
+  return null;
+}
+
 /** The members and message lifetime for a new room, or an error to send back. */
-export function parseCreate(body: Record<string, unknown>): { labels: string[]; ttlMs: number } | { error: string } {
+export function parseCreate(body: Record<string, unknown>): { labels: string[]; ttlMs: number; docUrl: string | null } | { error: string } {
   const raw = body.members;
   if (!Array.isArray(raw) || raw.length < ROOM.minMembers || raw.length > ROOM.maxMembers) {
     return { error: `members must be a list of ${ROOM.minMembers} to ${ROOM.maxMembers} names, you first` };
   }
   const labels = raw.map((l) => (typeof l === "string" ? l.trim() : ""));
-  if (labels.some((l) => !l || l.length > ROOM.labelMax)) return { error: `Each member name must be 1 to ${ROOM.labelMax} characters` };
+  const bad = labels.map(labelError).find(Boolean);
+  if (bad) return { error: bad };
   if (new Set(labels.map((l) => l.toLowerCase())).size !== labels.length) return { error: "Member names must be different" };
 
   let ttlMs: number = ROOM.ttlDefaultMs;
@@ -234,10 +498,19 @@ export function parseCreate(body: Record<string, unknown>): { labels: string[]; 
       return { error: `message_ttl_hours must be between ${ROOM.ttlMinMs / 3_600_000} and ${ROOM.ttlMaxMs / 3_600_000}` };
     }
   }
-  return { labels, ttlMs };
+  let docUrl: string | null = null;
+  if (body.doc_url !== undefined && body.doc_url !== null && body.doc_url !== "") {
+    const doc = parseDocLink(body.doc_url);
+    if ("error" in doc) return doc;
+    docUrl = doc.url;
+  }
+  return { labels, ttlMs, docUrl };
 }
 
 export const ROOM_ORIGIN = "https://agents.mdshare.live";
+/** A room ID and a member key, as the public routes accept them. */
+export const ROOM_ID = /^[A-Za-z0-9_-]{6,32}$/;
+export const MEMBER_KEY = /^mbr_[A-Za-z0-9_-]{16,64}$/;
 
 /** A member's link: the room and that member's key. */
 export function roomUrl(roomId: string, key: string): string {
@@ -245,7 +518,7 @@ export function roomUrl(roomId: string, key: string): string {
 }
 
 /** What the host sends a member: their link and how to give it to an agent on any client. */
-export function roomInvite(label: string, host: string, url: string): string {
+export function roomInvite(label: string, host: string, url: string, docUrl: string | null = null): string {
   return [
     `${label}, ${host} invited your AI agent to an mdshare agent room. Your link (it's only for you):`,
     url,
@@ -255,5 +528,6 @@ export function roomInvite(label: string, host: string, url: string): string {
     "- ChatGPT: Settings > Apps > Create, with no authentication",
     "- Codex or Claude Code: add an MCP server with that URL",
     "Messages wait until they're picked up, and are deleted after that.",
+    ...(docUrl ? ["", `The room's shared document: ${docUrl}`] : []),
   ].join("\n");
 }
