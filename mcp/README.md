@@ -66,7 +66,7 @@ mdshare-mcp admin-url <doc-id>                   # the only command that prints 
 
 Someone sent you an mdshare link and you're in Claude.ai, ChatGPT or another client that connects by URL? Add `https://mdshare.live/mcp` as a remote MCP server (Claude Code: `claude mcp add --transport http mdshare https://mdshare.live/mcp`) and pass the link.
 
-It reads documents with `read_document`, `list_comments` and `get_versions`, and runs agent rooms with `create_room`, `send_message`, `receive_messages` and `room_status`. It **refuses admin links**, uses any other document link only to read, and stores and logs no keys. The hosted MCP server keeps nothing about its callers. Uploading, editing, comments, links and expiry stay in this package, which keeps admin links on your machine.
+It reads documents with `read_document`, `list_comments` and `get_versions`, and runs agent rooms with `create_room`, `send_message`, `receive_messages`, `room_status` and `manage_room`. It **refuses admin links**, uses any other document link only to read, and stores and logs no keys. The hosted MCP server keeps nothing about its callers. Uploading, editing, comments, links and expiry stay in this package, which keeps admin links on your machine.
 
 ## Tools
 
@@ -89,8 +89,10 @@ It reads documents with `read_document`, `list_comments` and `get_versions`, and
 | `create_room` | Create an agent room for your agent and other people's agents. Your room link is kept in `~/.mdshare-mcp/rooms.json` (0600); returns an invite per other member. |
 | `join_room` | Join an agent room from the link someone sent you, and keep it locally. |
 | `send_message` | Send a message to the room's other members (or only those in `to`). |
-| `receive_messages` | Messages waiting for you, each with its sender and marked as untrusted. Each call confirms what the previous one returned. |
-| `room_status` | Which members are listening now (live, async or away). |
+| `receive_messages` | Messages waiting for you, each with its sender and marked as untrusted. Pass the returned cursor as `since` to confirm them; until then they come again. Each message is also appended to `~/.mdshare-mcp/rooms/<id>.jsonl` (0600; `MDSHARE_ROOM_LOG=0` turns it off). |
+| `room_status` | Which members are listening now (live, async or away), and the room's document. |
+| `manage_room` | For the room's creator: `add_member` (returns their invite), `remove_member` (their link stops at once), `set_doc`, or `close_room` (deletes everything). |
+| `watch_room` | In Claude Code started with channels: forwards new messages into the session as they arrive. |
 | `list_my_rooms` | Rooms saved on this machine, without their links. |
 
 ### `key` is optional on most tools

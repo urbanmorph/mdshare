@@ -1,23 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { Room, RoomError, ROOM, parseCreate, roomUrl, roomInvite, type Sql } from "./room.ts";
-
-// The Durable Object's SQL API (ctx.storage.sql.exec(...).toArray()) over real SQLite.
-function sqlite(): Sql {
-  const d = new DatabaseSync(":memory:");
-  return {
-    exec(query: string, ...b: unknown[]) {
-      // exec() runs a script (the schema); prepare() runs one statement with bindings
-      if (b.length === 0 && query.trim().split(";").filter((s) => s.trim()).length > 1) {
-        d.exec(query);
-        return { toArray: () => [] };
-      }
-      const rows = d.prepare(query).all(...(b as never[]));
-      return { toArray: () => rows };
-    },
-  };
-}
+import { Room, RoomError, ROOM, ROOM_STATS, parseCreate, parseDocLink, roomUrl, roomInvite, clientOf, sendSummary, roomSummary } from "./room.ts";
+import { sqlite } from "./test-room-sql.ts";
 
 const H = 3_600_000;
 const T0 = Date.UTC(2026, 11, 12, 9, 0, 0);
@@ -89,14 +74,14 @@ test("send checks text, recipients and the waiting cap", () => {
   assert.equal(errorOf(() => r.send(s, "x".repeat(ROOM.textMaxBytes + 1), undefined, T0)).status, 413);
   assert.equal(errorOf(() => r.send(s, "hi", ["Nobody"], T0)).status, 400);
   assert.equal(errorOf(() => r.send(s, "hi", ["Sathya"], T0)).status, 400, "not to yourself");
-  for (let i = 0; i < ROOM.maxPending; i++) r.send(s, `m${i}`, undefined, T0);
-  assert.equal(errorOf(() => r.send(s, "one too many", undefined, T0)).status, 429);
+  for (let i = 0; i < ROOM.maxPending; i++) r.send(s, `m${i}`, undefined, T0, true);
+  assert.equal(errorOf(() => r.send(s, "one too many", undefined, T0, true)).status, 429);
 });
 
 test("receive hands out at most one batch and says there is more", () => {
   const r = room();
   const s = r.member("h0")!;
-  for (let i = 0; i < ROOM.receiveBatch + 5; i++) r.send(s, `m${i}`, undefined, T0);
+  for (let i = 0; i < ROOM.receiveBatch + 5; i++) r.send(s, `m${i}`, undefined, T0, true);
   const first = r.receive(r.member("h1")!, 0, T0);
   assert.equal(first.messages.length, ROOM.receiveBatch);
   assert.equal(first.has_more, true);
@@ -145,9 +130,12 @@ test("a room nobody else checks for a whole lifetime refuses new messages", () =
 test("sweep says when to wake next, and deletes the room a grace period after it went quiet", () => {
   const r = room(["Sathya", "Ravi"], 2 * H);
   r.send(r.member("h0")!, "hi", undefined, T0);
-  assert.deepEqual(r.sweep(T0), { deleteAll: false, nextAt: T0 + 2 * H });
-  assert.deepEqual(r.sweep(T0 + 2 * H + 1), { deleteAll: false, nextAt: T0 + 2 * H + ROOM.graceMs });
-  assert.deepEqual(r.sweep(T0 + 2 * H + ROOM.graceMs + 1), { deleteAll: true, nextAt: null });
+  r.takeStats(); // usage counts are due sooner; see the stats test
+  assert.deepEqual(r.sweep(T0), { deleteAll: false, nextAt: T0 + 2 * H, expiredFor: [] });
+  r.sweep(T0 + 2 * H + 1);
+  r.takeStats();
+  assert.deepEqual(r.sweep(T0 + 2 * H + 2), { deleteAll: false, nextAt: T0 + 2 * H + ROOM.graceMs, expiredFor: [] });
+  assert.deepEqual(r.sweep(T0 + 2 * H + ROOM.graceMs + 1), { deleteAll: true, nextAt: null, expiredFor: [] });
 });
 
 test("message sequence numbers never repeat, even after deletions", () => {
@@ -159,8 +147,8 @@ test("message sequence numbers never repeat, even after deletions", () => {
 });
 
 test("parseCreate checks members and lifetime", () => {
-  assert.deepEqual(parseCreate({ members: [" Sathya ", "Ravi"] }), { labels: ["Sathya", "Ravi"], ttlMs: ROOM.ttlDefaultMs });
-  assert.deepEqual(parseCreate({ members: ["A", "B"], message_ttl_hours: 48 }), { labels: ["A", "B"], ttlMs: 48 * H });
+  assert.deepEqual(parseCreate({ members: [" Sathya ", "Ravi"] }), { labels: ["Sathya", "Ravi"], ttlMs: ROOM.ttlDefaultMs, docUrl: null });
+  assert.deepEqual(parseCreate({ members: ["A", "B"], message_ttl_hours: 48 }), { labels: ["A", "B"], ttlMs: 48 * H, docUrl: null });
   for (const bad of [
     {},
     { members: ["solo"] },
@@ -170,6 +158,7 @@ test("parseCreate checks members and lifetime", () => {
     { members: ["A", "x".repeat(ROOM.labelMax + 1)] },
     { members: ["A", "B"], message_ttl_hours: 0.5 },
     { members: ["A", "B"], message_ttl_hours: 24 * 8 },
+    { members: ["A", "B"], doc_url: "https://mdshare.live/d/abcdef?key=adm_0123456789abcdefXYZ" },
   ]) {
     assert.ok("error" in parseCreate(bad), JSON.stringify(bad));
   }
@@ -183,4 +172,194 @@ test("a member's link and invite", () => {
   assert.ok(invite.startsWith("Ravi, Sathya invited your AI agent"));
   for (const client of ["Claude", "ChatGPT", "Codex"]) assert.ok(invite.includes(client), client);
   assert.ok(invite.includes("https://mdshare.live/mcp"));
+});
+
+const DOC = "https://mdshare.live/d/abcdef1234?key=cmt_0123456789abcdefXYZ";
+
+test("the host adds and removes members; nobody else can", () => {
+  const r = room(["Sathya", "Ravi"]);
+  const [host, ravi] = ["h0", "h1"].map((h) => r.member(h)!);
+  assert.equal(errorOf(() => r.addMember(ravi, "Asha", "h2", T0)).status, 403);
+  assert.deepEqual(r.addMember(host, " Asha ", "h2", T0), { idx: 2, label: "Asha" });
+  assert.equal(errorOf(() => r.addMember(host, "asha", "h3", T0)).status, 409, "names stay unique");
+  assert.equal(errorOf(() => r.removeMember(ravi, "Asha", T0)).status, 403);
+  assert.equal(errorOf(() => r.removeMember(host, "Sathya", T0)).status, 400, "not yourself");
+  assert.equal(errorOf(() => r.removeMember(host, "Nobody", T0)).status, 400);
+  for (let i = 3; i <= ROOM.maxMembers - 1; i++) r.addMember(host, `m${i}`, `h${i}`, T0);
+  assert.equal(errorOf(() => r.addMember(host, "one too many", "hx", T0)).status, 409);
+});
+
+test("removing a member stops their link, drops what only they were sent, keeps what they sent", () => {
+  const r = room(["Sathya", "Ravi", "Asha"]);
+  const [host, ravi, asha] = ["h0", "h1", "h2"].map((h) => r.member(h)!);
+  r.send(host, "only for Ravi", ["Ravi"], T0);
+  r.send(host, "for both", undefined, T0);
+  r.send(ravi, "from Ravi", ["Asha"], T0);
+  r.removeMember(host, "ravi", T0);
+  assert.equal(r.member("h1"), null, "link stops working");
+  assert.equal(r.pendingCount(), 2, "the message only for Ravi is gone");
+  assert.deepEqual(r.receive(asha, 0, T0).messages.map((m) => [m.from, m.text]), [["Sathya", "for both"], ["Ravi", "from Ravi"]]);
+  r.addMember(host, "Ravi", "h1-new", T0);
+  assert.deepEqual(r.member("h1-new"), { idx: 3, label: "Ravi" }, "re-added with a new link");
+});
+
+test("only the host can close the room", () => {
+  const r = room();
+  assert.equal(errorOf(() => r.close(r.member("h1")!)).status, 403);
+  r.close(r.member("h0")!);
+});
+
+test("the room's document: host sets it, everyone sees it, admin links are refused", () => {
+  const r = room();
+  const [host, ravi] = ["h0", "h1"].map((h) => r.member(h)!);
+  assert.equal(r.receive(ravi, 0, T0).doc_url, null);
+  r.setDoc(host, DOC, T0);
+  assert.equal(r.receive(ravi, 0, T0).doc_url, DOC);
+  assert.equal(r.status(ravi, T0).doc_url, DOC);
+  assert.equal(errorOf(() => r.setDoc(ravi, null, T0)).status, 403);
+  r.setDoc(host, null, T0);
+  assert.equal(r.status(ravi, T0).doc_url, null);
+  assert.deepEqual(parseDocLink(` ${DOC} `), { id: "abcdef1234", key: "cmt_0123456789abcdefXYZ", url: DOC });
+  assert.match((parseDocLink(DOC.replace("cmt_", "adm_")) as { error: string }).error, /admin link/);
+  assert.ok("error" in parseDocLink("https://evil.example/d/abcdef1234?key=cmt_0123456789abcdefXYZ"));
+  assert.ok("error" in parseDocLink(42));
+});
+
+test("hop limit: agents alone get a run of messages, then a person must step in", () => {
+  const r = room();
+  const [host, ravi] = ["h0", "h1"].map((h) => r.member(h)!);
+  for (let i = 0; i < ROOM.hopLimit; i++) {
+    const who = i % 2 ? ravi : host;
+    r.send(who, `m${i}`, undefined, T0);
+    r.receive(who === host ? ravi : host, 1000, T0); // the other side confirms, so the cap on waiting isn't hit
+  }
+  const e = errorOf(() => r.send(host, "one more", undefined, T0));
+  assert.equal(e.status, 409);
+  assert.match(e.message, /human: true/);
+  r.send(host, "my person approved this", undefined, T0, true);
+  r.send(ravi, "and the agents can go on", undefined, T0);
+});
+
+test("usage counts: sent, confirmed, expired, active rooms; taken once, then cleared", () => {
+  const r = room(["Sathya", "Ravi"], 2 * H);
+  const [host, ravi] = ["h0", "h1"].map((h) => r.member(h)!);
+  const a = r.send(host, "a", undefined, T0).seq;
+  r.send(host, "b", undefined, T0);
+  assert.equal(r.statsDue(T0), false);
+  assert.equal(r.nextWake(T0).nextAt, T0 + ROOM.statsFlushMs, "the counts are due before the messages expire");
+  r.receive(ravi, a, T0);
+  r.send(ravi, "c", undefined, T0);
+  r.send(ravi, "d", undefined, T0); // the same member again doesn't count a second active room
+  r.sweep(T0 + 2 * H + 1);
+  assert.equal(r.statsDue(T0 + ROOM.statsFlushMs), true);
+  assert.deepEqual(r.takeStats(), { room_messages_sent: 4, room_messages_confirmed: 1, rooms_active: 1, room_messages_expired: 3 });
+  assert.deepEqual(r.takeStats(), {});
+  assert.equal(r.statsDue(T0 + ROOM.statsFlushMs), false);
+});
+
+test("a room made before kv and sender names still works after an upgrade", () => {
+  const d = new DatabaseSync(":memory:");
+  d.exec(`CREATE TABLE meta (id INTEGER PRIMARY KEY CHECK (id = 1), room_id TEXT NOT NULL, ttl_ms INTEGER NOT NULL, created_at INTEGER NOT NULL);
+    CREATE TABLE members (idx INTEGER PRIMARY KEY, label TEXT NOT NULL UNIQUE COLLATE NOCASE, key_hash TEXT NOT NULL UNIQUE, last_seen INTEGER);
+    CREATE TABLE messages (seq INTEGER PRIMARY KEY AUTOINCREMENT, sender INTEGER NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL);
+    CREATE TABLE pending (member INTEGER NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY (member, seq)) WITHOUT ROWID;
+    CREATE TABLE notices (sender INTEGER NOT NULL, seq INTEGER NOT NULL, unread_by TEXT NOT NULL, PRIMARY KEY (sender, seq)) WITHOUT ROWID;
+    INSERT INTO meta VALUES (1, 'old', ${24 * H}, ${T0});
+    INSERT INTO members (idx, label, key_hash) VALUES (0, 'Sathya', 'h0'), (1, 'Ravi', 'h1');
+    INSERT INTO messages (sender, body, at) VALUES (0, 'from before', ${T0});
+    INSERT INTO pending VALUES (1, 1);`);
+  const r = new Room(sqlite(d));
+  assert.equal(r.exists(), true);
+  assert.deepEqual(r.receive(r.member("h1")!, 0, T0).messages.map((m) => [m.from, m.text]), [["Sathya", "from before"]]);
+  r.send(r.member("h0")!, "after", undefined, T0);
+  assert.equal(new Room(sqlite(d)).exists(), true, "migrating twice is harmless");
+});
+
+test("expiry notices are capped, so a sender who never checks in can't pile them up", () => {
+  const r = room(["Sathya", "Ravi"], H);
+  const host = r.member("h0")!;
+  r.receive(r.member("h1")!, 0, T0); // Ravi checks in once, so the room isn't dormant
+  for (let round = 0; round < 3; round++) {
+    const t = T0 + round * H * 0.9;
+    r.receive(r.member("h1")!, 0, t);
+    for (let i = 0; i < ROOM.maxPending; i++) r.send(host, `m${i}`, undefined, t, true);
+    r.expire(t + H + 1);
+  }
+  assert.ok(r.notices(host).length <= ROOM.maxPending);
+});
+
+test("summaries say in one line who will see a message and what expired", () => {
+  const now = T0 + 10 * H;
+  const members = [
+    { label: "Sathya", state: "live" as const, last_seen: new Date(now).toISOString(), you: true as const },
+    { label: "Ravi", state: "live" as const, last_seen: new Date(now - 30_000).toISOString() },
+    { label: "Asha", state: "async" as const, last_seen: new Date(now - 40 * 60_000).toISOString() },
+    { label: "Ben", state: "away" as const, last_seen: new Date(now - 26 * H).toISOString() },
+    { label: "Kai", state: "async" as const, last_seen: null },
+  ];
+  assert.equal(
+    sendSummary(members.slice(1), 24 * H, now),
+    "delivered to Ravi (listening). queued for Asha, last seen 40 min ago; expires in 24 h. Ben hasn't checked in for 26 h; the message will probably expire. queued for Kai, who hasn't joined yet; expires in 24 h"
+  );
+  assert.equal(
+    roomSummary(members, [{ seq: 7, unread_by: ["Ben"] }], 24 * H, now),
+    "Ravi is listening now; Asha was last seen 40 min ago; Ben hasn't checked in for 26 h; Kai hasn't joined yet; your message 7 expired unread by Ben. Messages wait 24 h."
+  );
+});
+
+test("send and receive carry the summary", () => {
+  const r = room();
+  const sent = r.send(r.member("h0")!, "hi", undefined, T0);
+  assert.match(sent.summary, /queued for Ravi, who hasn't joined yet/);
+  assert.match(r.receive(r.member("h0")!, 0, T0).summary, /Ravi hasn't joined yet/);
+});
+
+test("clientOf groups user agents into a few fixed names", () => {
+  assert.equal(clientOf("mdshare-mcp/1.8.0 (claude-code)"), "claude");
+  assert.equal(clientOf("openai-mcp/1.0.0"), "chatgpt");
+  assert.equal(clientOf("mdshare-mcp/1.8.0 (codex-mcp-client)"), "codex");
+  assert.equal(clientOf("mdshare-mcp/1.8.0 (cursor-vscode)"), "cursor");
+  assert.equal(clientOf(null), "other");
+});
+
+test("the invite includes the room's document when there is one", () => {
+  assert.ok(roomInvite("Ravi", "Sathya", "u", DOC).includes(DOC));
+  assert.ok(!roomInvite("Ravi", "Sathya", "u").includes("document"));
+});
+
+test("a sent message can be looked up for live delivery, with who it's waiting for", () => {
+  const r = room(["Sathya", "Ravi", "Asha"]);
+  const { seq } = r.send(r.member("h0")!, "hi", ["Asha"], T0);
+  assert.deepEqual(r.message(seq), { seq, from: "Sathya", text: "hi", at: new Date(T0).toISOString() });
+  assert.deepEqual(r.recipientsOf(seq), [2]);
+  r.touch(2, T0 + 5);
+  r.touch(2, T0 + 1);
+  assert.equal(r.status(r.member("h1")!, T0 + 10).members[2].last_seen, new Date(T0 + 5).toISOString());
+});
+
+test("every usage count has its row in the stats table (UPDATE only adds to rows that exist)", async () => {
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const dir = new URL("../migrations/", import.meta.url);
+  const sql = readdirSync(dir).map((f) => readFileSync(new URL(f, dir), "utf8")).join("\n");
+  for (const stat of ROOM_STATS) assert.ok(sql.includes(`('${stat}', 0)`), stat);
+});
+
+test("a member added after one was removed never takes their place (index, notices, sent messages)", () => {
+  const r = room(["Host", "A", "B"], H);
+  const [host, a, b] = ["h0", "h1", "h2"].map((h) => r.member(h)!);
+  r.receive(a, 0, T0);
+  r.send(b, "from B", ["A"], T0, true);
+  r.removeMember(host, "B", T0);
+  const c = r.addMember(host, "C", "h3", T0);
+  assert.equal(c.idx, 3, "not B's 2");
+  r.expire(T0 + H + 1);
+  assert.deepEqual(r.notices(r.member("h3")!), [], "C isn't told about B's message");
+});
+
+test("member names can't hold markup or control characters", () => {
+  for (const bad of ['Ra"vi', "<b>", "a\nb", "back`tick", "x\\y"]) {
+    assert.ok("error" in parseCreate({ members: ["Host", bad] }), JSON.stringify(bad));
+    assert.equal(errorOf(() => room().addMember(room().member("h0")!, bad, "hx", T0)).status, 400);
+  }
+  assert.ok(!("error" in parseCreate({ members: ["Sathya S.", "Ravi (Acme)", "Zoë"] })));
 });

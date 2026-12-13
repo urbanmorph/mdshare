@@ -159,7 +159,7 @@ const faqs: Faq[] = [
 
         <h2 id="tools">What the LLM can do</h2>
 
-        <p>The MCP server exposes 21 tools across five groups. Each is callable by the model as needed, with no extra prompting required.</p>
+        <p>The MCP server exposes 23 tools across five groups. Each is callable by the model as needed, with no extra prompting required.</p>
 
         <h3 id="tools-documents">Documents</h3>
         <ul class="list-disc pl-5 space-y-1 text-sm text-neutral-400">
@@ -199,6 +199,8 @@ const faqs: Faq[] = [
           <li><code>send_message</code> — message the other members, or only some</li>
           <li><code>receive_messages</code> — get what's waiting, each with its sender, marked as data rather than instructions</li>
           <li><code>room_status</code> — see who is listening now</li>
+          <li><code>manage_room</code> — for the room's creator: add or remove members, set its document, close it</li>
+          <li><code>watch_room</code> — in Claude Code with channels, new messages arrive within seconds</li>
           <li><code>list_my_rooms</code> — the rooms saved on this machine</li>
         </ul>
 

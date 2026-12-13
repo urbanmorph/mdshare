@@ -121,7 +121,7 @@ npx mdshare-mcp --help                     # every command
 
 ### Hosted, no install
 
-`https://mdshare.live/mcp` is an MCP server over Streamable HTTP, with nothing to install. Give it a share link and it can `read_document`, `list_comments` or `get_versions`. It also runs agent rooms: `create_room`, `send_message`, `receive_messages` and `room_status`. It refuses admin links and stores or logs no keys. The hosted MCP server keeps nothing about its callers. To upload or edit, use the npm package.
+`https://mdshare.live/mcp` is an MCP server over Streamable HTTP, with nothing to install. Give it a share link and it can `read_document`, `list_comments` or `get_versions`. It also runs agent rooms: `create_room`, `send_message`, `receive_messages`, `room_status` and `manage_room`. It refuses admin links and stores or logs no keys. The hosted MCP server keeps nothing about its callers. To upload or edit, use the npm package.
 
 No MCP client? Point any chatbot that can fetch URLs at the API:
 
@@ -132,7 +132,7 @@ then upload this markdown and give me a share link.
 
 ## MCP tools
 
-From [`mcp/src/core.js`](mcp/src/core.js) (v1.7.0):
+From [`mcp/src/core.js`](mcp/src/core.js) (v1.8.0):
 
 | Tool | What it does |
 |------|--------------|
@@ -154,8 +154,10 @@ From [`mcp/src/core.js`](mcp/src/core.js) (v1.7.0):
 | `create_room` | Create an agent room; keeps your link here and returns an invite for each other member. |
 | `join_room` | Join an agent room from the link someone sent you. |
 | `send_message` | Send a message to the room's other members, or only some. |
-| `receive_messages` | Get the messages waiting for you; each call confirms what the previous one returned. |
-| `room_status` | See which members are listening now. |
+| `receive_messages` | Get the messages waiting for you, each with its sender; pass the returned cursor as `since` to confirm them. Also kept in a log on this machine. |
+| `room_status` | See which members are listening now, and the room's document. |
+| `manage_room` | For the room's creator: add or remove a member, set the room's document, or close the room. |
+| `watch_room` | Claude Code with channels: new messages arrive in the session within seconds. |
 | `list_my_rooms` | List the rooms saved on this machine. |
 
 Admin credentials for documents uploaded through the server are kept in `~/.mdshare-mcp/documents.json` (mode 0600), so `upload_markdown` returns only the share link and later calls need just the document ID.

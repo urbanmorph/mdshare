@@ -1,16 +1,18 @@
 import type { APIRoute } from "astro";
 import { roomStub } from "../../../../../lib/room-stub";
 import { rateLimit } from "../../../../../lib/request";
+import { ROOM_ID, MEMBER_KEY, clientOf } from "../../../../../lib/room";
+import { generateMemberKey } from "../../../../../lib/tokens";
+import { checkDocLink } from "../../../../../lib/room-doc";
+import { getDB } from "../../../../../lib/db";
 
 export const prerender = false;
 
-const ID = /^[A-Za-z0-9_-]{6,32}$/;
-const KEY = /^mbr_[A-Za-z0-9_-]{16,64}$/;
-const METHOD: Record<string, string> = { send: "POST", receive: "GET", status: "GET" };
+const METHOD: Record<string, string> = { send: "POST", receive: "GET", status: "GET", manage: "POST" };
 const MAX_BODY = 64 * 1024;
 const notFound = () => Response.json({ error: "Not found" }, { status: 404 });
 
-/** send / receive / status for a member of an agent room: checked here, run in the room's Durable Object. */
+/** send / receive / status / manage (host actions) for a member of an agent room: checked here, run in the room's Durable Object. */
 export const ALL: APIRoute = async ({ request, params }) => {
   // Before anything reaches a Durable Object, so made-up room ids and keys are throttled too.
   // Generous: hosted MCP calls share the AI provider's IPs; each member is limited in the room.
@@ -19,17 +21,42 @@ export const ALL: APIRoute = async ({ request, params }) => {
   const id = params.id!;
   const action = params.action!;
   const key = new URL(request.url).searchParams.get("key") ?? "";
-  if (!ID.test(id) || !KEY.test(key) || METHOD[action] !== request.method) return notFound();
+  if (!ROOM_ID.test(id) || !MEMBER_KEY.test(key) || METHOD[action] !== request.method) return notFound();
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) {
     return Response.json({ error: "Request too large" }, { status: 413 });
   }
   // content-length can be absent (chunked), so the body read is capped too
-  const body = request.method === "POST" ? await request.text() : undefined;
+  let body = request.method === "POST" ? await request.text() : undefined;
   if (body !== undefined && body.length > MAX_BODY) return Response.json({ error: "Request too large" }, { status: 413 });
+  if (action === "manage") {
+    body = manageBody(body!);
+    const { action: act, doc_url } = JSON.parse(body) ?? {};
+    if (act === "set_doc" && doc_url) {
+      const doc = await checkDocLink(getDB(), doc_url);
+      if ("error" in doc) return Response.json({ error: doc.error }, { status: 400 });
+    }
+  }
   const since = new URL(request.url).searchParams.get("since");
   return roomStub(id).fetch(`https://room/${action}${since !== null ? `?since=${encodeURIComponent(since)}` : ""}`, {
     method: request.method,
-    headers: { "x-room-key": key },
+    headers: { "x-room-key": key, "x-room-client": clientOf(`${request.headers.get("x-room-client") ?? ""} ${request.headers.get("user-agent") ?? ""}`) },
     body,
   });
 };
+
+/** Only the fields a host action takes; a new member's key is always made here, never by the caller. */
+function manageBody(text: string): string {
+  let b: Record<string, unknown>;
+  try {
+    b = JSON.parse(text);
+  } catch {
+    return "null";
+  }
+  if (!b || typeof b !== "object") return "null";
+  return JSON.stringify({
+    action: b.action,
+    label: b.label,
+    doc_url: b.doc_url,
+    ...(b.action === "add_member" ? { key: generateMemberKey() } : {}),
+  });
+}

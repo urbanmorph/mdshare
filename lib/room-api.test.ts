@@ -1,46 +1,33 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
-import { Room, type Sql } from "./room.ts";
-import { roomRequest } from "./room-api.ts";
+import { Room } from "./room.ts";
+import { roomRequest, type Effects } from "./room-api.ts";
 import { hashToken } from "./tokens.ts";
-
-function sqlite(): Sql {
-  const d = new DatabaseSync(":memory:");
-  return {
-    exec(query: string, ...b: unknown[]) {
-      if (b.length === 0 && query.trim().split(";").filter((s) => s.trim()).length > 1) {
-        d.exec(query);
-        return { toArray: () => [] };
-      }
-      const rows = d.prepare(query).all(...(b as never[]));
-      return { toArray: () => rows };
-    },
-  };
-}
+import { sqlite } from "./test-room-sql.ts";
 
 const T0 = Date.UTC(2026, 11, 12, 9);
 let n = 0;
 
-async function newRoom() {
+async function newRoom(effects?: Effects) {
   const room = new Room(sqlite());
   const id = `r${++n}`;
   const keys = ["mbr_host", "mbr_ravi"];
   const members = await Promise.all(keys.map(async (k, i) => ({ label: ["Sathya", "Ravi"][i], key_hash: await hashToken(k) })));
   const res = await roomRequest(room, id, new Request("https://room/create", { method: "POST", body: JSON.stringify({ room_id: id, ttl_ms: 3_600_000, members }) }), T0);
   assert.equal(res.status, 201);
-  const call = (action: string, key: string | null, init: { body?: unknown; query?: string } = {}, now = T0) =>
+  const call = (action: string, key: string | null, init: { body?: unknown; query?: string; client?: string } = {}, now = T0) =>
     roomRequest(
       room,
       id,
       new Request(`https://room/${action}${init.query ?? ""}`, {
         method: init.body === undefined ? "GET" : "POST",
-        headers: key ? { "x-room-key": key } : {},
+        headers: { ...(key ? { "x-room-key": key } : {}), ...(init.client ? { "x-room-client": init.client } : {}) },
         body: init.body === undefined ? undefined : JSON.stringify(init.body),
       }),
-      now
+      now,
+      effects
     );
-  return { room, call };
+  return { room, id, call };
 }
 
 test("send and receive through the handler, keyed by the member's key", async () => {
@@ -86,7 +73,7 @@ test("room errors keep their status; bad input is a 400", async () => {
 test("each member is rate limited on sends", async () => {
   const { call } = await newRoom();
   let last = 0;
-  for (let i = 0; i < 31; i++) last = (await call("send", "mbr_host", { body: { text: `m${i}` } })).status;
+  for (let i = 0; i < 31; i++) last = (await call("send", "mbr_host", { body: { text: `m${i}`, human: true } })).status;
   assert.equal(last, 429);
   assert.equal((await call("send", "mbr_ravi", { body: { text: "still fine" } })).status, 201, "per member, not per room");
 });
@@ -99,4 +86,63 @@ test("expired messages are dropped before the next call, without waiting for the
   assert.equal(got.messages.length, 0);
   const told = (await (await call("receive", "mbr_host", {}, late)).json()) as { expired: { unread_by: string[] }[] };
   assert.deepEqual(told.expired.map((e) => e.unread_by), [["Ravi"]]);
+});
+
+test("send takes human, and the hop limit is a 409 that says how to go on", async () => {
+  const { call } = await newRoom();
+  assert.equal((await call("send", "mbr_host", { body: { text: "hi", human: "yes" } })).status, 400);
+  for (let i = 0; i < 20; i++) {
+    const who = i % 2 ? "mbr_ravi" : "mbr_host";
+    assert.equal((await call("send", who, { body: { text: `m${i}` } })).status, 201);
+    await call("receive", who === "mbr_host" ? "mbr_ravi" : "mbr_host", { query: "?since=1000" });
+  }
+  const stopped = await call("send", "mbr_host", { body: { text: "loop" } });
+  assert.equal(stopped.status, 409);
+  assert.match(((await stopped.json()) as { error: string }).error, /human: true/);
+  assert.equal((await call("send", "mbr_host", { body: { text: "approved", human: true } })).status, 201);
+});
+
+test("host actions: add (with a link and invite), remove, set the document, close", async () => {
+  const log: string[] = [];
+  const { call, id, room } = await newRoom({
+    delivered: (seq) => log.push(`delivered ${seq}`),
+    removed: (idx) => log.push(`removed ${idx}`),
+    closed: async () => void log.push("closed"),
+  });
+  const manage = (key: string, body: unknown) => call("manage", key, { body });
+  assert.equal((await manage("mbr_ravi", { action: "close_room" })).status, 403);
+  assert.equal((await manage("mbr_host", { action: "explode" })).status, 400);
+
+  const added = await manage("mbr_host", { action: "add_member", label: "Asha", key: "mbr_asha" });
+  assert.equal(added.status, 201);
+  const a = (await added.json()) as { added: string; url: string; invite: string };
+  assert.equal(a.added, "Asha");
+  assert.equal(a.url, `https://agents.mdshare.live/r/${id}?key=mbr_asha`);
+  assert.match(a.invite, /^Asha, Sathya invited/);
+  assert.equal((await call("status", "mbr_asha")).status, 200, "the new link works");
+
+  const doc = "https://mdshare.live/d/abcdef1234?key=viw_0123456789abcdefXYZ";
+  assert.equal((await manage("mbr_host", { action: "set_doc", doc_url: doc.replace("viw_", "adm_") })).status, 400);
+  assert.deepEqual(await (await manage("mbr_host", { action: "set_doc", doc_url: doc })).json(), { doc_url: doc });
+  assert.equal(((await (await call("receive", "mbr_asha")).json()) as { doc_url: string }).doc_url, doc);
+
+  await call("send", "mbr_host", { body: { text: "hi" } });
+  assert.deepEqual(await (await manage("mbr_host", { action: "remove_member", label: "Ravi" })).json(), { removed: "Ravi" });
+  assert.equal((await call("receive", "mbr_ravi")).status, 404, "the removed link stops working");
+  assert.deepEqual(await (await manage("mbr_host", { action: "close_room" })).json(), { closed: true });
+  assert.deepEqual(log, ["delivered 1", "removed 1", "closed"]);
+  assert.ok(room.exists(), "deleting the storage is the Durable Object's job");
+});
+
+test("each call is counted by app, and throttled calls are counted", async () => {
+  const { call, room } = await newRoom();
+  await call("status", "mbr_host", { client: "chatgpt" });
+  await call("status", "mbr_host", { client: "made-up" });
+  await call("status", "mbr_host");
+  for (let i = 0; i < 61; i++) await call("receive", "mbr_ravi", { client: "claude" });
+  const stats = room.takeStats();
+  assert.equal(stats.room_calls_chatgpt, 1);
+  assert.equal(stats.room_calls_other, 2, "unknown names count as other");
+  assert.equal(stats.room_calls_claude, 60);
+  assert.equal(stats.room_throttled, 1);
 });
