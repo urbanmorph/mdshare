@@ -3,7 +3,7 @@ import { getDB } from "../../../../lib/db";
 import { authorize, authorizeDocument } from "../../../../lib/authorize";
 import { commitContent, applyOperations } from "../../../../lib/commit";
 import type { CommitOptions } from "../../../../lib/commit";
-import { broadcastUpdate } from "../../../../lib/broadcast";
+import { broadcastUpdate, closeLiveConnections } from "../../../../lib/broadcast";
 import { BASE_HASH_HEADER } from "../../../../lib/base-hash";
 import { readJson, rateLimit, decodeHeader, authorName } from "../../../../lib/request";
 
@@ -116,6 +116,7 @@ export const DELETE: APIRoute = async ({ request, params }) => {
   if (resolved instanceof Response) return resolved;
 
   await db.prepare("DELETE FROM documents WHERE id = ?").bind(resolved.documentId).run();
+  await closeLiveConnections(resolved.documentId);
 
   return Response.json({ status: "deleted" });
 };

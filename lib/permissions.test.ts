@@ -111,8 +111,16 @@ test("resolveAccess: the permission and the document's expiry, in one round trip
   addDoc(d, "doc1", "T", "2001-01-01T00:00:00.000Z");
   await addLink(d, "doc1", EDIT, "edit");
   const r = await resolveAccess(db, EDIT, "doc1");
-  assert.deepEqual(r, { permission: "edit", documentId: "doc1", linkId: `link-${EDIT}`, docExpiresAt: "2001-01-01T00:00:00.000Z" });
+  assert.deepEqual(r, { permission: "edit", documentId: "doc1", linkId: `link-${EDIT}`, docExpiresAt: "2001-01-01T00:00:00.000Z", linkExpiresAt: null });
   assert.equal(roundTrips(), 1);
+});
+
+test("resolveAccess: also the link's own expiry, so a live connection can end with it", async () => {
+  const { d, db } = sqliteD1();
+  addDoc(d, "doc1");
+  const soon = new Date(Date.now() + 60_000).toISOString();
+  await addLink(d, "doc1", VIEW, "view", { expiresAt: soon });
+  assert.equal((await resolveAccess(db, VIEW, "doc1"))?.linkExpiresAt, soon);
 });
 
 test("resolveAccess: refuses what resolveDocument refuses", async () => {

@@ -3,6 +3,8 @@ import { getDB } from "../../../../../lib/db";
 import { authorize } from "../../../../../lib/authorize";
 import { readJson, rateLimit, parseFutureDate } from "../../../../../lib/request";
 
+import { docExpiryChanged } from "../../../../../lib/broadcast";
+
 export const prerender = false;
 
 // A document's expiry can be moved, within a bounded horizon, so nothing lives forever without
@@ -31,5 +33,6 @@ export const PUT: APIRoute = async ({ request, params }) => {
     return Response.json({ error: "Not found" }, { status: 404 });
   }
 
+  await docExpiryChanged(id, when.iso);
   return Response.json({ status: "updated", expires_at: when.iso });
 };

@@ -15,6 +15,7 @@ type IncomingRequest = Parameters<ExportedHandlerFetchHandler>[0];
 import { DocumentWebSocket } from "../worker/document-ws";
 import { AgentRoom } from "../worker/agent-room";
 import { isSessionGone, logUrl } from "../lib/ws-errors";
+import { LINK_HEADER, LINK_EXPIRES_HEADER, DOC_EXPIRES_HEADER } from "../lib/broadcast";
 import { handleMcp } from "../lib/hosted-mcp";
 import { checkRateLimit } from "../lib/rate-limit";
 import { ROOM_ID, clientOf } from "../lib/room";
@@ -101,9 +102,16 @@ export function createExports(manifest: SSRManifest) {
 
             const doId = doBinding.idFromName(id);
             const stub = doBinding.get(doId);
-            return await stub.fetch(request.url, {
-              headers: request.headers,
-            });
+            // the link this socket opened with, so revoking it can close the socket; set here,
+            // overwriting anything a client sent under the same name
+            const headers = new Headers(request.headers);
+            headers.set(LINK_HEADER, resolved.linkId);
+            // when the link and the document expire: whichever comes first ends the socket's access
+            for (const [name, at] of [[LINK_EXPIRES_HEADER, resolved.linkExpiresAt], [DOC_EXPIRES_HEADER, resolved.docExpiresAt]] as const) {
+              if (at) headers.set(name, at);
+              else headers.delete(name);
+            }
+            return await stub.fetch(request.url, { headers });
           } catch (err) {
             // the document's live session restarted under the upgrade (a deploy, or
             // Cloudflare's maintenance): the browser reconnects, so ask it to

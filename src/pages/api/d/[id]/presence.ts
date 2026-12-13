@@ -2,11 +2,16 @@ import type { APIRoute } from "astro";
 import { getDB } from "../../../../../lib/db";
 import { authorize } from "../../../../../lib/authorize";
 import { heartbeat, getPresence } from "../../../../../lib/presence";
-import { readJson, authorName } from "../../../../../lib/request";
+import { readJson, authorName, rateLimit } from "../../../../../lib/request";
+
+// API clients (agents, tools) report presence here; browsers do it through /poll. Per IP, per isolate.
+const LIMIT = { max: 30, windowSec: 60 };
 
 export const prerender = false;
 
 export const POST: APIRoute = async ({ request, params }) => {
+  const limited = rateLimit(request, "presence", LIMIT);
+  if (limited) return limited;
   const id = params.id!;
   const resolved = await authorize(getDB(), request, id, "view");
   if (resolved instanceof Response) return resolved;
@@ -24,6 +29,8 @@ export const POST: APIRoute = async ({ request, params }) => {
 };
 
 export const GET: APIRoute = async ({ request, params }) => {
+  const limited = rateLimit(request, "presence", LIMIT);
+  if (limited) return limited;
   const id = params.id!;
   const resolved = await authorize(getDB(), request, id, "view");
   if (resolved instanceof Response) return resolved;

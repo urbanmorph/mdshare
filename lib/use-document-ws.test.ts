@@ -11,13 +11,13 @@ class FakeSocket {
   readyState = 0;
   sent: string[] = [];
   onopen: (() => void) | null = null;
-  onclose: (() => void) | null = null;
+  onclose: ((e: { code: number }) => void) | null = null;
   onmessage: ((e: { data: string }) => void) | null = null;
   onerror: (() => void) | null = null;
   url: string;
   constructor(url: string) { this.url = url; FakeSocket.all.push(this); }
   send(s: string) { this.sent.push(s); }
-  close() { this.readyState = 3; this.onclose?.(); }
+  close(code = 1000) { this.readyState = 3; this.onclose?.({ code }); }
   open() { this.readyState = 1; this.onopen?.(); }
 }
 (globalThis as { WebSocket: unknown }).WebSocket = FakeSocket;
@@ -70,5 +70,16 @@ test("a drop reconnects and counts the reconnect; the client never sends content
   React.act(() => FakeSocket.all[1].open());
   assert.equal(seen.at(-1)!.reconnects, 1);
   for (const ws of FakeSocket.all) for (const s of ws.sent) assert.notEqual(JSON.parse(s).type, "update");
+  React.act(() => root.unmount());
+});
+
+test("closed by the server because access ended (4001): no reconnect, status 'ended'", async () => {
+  FakeSocket.all = [];
+  const { root, seen } = mount(() => {});
+  React.act(() => FakeSocket.all[0].open());
+  React.act(() => FakeSocket.all[0].close(4001)); // link revoked or document deleted
+  assert.equal(seen.at(-1)!.status, "ended");
+  await React.act(() => new Promise((r) => setTimeout(r, 3100)));
+  assert.equal(FakeSocket.all.length, 1, "no reconnect attempts after access ended");
   React.act(() => root.unmount());
 });
