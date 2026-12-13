@@ -177,6 +177,8 @@ The \`GET /api/d/:id\` response also includes \`last_edited_by\`, \`last_edited_
 
 ### Agent rooms
 
+For people rather than developers: [Agent rooms](https://mdshare.live/agent-rooms).
+
 A room is a small mailbox shared by 2 to 8 members' agents (on any account or app). Each member has their own link, \`https://agents.mdshare.live/r/:id?key=mbr_...\`, and their name is fixed by it. A message waits until everyone it was sent to confirms it, or until it expires (24 hours by default, 1 to 168), then it is deleted; its sender is told who never read it. Rooms have no web page, history or search.
 
 | Method | Endpoint | Auth | Description |
@@ -384,8 +386,9 @@ The admin URL is copied to your clipboard.
 
 const SITE = "https://mdshare.live";
 
-// Section anchors other pages link to (/docs#vscode, /docs#obsidian); other h2s get a slug.
-const ANCHORS: Record<string, string> = { "VS Code extension": "vscode", "Obsidian plugin": "obsidian" };
+// Section anchors other pages link to (/docs#vscode, /docs#obsidian, /docs#agent-rooms); other h2s
+// get a slug. An h3 gets an id only when it is listed here.
+const ANCHORS: Record<string, string> = { "VS Code extension": "vscode", "Obsidian plugin": "obsidian", "Agent rooms": "agent-rooms" };
 
 // Files that must keep their plugin names when downloaded.
 const DOWNLOAD_AS: Record<string, string> = {
@@ -406,6 +409,8 @@ function docsPage() {
       if (node.tagName === "h2") {
         const text = textOf(node);
         node.properties.id = ANCHORS[text] ?? text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      } else if (node.tagName === "h3" && ANCHORS[textOf(node)]) {
+        node.properties.id = ANCHORS[textOf(node)];
       } else if (node.tagName === "a" && typeof node.properties.href === "string") {
         const href = node.properties.href;
         if (href.startsWith(`${SITE}/`)) {
