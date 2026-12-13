@@ -320,6 +320,10 @@ test("clientOf groups user agents into a few fixed names", () => {
   assert.equal(clientOf("mdshare-mcp/1.8.0 (codex-mcp-client)"), "codex");
   assert.equal(clientOf("mdshare-mcp/1.8.0 (cursor-vscode)"), "cursor");
   assert.equal(clientOf(null), "other");
+  // reported (not documented) user agents of the Claude.ai and ChatGPT connectors
+  assert.equal(clientOf("Claude-User"), "claude");
+  assert.equal(clientOf("Mozilla/5.0 AppleWebKit/537.36; compatible; ChatGPT-User/1.0"), "chatgpt");
+  assert.equal(clientOf("python-httpx/0.27"), "other", "a generic library says nothing about the app");
 });
 
 test("the invite includes the room's document when there is one", () => {

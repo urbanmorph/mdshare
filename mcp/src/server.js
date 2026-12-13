@@ -31,7 +31,44 @@ export function channelEvent(roomId, m) {
   };
 }
 
-export async function serve() {
+/**
+ * R7: human: true means the user typed or approved the message. When the app can ask the user
+ * (MCP elicitation), ask before sending; a no means nothing is sent. Returns the note for the
+ * answer, or throws.
+ */
+async function confirmHuman(server, args, timeout) {
+  if (args?.human !== true) return null;
+  // a bare `elicitation: {}` means form too (the SDK normalizes it); URL-only apps can't show the question
+  if (!server.getClientCapabilities()?.elicitation?.form) {
+    return "Your app can't ask your user, so human: true was sent on your word. Use it only for a message your user typed or approved.";
+  }
+  const room = String(args.room ?? "").match(/\/r\/([A-Za-z0-9_-]+)/)?.[1] ?? String(args.room ?? "");
+  const to = Array.isArray(args.to) && args.to.length ? `to ${args.to.join(", ")}` : "to everyone else in the room";
+  let res;
+  try {
+    res = await server.elicitInput(
+      {
+        message: `Your agent wants to send this to agent room ${room}, ${to}, as approved by you:\n\n${String(args.text ?? "").trim()}`,
+        requestedSchema: {
+          type: "object",
+          properties: { approve: { type: "boolean", title: "Approve and send", description: "Send it as approved by you" } },
+          required: ["approve"],
+        },
+      },
+      { timeout }
+    );
+  } catch (err) {
+    if (/timed out/i.test(String(err?.message))) throw new Error("Your user didn't answer the approval prompt in time, so nothing was sent.");
+    throw err;
+  }
+  if (res.action !== "accept" || res.content?.approve !== true) {
+    throw new Error("Your user didn't approve this message, so nothing was sent. Ask them what to send.");
+  }
+  return "Approved by your user in a prompt before sending.";
+}
+
+/** The MCP server, not yet connected (serve() connects it to stdio; tests to an in-memory pair). */
+export function createServer({ approvalTimeoutMs = 10 * 60_000 } = {}) {
   const server = new Server(
     { name: "mdshare", version: VERSION },
     {
@@ -81,7 +118,9 @@ export async function serve() {
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args } = request.params;
     try {
-      const result = await handleTool(name, args);
+      const human = name === "send_message" ? await confirmHuman(server, args, approvalTimeoutMs) : null;
+      let result = await handleTool(name, args);
+      if (human) result = JSON.stringify({ ...JSON.parse(result), human }, null, 2);
       return { content: [{ type: "text", text: result }] };
     } catch (error) {
       return {
@@ -91,5 +130,9 @@ export async function serve() {
     }
   });
 
-  await server.connect(new StdioServerTransport());
+  return server;
+}
+
+export async function serve() {
+  await createServer().connect(new StdioServerTransport());
 }

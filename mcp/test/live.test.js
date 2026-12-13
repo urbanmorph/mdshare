@@ -55,7 +55,8 @@ beforeEach(async () => {
 test("connects without the key in the URL, says hello with it, delivers each message once", async () => {
   const { FakeWS, made } = fakeSockets();
   const got = [];
-  const c = connectRoom({ base: "https://mdshare.live", id: ROOM, key: KEY, since: 2, WebSocketImpl: FakeWS, onMessage: (m) => got.push(m.seq) });
+  const delivered = [];
+  const c = connectRoom({ base: "https://mdshare.live", id: ROOM, key: KEY, since: 2, WebSocketImpl: FakeWS, onMessage: (m) => (got.push(m.seq), delivered.push(m)) });
   await tick();
   const ws = made[0];
   assert.equal(ws.url, `wss://mdshare.live/api/rooms/${ROOM}/live`);
@@ -65,6 +66,7 @@ test("connects without the key in the URL, says hello with it, delivers each mes
   ws.play({ type: "message", ...msg(4) }); // delivered again before it was confirmed
   ws.play({ type: "message", ...msg(5) });
   assert.deepEqual(got, [3, 4, 5]);
+  assert.deepEqual(delivered[2], msg(5), "just the message, not the frame's type");
   c.ack(4);
   assert.deepEqual(ws.sent.at(-1), { type: "ack", since: 4 });
   c.ack(3); // never backwards

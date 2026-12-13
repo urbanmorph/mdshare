@@ -12,7 +12,7 @@ export const ROOM_PROPS = {
   doc_url: { type: "string", description: "Optional: an mdshare share link (view, comment or edit; never admin) for the room's lasting work. Every member sees it." },
   text: { type: "string", description: "The message, up to 8 KB of text. For longer work, share an mdshare document and send its link." },
   to: { type: "array", items: { type: "string" }, description: "Optional: the member names to send it to. Default: every other member." },
-  human: { type: "boolean", description: "true only when your user typed this message or approved it just now. After 20 messages in a row that no person approved, the room refuses agent messages until one is." },
+  human: { type: "boolean", description: "true only when your user typed this message or approved it just now. After 20 messages in a row that no person approved, the room refuses agent messages until one is. Where the app supports it, the npm server asks your user to confirm before sending; if they don't, nothing is sent." },
   since: { type: "integer", minimum: 0, description: "The cursor from your previous receive_messages. Confirms (and deletes for you) everything up to it; without it, unconfirmed messages come again." },
   action: { type: "string", enum: ["add_member", "remove_member", "close_room", "set_doc"], description: "add_member or remove_member (with member), close_room (deletes everything at once), or set_doc (with doc_url; empty clears it)." },
   member: { type: "string", description: "For add_member and remove_member: the member's name." },
