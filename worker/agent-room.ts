@@ -3,6 +3,7 @@ import { Room, ROOM_STATS } from "../lib/room";
 import { memberOf, roomRequest, type Effects } from "../lib/room-api";
 import { checkRateLimit } from "../lib/rate-limit";
 import { incrementStatStatement } from "../lib/stats";
+import { sendAll } from "../lib/ws-errors";
 
 /** idx is null until the socket says hello with a key; `more` while a batch is still waiting. */
 type Attachment = { idx: number | null; at: number; more?: boolean };
@@ -44,7 +45,7 @@ export class AgentRoom extends DurableObject<{ DB: D1Database }> {
       }
       for (const ws of this.sockets()) {
         const a = ws.deserializeAttachment() as Attachment;
-        if (a.idx === null && now - a.at > HELLO_MS) ws.close(4008, "Say hello with your key first");
+        if (a.idx === null && now - a.at > HELLO_MS) closeQuietly(ws, 4008, "Say hello with your key first");
       }
       if (this.sockets().length >= MAX_SOCKETS) return Response.json({ error: "Too many connections" }, { status: 429 });
       this.ctx.acceptWebSocket(server);
@@ -58,12 +59,12 @@ export class AgentRoom extends DurableObject<{ DB: D1Database }> {
   }
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
-    if (typeof message !== "string" || message.length > 2048) return ws.close(1009, "Message too large");
+    if (typeof message !== "string" || message.length > 2048) return closeQuietly(ws, 1009, "Message too large");
     let msg: { type?: string; key?: unknown; since?: unknown };
     try {
       msg = JSON.parse(message);
     } catch {
-      return ws.close(1003, "Send JSON");
+      return closeQuietly(ws, 1003, "Send JSON");
     }
     const now = Date.now();
     const since = Number.isSafeInteger(msg.since) && (msg.since as number) > 0 ? (msg.since as number) : 0;
@@ -72,21 +73,21 @@ export class AgentRoom extends DurableObject<{ DB: D1Database }> {
 
     if (msg.type === "hello" && idx === null) {
       const me = await memberOf(this.room, typeof msg.key === "string" ? msg.key : null);
-      if (!me) return ws.close(4004, "Not found");
+      if (!me) return closeQuietly(ws, 4004, "Not found");
       // a member's oldest connections make way for a new one
       const theirs = this.sockets()
         .map((s) => ({ s, a: s.deserializeAttachment() as Attachment }))
         .filter((x) => x.s !== ws && x.a.idx === me.idx)
         .sort((x, y) => x.a.at - y.a.at) // getWebSockets() isn't in any order
         .map((x) => x.s);
-      for (const old of theirs.slice(0, Math.max(0, theirs.length - PER_MEMBER + 1))) old.close(4009, "Replaced by a newer connection");
+      for (const old of theirs.slice(0, Math.max(0, theirs.length - PER_MEMBER + 1))) closeQuietly(old, 4009, "Replaced by a newer connection");
       this.room.expire(now);
       const batch = this.room.receive(me, since, now);
       ws.serializeAttachment({ idx: me.idx, at: att.at, more: batch.has_more } satisfies Attachment);
-      ws.send(JSON.stringify({ type: "messages", ...batch }));
+      sendAll([ws], JSON.stringify({ type: "messages", ...batch }));
     } else if (msg.type === "ack" && idx !== null) {
       const me = this.memberAt(idx);
-      if (!me) return ws.close(4003, "Removed from the room");
+      if (!me) return closeQuietly(ws, 4003, "Removed from the room");
       if (!checkRateLimit(`${this.room.roomId()}:${idx}`, "room-receive", { max: 60, windowSec: 60 }).allowed) return;
       this.room.touch(idx, now);
       if (since) this.room.confirm(me, since, now);
@@ -94,12 +95,24 @@ export class AgentRoom extends DurableObject<{ DB: D1Database }> {
       if (att.more) {
         const batch = this.room.receive(me, 0, now);
         ws.serializeAttachment({ ...att, more: batch.has_more } satisfies Attachment);
-        ws.send(JSON.stringify({ type: "messages", ...batch }));
+        sendAll([ws], JSON.stringify({ type: "messages", ...batch }));
       }
     } else {
-      return ws.close(1008, idx === null ? "Say hello with your key first" : msg.type === "hello" ? "Already said hello" : "Unknown message");
+      return closeQuietly(ws, 1008, idx === null ? "Say hello with your key first" : msg.type === "hello" ? "Already said hello" : "Unknown message");
     }
     await this.schedule(now);
+  }
+
+  /**
+   * The client closed (or its connection broke). Answer the close, so the socket leaves
+   * getWebSockets(): until then it stays listed, and sending to it throws.
+   */
+  async webSocketClose(ws: WebSocket, code: number): Promise<void> {
+    closeQuietly(ws, code === 1005 || code === 1006 ? 1000 : code, "Closed");
+  }
+
+  async webSocketError(ws: WebSocket): Promise<void> {
+    closeQuietly(ws, 1011, "Connection error");
   }
 
   async alarm(): Promise<void> {
@@ -110,7 +123,7 @@ export class AgentRoom extends DurableObject<{ DB: D1Database }> {
     for (const ws of this.sockets()) {
       const { idx } = ws.deserializeAttachment() as Attachment;
       const me = idx === null ? null : this.memberAt(idx);
-      if (me && expiredFor.includes(me.idx)) ws.send(JSON.stringify({ type: "expired", expired: this.room.notices(me) }));
+      if (me && expiredFor.includes(me.idx)) sendAll([ws], JSON.stringify({ type: "expired", expired: this.room.notices(me) }));
     }
     if (this.room.statsDue(now)) await this.flushStats();
     // after the flush, which moves the next wake-up past the counts
@@ -124,11 +137,11 @@ export class AgentRoom extends DurableObject<{ DB: D1Database }> {
         const to = new Set(this.room.recipientsOf(seq));
         const msg = this.room.message(seq);
         if (!msg || !to.size) return;
-        const frame = JSON.stringify({ type: "message", ...msg });
-        for (const ws of this.sockets()) if (to.has((ws.deserializeAttachment() as Attachment).idx ?? -1)) ws.send(frame);
+        // a connection that is closing is skipped: one gone socket must not fail the send that stored the message
+        sendAll(this.sockets().filter((ws) => to.has((ws.deserializeAttachment() as Attachment).idx ?? -1)), JSON.stringify({ type: "message", ...msg }));
       },
       removed: (idx) => {
-        for (const ws of this.sockets()) if ((ws.deserializeAttachment() as Attachment).idx === idx) ws.close(4003, "Removed from the room");
+        for (const ws of this.sockets()) if ((ws.deserializeAttachment() as Attachment).idx === idx) closeQuietly(ws, 4003, "Removed from the room");
       },
       closed: () => this.wipe("Room closed"),
     };
@@ -169,8 +182,17 @@ export class AgentRoom extends DurableObject<{ DB: D1Database }> {
   /** Closes every connection and deletes everything the room kept. */
   private async wipe(reason: string) {
     await this.flushStats().catch((err) => console.error("room stats flush failed", String(err)));
-    for (const ws of this.sockets()) ws.close(4000, reason);
+    for (const ws of this.sockets()) closeQuietly(ws, 4000, reason);
     await this.ctx.storage.deleteAll();
     this.room = new Room(this.ctx.storage.sql);
+  }
+}
+
+/** Closes a socket that may already be closing or closed. */
+function closeQuietly(ws: WebSocket, code: number, reason: string) {
+  try {
+    ws.close(code, reason);
+  } catch {
+    // already closed
   }
 }
