@@ -155,14 +155,41 @@ const COMMANDS = {
     if (!given) throw new Usage('usage: mdshare-mcp listen <room-id|link> [--quiet | --run "<cmd>"] (or set MDSHARE_ROOM)');
     const quiet = flags["--quiet"] === true;
     if (quiet && flags["--run"]) throw new Usage("--quiet and --run don't go together");
-    let mentioned = new Set(); // unread seqs the current line covers
     const toldExpired = new Set();
-    // quiet: one room lookup per burst. A lookup runs at a time; messages arriving meanwhile ask
-    // for one more after it, however many there are.
+    // quiet: what the room says is unread decides each line. `told` holds the unread messages a
+    // line has covered; a message not in it is new. New messages get a line at once when every
+    // earlier one has been read, otherwise at most once a minute, a timer making sure the last
+    // ones are announced even if nothing else arrives. A failed lookup retries by itself, backing
+    // off. One lookup runs at a time; messages arriving meanwhile ask for one more after it.
+    const gapMs = io.quietGapMs ?? 60_000;
+    const retryMs = io.quietRetryMs ?? 5_000;
+    let told = new Set();
+    let lastLineAt = 0;
     let checking = null;
     let again = false;
     let lastFrom = "";
+    let timer = null;
+    let timerDue = 0;
+    let failures = 0;
+    let stoppedQuiet = false;
+    // one timer: a new request replaces it only when due sooner (a long retry never delays a line)
+    const later = (ms) => {
+      const due = Date.now() + ms;
+      if (stoppedQuiet || (timer && timerDue <= due)) return;
+      clearTimeout(timer);
+      timerDue = due;
+      timer = setTimeout(() => {
+        timer = null;
+        checkUnread();
+      }, ms);
+    };
+    const stopQuiet = () => {
+      stoppedQuiet = true;
+      clearTimeout(timer);
+      timer = null;
+    };
     const checkUnread = () => {
+      if (stoppedQuiet) return;
       if (checking) return void (again = true);
       checking = (async () => {
         do {
@@ -170,13 +197,25 @@ const COMMANDS = {
           try {
             // an unconfirming receive (no since): what is still waiting for this member
             const unread = new Set((await roomApi(`/api/rooms/${room.id}/receive?key=${room.key}`)).messages.map((x) => x.seq));
-            // a line is still current while anything it covered is unread; what is unread now is covered either way
-            if (unread.size && ![...mentioned].some((s) => unread.has(s))) io.out(quietLine(room.id, lastFrom) + "\n");
-            mentioned = unread;
+            failures = 0;
+            if (stoppedQuiet) break;
+            told = new Set([...told].filter((s) => unread.has(s))); // read ones drop out, so this stays small
+            const fresh = [...unread].filter((s) => !told.has(s));
+            if (fresh.length) {
+              const wait = lastLineAt + gapMs - Date.now();
+              if (!told.size || wait <= 0) {
+                io.out(quietLine(room.id, lastFrom) + "\n");
+                lastLineAt = Date.now();
+                fresh.forEach((s) => told.add(s));
+              } else later(wait);
+            }
           } catch (e) {
-            io.err(`[mdshare room ${room.id}] couldn't check the room (${e.message}); will try again with the next message\n`);
+            failures++;
+            const ms = Math.min(retryMs * 2 ** (failures - 1), gapMs);
+            io.err(`[mdshare room ${room.id}] couldn't check the room (${e.message}); trying again in ${Math.round(ms / 1000)} s\n`);
+            later(ms);
           }
-        } while (again);
+        } while (again && !stoppedQuiet);
         checking = null;
       })();
     };
@@ -227,10 +266,12 @@ const COMMANDS = {
         onEnd: (why) => {
           // on stdout, so an agent running this under Monitor knows not to start it again
           io.out(`[mdshare room ${room.id}] Stopped watching: ${why}. Don't restart this watcher.\n`);
+          stopQuiet();
           Promise.all([queue, checking]).then(() => resolve(1));
         },
       });
       io.onStop?.(() => {
+        stopQuiet();
         conn.stop();
         queue.then(() => resolve(0));
       });
