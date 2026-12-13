@@ -1,0 +1,21 @@
+{
+  "description": "agents.mdshare.live: only rooms live here. The root goes to the agent rooms page; any other page goes to mdshare.live. Room join pages, the room API, /mcp and the files the join page loads stay.",
+  "rules": [
+    {
+      "description": "agents.mdshare.live/ -> mdshare.live/agent-rooms",
+      "expression": "(http.host eq \"agents.mdshare.live\" and http.request.uri.path eq \"/\")",
+      "action": "redirect",
+      "action_parameters": {
+        "from_value": { "status_code": 301, "target_url": { "value": "https://mdshare.live/agent-rooms" }, "preserve_query_string": false }
+      }
+    },
+    {
+      "description": "agents.mdshare.live/<page> -> mdshare.live/<page>, except rooms",
+      "expression": "(http.host eq \"agents.mdshare.live\" and not starts_with(http.request.uri.path, \"/r/\") and not starts_with(http.request.uri.path, \"/api/rooms\") and http.request.uri.path ne \"/mcp\" and not starts_with(http.request.uri.path, \"/_astro/\") and not starts_with(http.request.uri.path, \"/fonts/\") and not (http.request.uri.path in {\"/favicon.ico\" \"/favicon-48.png\" \"/favicon-192.png\" \"/favicon-512.png\" \"/apple-touch-icon.png\"}))",
+      "action": "redirect",
+      "action_parameters": {
+        "from_value": { "status_code": 301, "target_url": { "expression": "concat(\"https://mdshare.live\", http.request.uri.path)" }, "preserve_query_string": true }
+      }
+    }
+  ]
+}
