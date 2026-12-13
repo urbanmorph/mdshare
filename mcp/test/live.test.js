@@ -306,3 +306,29 @@ test("listen refuses a bad room argument or MDSHARE_ROOM up front", async () => 
   }
   assert.ok(errs.length >= 2);
 });
+
+test("quiet: a long retry timer never delays a line that is due sooner", async () => {
+  const out = [];
+  let room;
+  let calls = 0;
+  let pending = [];
+  const io = { out: (s) => out.push(s), err() {}, quietGapMs: 300, quietRetryMs: 250, connectRoom: (o) => ((room = o), { ack() {}, stop() {} }) };
+  globalThis.fetch = async () => {
+    calls++;
+    if (calls === 2) throw new Error("blip"); // leaves a 250 ms retry timer
+    return new Response(JSON.stringify({ messages: pending.map((s) => msg(s)), expired: [] }), { status: 200 });
+  };
+  const done = run(["listen", `https://agents.mdshare.live/r/${ROOM}?key=${KEY}`, "--quiet"], io);
+  await until(() => room);
+  const arrive = async (seq) => { pending = [...pending, seq]; room.onMessage(msg(seq)); await new Promise((r) => setTimeout(r, 15)); };
+  const t0 = Date.now();
+  await arrive(1); // line at ~0 ms; the next may come at 300 ms
+  await new Promise((r) => setTimeout(r, 200));
+  await arrive(2); // ~215 ms: lookup fails, retry due ~465 ms
+  await arrive(3); // ~230 ms: lookup works; 2 and 3 are new, 1 unread: due when the gap ends, ~300 ms
+  await until(() => out.length === 2);
+  const at = Date.now() - t0;
+  assert.ok(at < 420, `announced when the gap ended, not when the retry fires (${at} ms)`);
+  room.onEnd("done");
+  await done;
+});

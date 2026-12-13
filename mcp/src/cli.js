@@ -169,10 +169,15 @@ const COMMANDS = {
     let again = false;
     let lastFrom = "";
     let timer = null;
+    let timerDue = 0;
     let failures = 0;
     let stoppedQuiet = false;
+    // one timer: a new request replaces it only when due sooner (a long retry never delays a line)
     const later = (ms) => {
-      if (stoppedQuiet || timer) return;
+      const due = Date.now() + ms;
+      if (stoppedQuiet || (timer && timerDue <= due)) return;
+      clearTimeout(timer);
+      timerDue = due;
       timer = setTimeout(() => {
         timer = null;
         checkUnread();
