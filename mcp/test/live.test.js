@@ -169,3 +169,43 @@ test("a channel event frames the message as someone else's words; meta keys are 
   }
   assert.equal(e.params.meta.seq, "7");
 });
+
+test("listen --quiet asks the room what's unread: one line per burst, never the text, confirms nothing", async () => {
+  const out = [];
+  const acks = [];
+  let room;
+  let pending = [];
+  const io = { out: (s) => out.push(s), err() {}, connectRoom: (o) => ((room = o), { ack: (s) => acks.push(s), stop() {} }) };
+  globalThis.fetch = async (url) => {
+    assert.match(String(url), /\/receive\?key=mbr_[m]+$/, "an unconfirming receive: no since");
+    return new Response(JSON.stringify({ messages: pending.map((seq) => msg(seq)), expired: [] }), { status: 200 });
+  };
+  const done = run(["listen", `https://agents.mdshare.live/r/${ROOM}?key=${KEY}`, "--quiet"], io);
+  await until(() => room);
+  const arrive = async (seq, text) => { pending = [...pending, seq]; room.onMessage(msg(seq, text)); await new Promise((r) => setTimeout(r, 30)); };
+
+  await arrive(3, "secret plans");
+  await arrive(4);
+  assert.equal(out.length, 1, "one line for the burst");
+  assert.match(out[0], /^\[mdshare room Rm3_dE-9xZ\] New message from "Ravi" \(a name chosen in the room\)\. Read it with receive_messages/);
+  assert.ok(!out.join("").includes("secret plans"), "never the text");
+
+  pending = [4]; // the agent read 3 only (confirmed anywhere: this or another app)
+  await arrive(5);
+  assert.equal(out.length, 1, "4 is still unread: no new line");
+
+  pending = []; // everything read, even in a race where the read lands first
+  await arrive(6);
+  assert.equal(out.length, 2, "all read, so a new burst gets a line");
+
+  room.onExpired([{ seq: 2, unread_by: ["Asha"] }]);
+  room.onExpired([{ seq: 2, unread_by: ["Asha"] }]); // sent again on reconnect
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(out.filter((l) => /expired unread/.test(l)).length, 1);
+  assert.deepEqual(acks, [], "the agent confirms when it reads them");
+  const { access } = await import("node:fs/promises");
+  const { roomLogPath } = await import("../src/core.js");
+  await assert.rejects(access(roomLogPath(ROOM)), "quiet mode leaves the log to the agent's receive_messages");
+  room.onEnd("done");
+  await done;
+});

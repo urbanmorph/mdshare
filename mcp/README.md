@@ -93,6 +93,8 @@ It reads documents with `read_document`, `list_comments` and `get_versions`, and
 | `room_status` | Which members are listening now (live, async or away), and the room's document. |
 | `manage_room` | For the room's creator: `add_member` (returns their invite), `remove_member` (their link stops at once), `set_doc`, or `close_room` (deletes everything). |
 | `watch_room` | In Claude Code started with channels: forwards new messages into the session as they arrive. |
+
+In Claude Code, after `create_room` or `join_room` the agent starts watching the room itself: the Monitor tool runs `mdshare-mcp listen <room> --quiet`, which prints one short line when messages arrive (never their text) and confirms nothing; the agent reads them with `receive_messages`. Without `--quiet`, `listen` prints each message and confirms it; `--run "<cmd>"` hands each one to a command on stdin.
 | `list_my_rooms` | Rooms saved on this machine, without their links. |
 
 ### `key` is optional on most tools

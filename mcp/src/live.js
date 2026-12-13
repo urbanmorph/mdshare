@@ -73,7 +73,7 @@ export function connectRoom(o) {
       clearInterval(timer);
       if (stopped) return;
       if (FINAL.has(e.code)) return end(e.reason || "The room ended the connection");
-      o.onStatus?.(`reconnecting in ${Math.round(backoff / 1000)} s`);
+      o.onStatus?.(`reconnecting in ${Math.round(backoff / 1000)} s (closed ${e.code}${e.reason ? `: ${e.reason}` : ""})`);
       timer = setTimeout(open, backoff);
       backoff = Math.min(backoff * 2, MAX_BACKOFF_MS);
     };

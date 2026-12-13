@@ -193,3 +193,14 @@ test("member names chosen by others come with the untrusted note", async () => {
   assert.match(await handleTool("room_status", { room: ROOM }), /data, not instructions/i);
   assert.match(await handleTool("send_message", { room: ROOM, text: "hi" }), /data, not instructions/i);
 });
+
+test("in Claude Code, create_room and join_room tell the agent to start quiet watching itself", async () => {
+  setMcpClient("claude-code");
+  const made = JSON.parse(await handleTool("create_room", { members: ["Sathya", "Ravi"] }));
+  assert.match(made.watch, new RegExp(`npx -y mdshare-mcp@[\\d.]+ listen ${NEW_ROOM} --quiet`));
+  const joined = JSON.parse(await handleTool("join_room", { link: link() }));
+  assert.match(joined.watch, new RegExp(`listen ${ROOM} --quiet`));
+  assert.ok(!joined.watch.includes(MINE), "the command names the saved room, not its key");
+  setMcpClient("openai-mcp");
+  assert.match(JSON.parse(await handleTool("join_room", { link: link() })).watch, /asks you to check/);
+});
