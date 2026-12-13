@@ -367,3 +367,13 @@ test("member names can't hold markup or control characters", () => {
   }
   assert.ok(!("error" in parseCreate({ members: ["Sathya S.", "Ravi (Acme)", "Zoë"] })));
 });
+
+test("members show who created the room, and the summary says so", () => {
+  const r = room(["Sathya", "Ravi"]);
+  const [host, ravi] = ["h0", "h1"].map((h) => r.member(h)!);
+  const st = r.status(ravi, T0);
+  assert.deepEqual(st.members.map((m) => [m.label, m.creator ?? false]), [["Sathya", true], ["Ravi", false]]);
+  assert.match(st.summary, /^Sathya created this room/);
+  assert.match(r.status(host, T0).summary, /^You created this room, so you can add or remove members, set its document, or close it/);
+  assert.match(r.receive(ravi, 0, T0).summary, /^Sathya created this room/);
+});

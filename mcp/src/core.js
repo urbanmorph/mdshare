@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { UNTRUSTED, ROOM_PROPS, MANAGE_DESCRIPTION, formatSend, formatReceive, formatStatus, formatManage, updatesHint } from "./room-format.js";
 import { connectRoom } from "./live.js";
 
-export const VERSION = "1.8.1";
+export const VERSION = "1.8.2";
 // MDSHARE_URL points at another server (a local `npm run dev` for testing); read at call time.
 export const baseUrl = () => (process.env.MDSHARE_URL || "https://mdshare.live").replace(/\/+$/, "");
 const storeDir = () => join(homedir(), ".mdshare-mcp");

@@ -66,7 +66,7 @@ export class RoomError extends Error {
 }
 
 export type Member = { idx: number; label: string };
-export type MemberState = { label: string; state: "live" | "async" | "away"; last_seen: string | null; you?: true };
+export type MemberState = { label: string; state: "live" | "async" | "away"; last_seen: string | null; you?: true; creator?: true };
 
 const KV = "CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v) WITHOUT ROWID";
 /** Version 2 added kv and messages.sender_label (so a removed member's messages keep their name). */
@@ -369,7 +369,14 @@ export class Room {
       (m) => {
         const age = m.last_seen === null ? null : now - m.last_seen;
         const state = age !== null && age <= ROOM.liveMs ? "live" : age !== null && age > ttl_ms ? "away" : "async";
-        return { label: m.label, state, last_seen: iso(m.last_seen), ...(m.idx === me.idx ? { you: true as const } : {}) };
+        return {
+          label: m.label,
+          state,
+          last_seen: iso(m.last_seen),
+          ...(m.idx === me.idx ? { you: true as const } : {}),
+          // the creator is member 0 (they can't remove themselves), and only they can change the room
+          ...(m.idx === 0 ? { creator: true as const } : {}),
+        };
       }
     );
   }
@@ -455,7 +462,13 @@ export function roomSummary(members: MemberState[], expired: { seq: number; unre
       return m.state === "away" ? `${m.label} hasn't checked in for ${ago(seen)}` : `${m.label} was last seen ${ago(seen)} ago`;
     });
   const lost = expired.map((e) => `your message ${e.seq} expired unread by ${e.unread_by.join(", ")}`);
-  return [...others, ...lost].join("; ") + `. Messages wait ${ago(ttlMs)}.`;
+  const creator = members.find((m) => m.creator);
+  const who = !creator
+    ? ""
+    : creator.you
+      ? "You created this room, so you can add or remove members, set its document, or close it. "
+      : `${creator.label} created this room. `;
+  return who + [...others, ...lost].join("; ") + `. Messages wait ${ago(ttlMs)}.`;
 }
 
 /** A document link a room may point to (R9): an mdshare share link, never an admin one. */

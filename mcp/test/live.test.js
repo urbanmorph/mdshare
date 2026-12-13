@@ -175,7 +175,7 @@ test("listen --quiet asks the room what's unread: one line per burst, never the 
   const acks = [];
   let room;
   let pending = [];
-  const io = { out: (s) => out.push(s), err() {}, connectRoom: (o) => ((room = o), { ack: (s) => acks.push(s), stop() {} }) };
+  const io = { out: (s) => out.push(s), err() {}, quietGapMs: 120, connectRoom: (o) => ((room = o), { ack: (s) => acks.push(s), stop() {} }) };
   globalThis.fetch = async (url) => {
     assert.match(String(url), /\/receive\?key=mbr_[m]+$/, "an unconfirming receive: no since");
     return new Response(JSON.stringify({ messages: pending.map((seq) => msg(seq)), expired: [] }), { status: 200 });
@@ -190,13 +190,19 @@ test("listen --quiet asks the room what's unread: one line per burst, never the 
   assert.match(out[0], /^\[mdshare room Rm3_dE-9xZ\] New message from "Ravi" \(a name chosen in the room\)\. Read it with receive_messages/);
   assert.ok(!out.join("").includes("secret plans"), "never the text");
 
-  pending = [4]; // the agent read 3 only (confirmed anywhere: this or another app)
+  // 4 arrived inside the gap, so no line yet; then the agent read 3 (confirmed anywhere)
+  pending = [4];
   await arrive(5);
-  assert.equal(out.length, 1, "4 is still unread: no new line");
+  assert.equal(out.length, 2, "3 was read and 4, 5 were never announced: a line now");
+  pending = [4, 5];
+  await arrive(7); // inside the gap, with 4 and 5 still unread
+  assert.equal(out.length, 2, "4 and 5 still unread and the last line was just now: not yet");
+  await new Promise((r) => setTimeout(r, 250));
+  assert.equal(out.length, 3, "7 is announced once the gap is up, with nothing else arriving, and only once");
 
   pending = []; // everything read, even in a race where the read lands first
-  await arrive(6);
-  assert.equal(out.length, 2, "all read, so a new burst gets a line");
+  await arrive(8);
+  assert.equal(out.length, 4, "all read, so a new burst gets a line straight away");
 
   room.onExpired([{ seq: 2, unread_by: ["Asha"] }]);
   room.onExpired([{ seq: 2, unread_by: ["Asha"] }]); // sent again on reconnect
@@ -227,7 +233,7 @@ test("listen --quiet: one room lookup per burst; a failed lookup is noted on std
   await until(() => room);
   for (let i = 1; i <= 3; i++) room.onMessage(msg(i)); // a burst, e.g. the hello batch
   await new Promise((r) => setTimeout(r, 150));
-  assert.equal(out.length, 1);
+  assert.equal(out.length, 1, `lines: ${JSON.stringify(out)} lookups: ${calls}`);
   assert.ok(calls <= 2, `one lookup per burst, not one per message (${calls})`);
   fail = true;
   room.onMessage(msg(4));
@@ -262,4 +268,41 @@ test("listen takes the room from MDSHARE_ROOM, so a link's key stays out of the 
   } finally {
     delete process.env.MDSHARE_ROOM;
   }
+});
+
+test("quiet: a failed lookup retries by itself, and a stopped watcher leaves no timer behind", async () => {
+  const out = [];
+  const err = [];
+  let room;
+  let calls = 0;
+  const io = { out: (s) => out.push(s), err: (s) => err.push(s), quietGapMs: 100, quietRetryMs: 50, connectRoom: (o) => ((room = o), { ack() {}, stop() {} }) };
+  globalThis.fetch = async () => {
+    calls++;
+    if (calls === 1) throw new Error("network down");
+    return new Response(JSON.stringify({ messages: [msg(1)], expired: [] }), { status: 200 });
+  };
+  const done = run(["listen", `https://agents.mdshare.live/r/${ROOM}?key=${KEY}`, "--quiet"], io);
+  await until(() => room);
+  room.onMessage(msg(1)); // the only message: the lookup fails, and nothing else arrives
+  await until(() => out.length === 1);
+  assert.match(err.join(""), /couldn't check the room \(network down\)/);
+  assert.equal(calls, 2, "retried once, by itself");
+  room.onEnd("Room closed");
+  assert.equal(await done, 1);
+  const before = calls;
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(calls, before, "no lookups after stopping");
+});
+
+test("listen refuses a bad room argument or MDSHARE_ROOM up front", async () => {
+  const errs = [];
+  const io = { out() {}, err: (s) => errs.push(s), connectRoom: () => assert.fail("must not connect") };
+  assert.notEqual(await run(["listen", "https://evil.example/r/x?key=mbr_y", "--quiet"], io), 0);
+  process.env.MDSHARE_ROOM = "not a room";
+  try {
+    assert.notEqual(await run(["listen", "--quiet"], io), 0);
+  } finally {
+    delete process.env.MDSHARE_ROOM;
+  }
+  assert.ok(errs.length >= 2);
 });
