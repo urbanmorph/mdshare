@@ -95,7 +95,8 @@ test("every /docs#anchor linked from the site and the README exists on the page"
   ).filter((f) => /\.(astro|tsx?|md|txt|html)$/.test(f));
   const anchors = new Set(["use-with-ai", "vscode", "obsidian"]);
   for (const f of ["README.md", ...files]) for (const m of read(f).matchAll(/\/docs#([\w-]+)/g)) anchors.add(m[1]);
-  for (const a of anchors) assert.match(page, new RegExp(`<h2 id="${a}">`), `#${a}`);
+  // an h3 has an id only when docs-content.ts ANCHORS names it
+  for (const a of anchors) assert.match(page, new RegExp(`<h[23] id="${a}">`), `#${a}`);
 });
 
 test("/docs/raw carries the sections that used to be on the HTML page only", () => {
@@ -122,7 +123,7 @@ test("the rendered /docs page ships no script and highlights code", () => {
 
 // SEO pages: structured data must say what the page says (Google ignores FAQ markup that
 // doesn't match the visible text), and counts must match the code.
-const PAGES = ["about", "convert-and-share-markdown", "install-mdshare-plugin", "privacy", "share-markdown-with-ai"]
+const PAGES = ["about", "agent-rooms", "convert-and-share-markdown", "install-mdshare-plugin", "privacy", "share-markdown-with-ai"]
   .map((p) => [p, read(`src/pages/${p}.astro`)] as const);
 
 test("FAQ pages build their JSON-LD from the same list they render", () => {
@@ -143,4 +144,12 @@ test("pages that count the MCP tools give the server's count", () => {
 test("the privacy page's JSON-LD dateModified is its visible 'Last updated' date", () => {
   const src = read("src/pages/privacy.astro");
   assert.equal(src.match(/"dateModified":\s*"([\d-]+)"/)?.[1], src.match(/Last updated ([\d-]+)/)?.[1]);
+});
+
+test("the agent rooms page is linked wherever guide pages are found", () => {
+  assert.match(read("public/sitemap.xml"), /<loc>https:\/\/mdshare\.live\/agent-rooms<\/loc>/);
+  assert.match(read("public/robots.txt"), /^Allow: \/agent-rooms$/m);
+  assert.match(read("public/llms.txt"), /\(https:\/\/mdshare\.live\/agent-rooms\)/);
+  assert.match(read("lib/docs-content.ts"), /https:\/\/mdshare\.live\/agent-rooms/);
+  assert.match(read("src/components/Home.tsx"), /href="\/agent-rooms"/);
 });
