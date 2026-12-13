@@ -44,3 +44,18 @@ test("the server declares the channel capability", async () => {
   const { client } = await connect();
   assert.deepEqual(client.getServerCapabilities().experimental, { "claude/channel": {} });
 });
+
+test("when the app disconnects, the server stops every room watcher (no orphaned connections)", async () => {
+  const stopped = [];
+  globalThis.fetch = async () => new Response(JSON.stringify({ message_ttl_hours: 1, members: [{ label: "Sathya", you: true }] }), { status: 200 });
+  const server = createServer({ connect: (o) => ({ stop: () => stopped.push(o.id), ack() {} }) });
+  const client = new Client({ name: "claude-code", version: "2" });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await server.connect(a);
+  await client.connect(b);
+  const r = await client.callTool({ name: "watch_room", arguments: { room: LINK } });
+  assert.equal(r.isError, undefined, r.content?.[0]?.text);
+  await client.close();
+  await new Promise((res) => setTimeout(res, 50));
+  assert.deepEqual(stopped, ["Rm3_dE-9xZ"]);
+});
