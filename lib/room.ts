@@ -124,13 +124,27 @@ export class Room {
     this.sql.exec("INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = v + excluded.v", `stat:${stat}`, n);
   }
 
-  /** The usage counts so far, cleared: the caller writes them to the stats table. */
-  takeStats(): Partial<Record<RoomStat, number>> {
+  /** The usage counts so far, left in place until clearStats: a failed write to D1 loses nothing. */
+  peekStats(): Partial<Record<RoomStat, number>> {
     if (!this.exists()) return {};
     const out: Partial<Record<RoomStat, number>> = {};
     for (const r of this.rows<{ k: string; v: number }>("SELECT k, v FROM kv WHERE k LIKE 'stat:%'")) out[r.k.slice(5) as RoomStat] = r.v;
-    this.sql.exec("DELETE FROM kv WHERE k LIKE 'stat:%' OR k = 'stats_since'");
     return out;
+  }
+
+  /** Takes away counts that were written; anything counted since stays for the next write. */
+  clearStats(written: Partial<Record<RoomStat, number>>) {
+    if (!this.exists()) return;
+    for (const [k, n] of Object.entries(written)) this.sql.exec("UPDATE kv SET v = v - ? WHERE k = ?", n, `stat:${k}`);
+    this.sql.exec("DELETE FROM kv WHERE k LIKE 'stat:%' AND v <= 0");
+    if (!this.rows("SELECT 1 FROM kv WHERE k LIKE 'stat:%'").length) this.set("stats_since", null);
+  }
+
+  /** peekStats then clearStats (tests). */
+  takeStats(): Partial<Record<RoomStat, number>> {
+    const s = this.peekStats();
+    this.clearStats(s);
+    return s;
   }
 
   private rows<T>(query: string, ...b: unknown[]): T[] {
@@ -167,6 +181,17 @@ export class Room {
     return (this.get("doc_url") as string | null) ?? null;
   }
 
+  /** Whether the room, and this member in it, still exist (after an await). Never throws on a wiped room. */
+  stillHas(me: Member): boolean {
+    if (!this.rows("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'members'").length) return false;
+    return this.rows("SELECT 1 FROM members WHERE idx = ?", me.idx).length > 0;
+  }
+
+  /** Throws 403 unless `me` created the room: only they can change it. */
+  requireCreator(me: Member) {
+    this.host(me);
+  }
+
   /** The member who created the room. Only they can change it. */
   private host(me: Member) {
     if (me.idx !== 0) throw new RoomError(403, "Only the member who created the room can change it");
@@ -186,6 +211,7 @@ export class Room {
     // never reused: a removed member's messages and notices must not become a newcomer's
     const idx = Math.max(n.top + 1, Number(this.get("next_idx") ?? 0));
     this.set("next_idx", idx + 1);
+    this.set(`added:${idx}`, now); // until they check in, they count as active from here, not from the room's creation
     this.sql.exec("INSERT INTO members (idx, label, key_hash) VALUES (?, ?, ?)", idx, name, keyHash);
     return { idx, label: name };
   }
@@ -205,6 +231,7 @@ export class Room {
     this.sql.exec("DELETE FROM messages WHERE NOT EXISTS (SELECT 1 FROM pending p WHERE p.seq = messages.seq)");
     this.sql.exec("DELETE FROM notices WHERE sender = ?", gone.idx);
     this.sql.exec("DELETE FROM members WHERE idx = ?", gone.idx);
+    this.set(`added:${gone.idx}`, null);
     return { idx: gone.idx, label: gone.label };
   }
 
@@ -258,7 +285,8 @@ export class Room {
       }
     }
     // Nobody it's addressed to has checked in for a whole message lifetime: not a live conversation.
-    if (recipients.every((r) => now - (r.last_seen ?? created_at) > ttl_ms)) {
+    const since = (r: { idx: number; last_seen: number | null }) => r.last_seen ?? (this.get(`added:${r.idx}`) as number | null) ?? created_at;
+    if (recipients.every((r) => now - since(r) > ttl_ms)) {
       throw new RoomError(409, "This room is dormant: nobody you're writing to has checked in for a whole message lifetime");
     }
     const waiting = this.pendingCount();

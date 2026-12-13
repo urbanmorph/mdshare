@@ -4,6 +4,7 @@ import { memberOf, roomRequest, type Effects } from "../lib/room-api";
 import { checkRateLimit } from "../lib/rate-limit";
 import { incrementStatStatement } from "../lib/stats";
 import { sendAll } from "../lib/ws-errors";
+import { checkDocLink } from "../lib/room-doc";
 
 /** idx is null until the socket says hello with a key; `more` while a batch is still waiting. */
 type Attachment = { idx: number | null; at: number; more?: boolean };
@@ -137,13 +138,22 @@ export class AgentRoom extends DurableObject<{ DB: D1Database }> {
         const to = new Set(this.room.recipientsOf(seq));
         const msg = this.room.message(seq);
         if (!msg || !to.size) return;
-        // a connection that is closing is skipped: one gone socket must not fail the send that stored the message
-        sendAll(this.sockets().filter((ws) => to.has((ws.deserializeAttachment() as Attachment).idx ?? -1)), JSON.stringify({ type: "message", ...msg }));
+        // a connection that is closing is skipped: one gone socket must not fail the send that stored the message.
+        // Not to a socket still owed a batch either: confirming this message would confirm the held-back ones unseen.
+        const ready = this.sockets().filter((ws) => {
+          const att = ws.deserializeAttachment() as Attachment;
+          return to.has(att.idx ?? -1) && !att.more;
+        });
+        sendAll(ready, JSON.stringify({ type: "message", ...msg }));
       },
       removed: (idx) => {
         for (const ws of this.sockets()) if ((ws.deserializeAttachment() as Attachment).idx === idx) closeQuietly(ws, 4003, "Removed from the room");
       },
       closed: () => this.wipe("Room closed"),
+      checkDoc: async (url) => {
+        const r = await checkDocLink(this.env.DB, url);
+        return "error" in r ? r.error : null;
+      },
     };
   }
 
@@ -168,15 +178,29 @@ export class AgentRoom extends DurableObject<{ DB: D1Database }> {
   private async schedule(now: number) {
     if (!this.room.exists()) return;
     const { nextAt } = this.room.nextWake(now);
-    if (nextAt !== null) await this.ctx.storage.setAlarm(nextAt);
+    if (nextAt === null) return;
+    // the request's work is done, so a passing hiccup retries rather than failing it; but a room
+    // must never be left with no alarm at all (nothing would expire), so then the error stands
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return void (await this.ctx.storage.setAlarm(nextAt));
+      } catch (err) {
+        console.error("room setAlarm failed", { attempt, error: err instanceof Error ? err.message : String(err) });
+        if (attempt >= 2) {
+          if ((await this.ctx.storage.getAlarm().catch(() => null)) !== null) return;
+          throw err;
+        }
+      }
+    }
   }
 
   /** Writes the room's usage counts (no content) to the D1 stats table. */
   private async flushStats() {
-    const stats = this.room.takeStats();
+    const stats = this.room.peekStats();
     const db = this.env.DB;
     const rows = ROOM_STATS.filter((k) => stats[k]).map((k) => incrementStatStatement(db, k, stats[k]!));
     if (rows.length) await db.batch(rows);
+    this.room.clearStats(stats); // only once written: a failed batch keeps them for the next try
   }
 
   /** Closes every connection and deletes everything the room kept. */

@@ -146,3 +146,36 @@ test("each call is counted by app, and throttled calls are counted", async () =>
   assert.equal(stats.room_calls_claude, 60);
   assert.equal(stats.room_throttled, 1);
 });
+
+test("set_doc checks the document only for the room's creator, after the creator check", async () => {
+  const checked: string[] = [];
+  const effects = {
+    delivered() {}, removed() {}, closed: async () => {},
+    checkDoc: async (url: string) => (checked.push(url), url.includes("gone") ? "That document link doesn't open a document" : null),
+  };
+  const { call } = await newRoom(effects);
+  const doc = "https://mdshare.live/d/abcdef1234?key=viw_0123456789abcdefXYZ";
+  assert.equal((await call("manage", "mbr_ravi", { body: { action: "set_doc", doc_url: doc } })).status, 403);
+  assert.deepEqual(checked, [], "a non-creator never causes a document lookup");
+  const gone = await call("manage", "mbr_host", { body: { action: "set_doc", doc_url: doc.replace("abcdef1234", "gone123456") } });
+  assert.equal(gone.status, 400);
+  assert.match(((await gone.json()) as { error: string }).error, /doesn't open a document/);
+  assert.equal((await call("manage", "mbr_host", { body: { action: "set_doc", doc_url: doc } })).status, 200);
+  assert.equal(checked.length, 2);
+});
+
+test("set_doc: if the room is closed while the document is being checked, the answer is 404, not a crash", async () => {
+  let roomRef: Room | null = null;
+  const effects = {
+    delivered() {}, removed() {}, closed: async () => {},
+    checkDoc: async () => {
+      // another request closes the room while this one waits on D1
+      (roomRef as unknown as { sql: { exec(q: string): unknown } }).sql.exec("DROP TABLE members");
+      return null;
+    },
+  };
+  const { call, room } = await newRoom(effects);
+  roomRef = room;
+  const res = await call("manage", "mbr_host", { body: { action: "set_doc", doc_url: "https://mdshare.live/d/abcdef1234?key=viw_0123456789abcdefXYZ" } });
+  assert.equal(res.status, 404);
+});

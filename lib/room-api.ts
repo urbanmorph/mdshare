@@ -23,6 +23,8 @@ export type Effects = {
   delivered(seq: number): void;
   removed(idx: number): void;
   closed(): Promise<void>;
+  /** Does this share link open a live document? An error to show, or null. (D1, so the Durable Object supplies it.) */
+  checkDoc?(url: string): Promise<string | null>;
 };
 const NO_EFFECTS: Effects = { delivered() {}, removed() {}, closed: async () => {} };
 
@@ -108,6 +110,11 @@ async function manage(room: Room, me: Member, b: Record<string, unknown>, now: n
       }
       const doc = parseDocLink(b.doc_url);
       if ("error" in doc) return json({ error: doc.error }, 400);
+      room.requireCreator(me); // before the lookup: nobody else can make the room query D1
+      const bad = await effects.checkDoc?.(doc.url);
+      if (bad) return json({ error: bad }, 400);
+      // other requests ran while we waited (a close_room may have wiped the room): look again
+      if (!room.stillHas(me)) return notFound();
       room.setDoc(me, doc.url, now);
       return json({ doc_url: doc.url });
     }

@@ -377,3 +377,22 @@ test("members show who created the room, and the summary says so", () => {
   assert.match(r.status(host, T0).summary, /^You created this room, so you can add or remove members, set its document, or close it/);
   assert.match(r.receive(ravi, 0, T0).summary, /^Sathya created this room/);
 });
+
+test("a member added to an old room can be written to before they check in (not 'dormant')", () => {
+  const r = room(["Sathya", "Ravi"], H);
+  const host = r.member("h0")!;
+  const later = T0 + 5 * H; // the room is older than its message lifetime
+  r.removeMember(host, "Ravi", later);
+  r.addMember(host, "Ravi", "h-new", later);
+  assert.equal(r.send(host, "welcome back", undefined, later + 1000, true).to[0], "Ravi");
+});
+
+test("usage counts stay until the caller says they were written", () => {
+  const r = room();
+  r.send(r.member("h0")!, "hi", undefined, T0, true);
+  const first = r.peekStats();
+  assert.equal(first.room_messages_sent, 1);
+  assert.deepEqual(r.peekStats(), first, "a failed write loses nothing");
+  r.clearStats(first);
+  assert.deepEqual(r.peekStats(), {});
+});
