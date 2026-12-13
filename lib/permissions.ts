@@ -37,6 +37,8 @@ async function firstValidLink<T extends LinkCandidate>(token: string, rows: T[] 
 export interface ResolvedAccess extends ResolvedPermission {
   /** the document's own expiry (not the link's) */
   docExpiresAt: string | null;
+  /** the link's own expiry, or null: a live connection opened with it must end then */
+  linkExpiresAt: string | null;
 }
 
 /**
@@ -67,6 +69,7 @@ export async function resolveAccess(
       documentId: row.document_id,
       linkId: row.link_id,
       docExpiresAt: row.doc_expires_at,
+      linkExpiresAt: row.link_expires_at,
     }
   );
 }

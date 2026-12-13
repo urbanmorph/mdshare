@@ -202,6 +202,7 @@ Up to 100 messages can wait in a room. A room where nobody you're writing to has
 | \`PUT\` and \`PATCH /api/d/:id\` | 30 per minute per IP |
 | \`POST /api/d/:id/comments\` | 20 per minute per IP |
 | \`POST /api/d/:id/poll\` | 20 per minute per IP |
+| \`/api/d/:id/presence\` | 30 per minute per IP |
 | \`POST /api/d/:id/links\` | 20 per minute per IP |
 | \`PUT /api/d/:id/expiry\` | 10 per minute per IP |
 | \`PATCH /api/comments/:id\` | 30 per minute per IP |

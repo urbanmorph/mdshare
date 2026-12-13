@@ -103,8 +103,13 @@ export function useDocumentSync({ documentId, tokenKey, initialContent, initialH
     },
   });
 
+  // Set when the server says this key no longer opens the document (revoked link, deleted or
+  // expired document): polling stops and the page says so, rather than failing quietly.
+  const [pollEnded, setPollEnded] = useState(false);
+  const accessEnded = pollEnded || wsStatus === "ended";
+
   const poll = useEffectEvent(async () => {
-    if (savingRef.current) return;
+    if (savingRef.current || accessEnded) return;
     const wantContent = wsStatus !== "live" || forceContentSyncRef.current;
     try {
       const res = await fetch(apiUrl(`/api/d/${documentId}/poll`, tokenKey), {
@@ -116,6 +121,7 @@ export function useDocumentSync({ documentId, tokenKey, initialContent, initialH
           content_hash: wantContent ? baseHashRef.current : undefined,
         }),
       });
+      if (res.status === 404 || res.status === 410) return "ended";
       if (!res.ok) return; // leave the catch-up flag set; the next tick retries
       forceContentSyncRef.current = false;
       const data = (await res.json()) as PollResponse;
@@ -131,9 +137,10 @@ export function useDocumentSync({ documentId, tokenKey, initialContent, initialH
   });
 
   useEffect(() => {
-    poll();
+    const tick = () => void poll().then((r) => r === "ended" && setPollEnded(true));
+    tick();
     const interval = setInterval(() => {
-      if (!document.hidden) poll();
+      if (!document.hidden) tick();
     }, POLL_MS);
     return () => clearInterval(interval);
   }, [documentId, tokenKey]);
@@ -142,7 +149,7 @@ export function useDocumentSync({ documentId, tokenKey, initialContent, initialH
   useEffect(() => {
     if (reconnects === 0) return;
     forceContentSyncRef.current = true;
-    poll();
+    void poll().then((r) => r === "ended" && setPollEnded(true));
   }, [reconnects]);
 
   /** Fetch comments now, after posting one, instead of waiting for the poll. */
@@ -222,5 +229,6 @@ export function useDocumentSync({ documentId, tokenKey, initialContent, initialH
     refreshComments,
     viewers,
     wsStatus,
+    accessEnded,
   };
 }

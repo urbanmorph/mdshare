@@ -1,7 +1,7 @@
 import { unified } from "unified";
 import remarkParse from "remark-parse";
 import remarkStringify from "remark-stringify";
-import type { Root, Node, Link, Image } from "mdast";
+import type { Root, Node, Link, Image, Definition } from "mdast";
 
 const ALLOWED_PROTOCOLS = ["http:", "https:", "mailto:"];
 const MAX_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
@@ -135,6 +135,38 @@ export async function sanitizeMarkdown(input: string): Promise<string> {
 }
 
 function sanitizeNode(node: Node, depth: number): void {
+  // URLs first: a link or definition at the depth limit is kept (only its children go), so it
+  // must be checked before the depth guard returns
+  // Validate link URLs
+  if (node.type === "link") {
+    const link = node as Link;
+    if (!isAllowedUrl(link.url)) {
+      link.url = "#";
+    }
+  }
+  // Validate image URLs
+  if (node.type === "image") {
+    const img = node as Image;
+    if (!isAllowedUrl(img.url)) {
+      img.url = "#";
+    }
+  }
+  // Validate reference definitions ([r]: url), which reference-style links and images resolve to
+  if (node.type === "definition") {
+    const def = node as Definition;
+    if (!isAllowedUrl(def.url)) {
+      def.url = "#";
+    }
+  }
+
+  // Strip raw HTML nodes (before the depth guard too: an html node has no children to clear)
+  if (node.type === "html") {
+    // Replace HTML node with empty text
+    (node as { type: string; value?: string }).type = "text";
+    (node as { value?: string }).value = "";
+    return;
+  }
+
   // Enforce nesting depth
   if (depth > MAX_NESTING_DEPTH) {
     if ("children" in node) {
@@ -143,29 +175,6 @@ function sanitizeNode(node: Node, depth: number): void {
     return;
   }
 
-  // Strip raw HTML nodes
-  if (node.type === "html") {
-    // Replace HTML node with empty text
-    (node as { type: string; value?: string }).type = "text";
-    (node as { value?: string }).value = "";
-    return;
-  }
-
-  // Validate link URLs
-  if (node.type === "link") {
-    const link = node as Link;
-    if (!isAllowedUrl(link.url)) {
-      link.url = "#";
-    }
-  }
-
-  // Validate image URLs
-  if (node.type === "image") {
-    const img = node as Image;
-    if (!isAllowedUrl(img.url)) {
-      img.url = "#";
-    }
-  }
 
   // Recurse into children
   if ("children" in node && Array.isArray((node as Root).children)) {

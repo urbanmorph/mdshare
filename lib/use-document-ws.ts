@@ -2,7 +2,7 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { apiUrl } from "./api-url.ts";
 
-export type WSStatus = "connecting" | "live" | "reconnecting";
+export type WSStatus = "connecting" | "live" | "reconnecting" | "ended";
 
 interface UseDocumentWSOptions {
   documentId: string;
@@ -27,6 +27,9 @@ interface UseDocumentWSReturn {
 const HEARTBEAT_INTERVAL_MS = 25000;
 const PONG_TIMEOUT_MS = 10000;
 const RECONNECT_DELAY_MS = 3000;
+// The server closed the socket because access ended (link revoked, document deleted or expired):
+// reconnecting would only fail, so stop; the caller's poll reports the 404/410.
+const ACCESS_ENDED = 4001;
 
 /**
  * Receives live document updates. The socket only listens: saves go through the REST API,
@@ -93,10 +96,11 @@ export function useDocumentWS({ documentId, tokenKey, onContentUpdate }: UseDocu
         }
       };
 
-      socket.onclose = () => {
+      socket.onclose = (event) => {
         stopHeartbeat();
         ws = null;
         if (disposed) return;
+        if (event.code === ACCESS_ENDED) return setStatus("ended");
         setStatus("reconnecting");
         reconnectTimer = setTimeout(connect, RECONNECT_DELAY_MS);
       };

@@ -132,6 +132,16 @@ export function NewDocBanner({ onDismiss }: { onDismiss: () => void }) {
   );
 }
 
+/** The key no longer opens this document: revoked, deleted or expired. Shown instead of failing quietly. */
+export function AccessEndedBanner() {
+  return (
+    <div role="alert" className="px-3 sm:px-5 py-2.5 bg-neutral-900 border-b border-neutral-700 text-xs sm:text-sm text-neutral-200">
+      <span className="font-semibold">This link no longer opens the document.</span>{" "}
+      <span className="text-neutral-400">It was revoked, or the document was deleted or has expired. Nothing you change here will be saved; copy anything you need.</span>
+    </div>
+  );
+}
+
 export function ConflictBanner({ draft, onDismiss }: { draft: string; onDismiss: () => void }) {
   return (
     <div role="alert" className="flex flex-col gap-2 px-3 sm:px-5 py-2.5 bg-amber-950/40 border-b border-amber-900/60 text-xs sm:text-sm text-amber-100">
@@ -191,6 +201,11 @@ export function StatusBar({
           <span className="hidden sm:flex items-center gap-1 text-neutral-400" title="Live — receiving updates in real time">
             <span className="inline-block w-1.5 h-1.5 rounded-full bg-green-400" />
             Live
+          </span>
+        ) : wsStatus === "ended" ? (
+          <span className="flex items-center gap-1 text-neutral-400" title="This link no longer gives access: it was revoked, or the document was deleted or has expired.">
+            <span className="inline-block w-1.5 h-1.5 rounded-full bg-neutral-600" />
+            Access ended
           </span>
         ) : wsStatus === "connecting" ? (
           <span className="hidden sm:flex items-center gap-1 text-neutral-400" title="Connecting to live updates…">

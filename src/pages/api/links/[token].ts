@@ -5,6 +5,7 @@ import { findLink } from "../../../../lib/permissions";
 import { SHARE_PERMISSIONS, ACTIVE_LINKS_SQL, MAX_ACTIVE_LINKS } from "../../../../lib/links";
 import type { SharePermission } from "../../../../lib/links";
 import { readJson, tooLong, LIMITS } from "../../../../lib/request";
+import { closeLiveConnections, linkReopened } from "../../../../lib/broadcast";
 
 export const prerender = false;
 
@@ -77,6 +78,7 @@ export const PATCH: APIRoute = async ({ request, params }) => {
     );
   }
 
+  if (body.is_active !== undefined) await (body.is_active ? linkReopened(t.documentId, t.linkId) : closeLiveConnections(t.documentId, t.linkId));
   return Response.json({ status: "updated" });
 };
 
@@ -85,6 +87,7 @@ export const DELETE: APIRoute = async ({ request, params }) => {
   if (t instanceof Response) return t;
 
   await t.db.prepare("DELETE FROM links WHERE id = ? AND document_id = ?").bind(t.linkId, t.documentId).run();
+  await closeLiveConnections(t.documentId, t.linkId);
 
   return Response.json({ status: "revoked" });
 };

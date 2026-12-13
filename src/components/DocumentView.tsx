@@ -11,7 +11,7 @@ import { syncRecentSoon } from "../../lib/recent-sync";
 import { useUnreadCount, seedLastSeenIfMissing, pruneLastSeen } from "../../lib/lastseen";
 import { safeGet, safeSet, safeRemove } from "../../lib/storage";
 import { downloadMarkdown } from "../../lib/download-markdown";
-import { DocumentHeader, NewDocBanner, ConflictBanner, StatusBar, type Panel } from "./DocumentParts";
+import { DocumentHeader, NewDocBanner, ConflictBanner, AccessEndedBanner, StatusBar, type Panel } from "./DocumentParts";
 
 // The editor is most of the page's JavaScript; view-only readers never download it.
 const TiptapEditor = lazy(() => import("../../components/editor/tiptap-editor").then(m => ({ default: m.TiptapEditor })));
@@ -174,6 +174,7 @@ export function DocumentView({ document: doc, permission, tokenKey }: DocumentVi
       />
 
       {showNewBanner && <NewDocBanner onDismiss={() => setShowNewBanner(false)} />}
+      {sync.accessEnded && <AccessEndedBanner />}
       {sync.conflictDraft !== null && <ConflictBanner draft={sync.conflictDraft} onDismiss={sync.dismissConflict} />}
 
       {/* Mobile title bar */}
