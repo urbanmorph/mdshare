@@ -9,7 +9,7 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { VERSION, SERVER_INSTRUCTIONS, TOOLS, handleTool, setMcpClient, setWatcher, roomApi, logRoom, saveRoom, baseUrl } from "./core.js";
+import { VERSION, SERVER_INSTRUCTIONS, TOOLS, handleTool, setMcpClient, setWatcher, roomApi, logRoom, baseUrl } from "./core.js";
 import { connectRoom } from "./live.js";
 import { UNTRUSTED } from "./room-format.js";
 
@@ -32,7 +32,7 @@ export function channelEvent(roomId, m) {
 }
 
 /** The MCP server, not yet connected (serve() connects it to stdio; tests to an in-memory pair). */
-export function createServer() {
+export function createServer({ connect = connectRoom } = {}) {
   const server = new Server(
     { name: "mdshare", version: VERSION },
     {
@@ -49,16 +49,14 @@ export function createServer() {
     let queue = Promise.resolve(); // one message at a time, in order, so the log stays in order
     const told = new Set(); // expiry notices repeat until confirmed; say each once
     const say = (content, meta) => server.notification({ method: "notifications/claude/channel", params: { content, meta: { room_id: id, ...meta } } }).catch(() => {});
-    const conn = connectRoom({
+    const conn = connect({
       base: baseUrl(),
       id,
       key,
       receive: (path) => roomApi(path),
       onMessage: (m) => {
         queue = queue.then(async () => {
-          const next = await logRoom(saved, [{ dir: "in", ...m }]);
-          if (next !== saved) await saveRoom(next);
-          saved = next;
+          saved = await logRoom(saved, [{ dir: "in", ...m }]); // saves the position itself, forward only
           await server.notification(channelEvent(id, m)).catch(() => {});
         }).catch(() => {});
       },
@@ -74,6 +72,12 @@ export function createServer() {
     });
     watching.set(id, conn);
   });
+  // the app went away (stdin closed, or the client closed the session): no watcher may outlive it
+  const stopAll = () => {
+    for (const conn of watching.values()) conn.stop();
+    watching.clear();
+  };
+  server.onclose = stopAll;
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: TOOLS,
@@ -96,5 +100,9 @@ export function createServer() {
 }
 
 export async function serve() {
-  await createServer().connect(new StdioServerTransport());
+  const server = createServer();
+  await server.connect(new StdioServerTransport());
+  // the SDK's stdio transport doesn't notice the app exiting; stdin ending is that signal, and
+  // closing runs onclose, which stops the room watchers so this process can exit too
+  process.stdin.on("end", () => void server.close());
 }
