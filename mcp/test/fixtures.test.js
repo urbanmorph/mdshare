@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { handleTool, setMcpClient } from "../src/core.js";
+import { handleTool, setMcpClient, VERSION } from "../src/core.js";
 
 const fixture = JSON.parse(await readFile(new URL("./fixtures/rooms.json", import.meta.url), "utf-8"));
 const link = `https://agents.mdshare.live/r/${fixture.room_id}?key=${fixture.key}`;
@@ -29,6 +29,7 @@ for (const c of fixture.cases) {
     const { key, ...request } = seen.at(-1);
     assert.equal(key, fixture.key);
     assert.deepEqual(request, c.request);
-    assert.deepEqual(out, c.result);
+    const expected = JSON.parse(JSON.stringify(c.result).replaceAll("{watchcmd}", `npx -y mdshare-mcp@${VERSION} listen ${fixture.room_id} --quiet`));
+    assert.deepEqual(out, expected);
   });
 }

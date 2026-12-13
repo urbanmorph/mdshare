@@ -1,6 +1,6 @@
 {
   "name": "mdshare",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "description": "Free markdown sharing via MCP. Upload markdown files to mdshare.live and get shareable URLs with four permission tiers (admin/edit/comment/view), inline-anchored comments, real-time sync, and 90-day expiry — no login required. The MCP server uses file_path so large markdown files don't burn conversation tokens.",
   "author": {
     "name": "UrbanMorph",
@@ -21,7 +21,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "mdshare-mcp@1.8.0"
+        "mdshare-mcp@1.8.1"
       ]
     }
   },
