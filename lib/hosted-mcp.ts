@@ -15,7 +15,7 @@
 
 import { MCP_VERSION } from "./version.ts";
 import { ROOM_ID, MEMBER_KEY } from "./room.ts";
-import { UNTRUSTED, ROOM_PROPS, MANAGE_DESCRIPTION, formatSend, formatReceive, formatStatus, formatManage } from "../mcp/src/room-format.js";
+import { UNTRUSTED, ROOM_PROPS, MANAGE_DESCRIPTION, formatSend, formatReceive, formatStatus, formatManage, updatesHint } from "../mcp/src/room-format.js";
 
 export { UNTRUSTED };
 
@@ -309,7 +309,8 @@ export async function handleMcp(request: Request, deps: Deps): Promise<Response>
         protocolVersion: PROTOCOLS.has(asked) ? asked : PROTOCOL,
         capabilities: { tools: { listChanged: false } },
         serverInfo: SERVER_INFO,
-        instructions: INSTRUCTIONS,
+        // D3: the app says who it is here (clientInfo), so say how it can hear about new room messages
+        instructions: `${INSTRUCTIONS}\n\nNew room messages in this app: ${updatesHint(String((params.clientInfo as { name?: unknown } | undefined)?.name ?? ""))}`,
       });
     }
     case "ping":

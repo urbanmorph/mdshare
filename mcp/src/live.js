@@ -63,7 +63,10 @@ export function connectRoom(o) {
       if (msg.type === "messages") {
         for (const m of msg.messages) deliver(m);
         if (msg.expired?.length) o.onExpired?.(msg.expired);
-      } else if (msg.type === "message") deliver(msg);
+      } else if (msg.type === "message") {
+        const { type, ...m } = msg; // eslint-disable-line no-unused-vars
+        deliver(m);
+      }
       else if (msg.type === "expired") o.onExpired?.(msg.expired);
     };
     ws.onclose = (e) => {

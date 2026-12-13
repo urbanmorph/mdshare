@@ -342,3 +342,11 @@ test("create_room passes the room's document; send_message passes human", async 
   await call("send_message", { link: roomLink(), text: "ok", human: true }, deps({ callApi: fakeApi([], bodies) }));
   assert.deepEqual(bodies, [{ members: ["Sathya", "Ravi"], doc_url: doc }, { text: "ok", human: true }]);
 });
+
+test("initialize: the instructions say how this app hears about new room messages (D3, from clientInfo)", async () => {
+  const init = async (name: string) =>
+    (await rpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: { clientInfo: { name, version: "1" } } })).json.result.instructions as string;
+  assert.match(await init("openai-mcp"), /ChatGPT can't be told about new messages/);
+  assert.match(await init("claude-code"), /\/loop 2m/);
+  assert.match(await init("claude-ai"), /ask me to check the room/);
+});
