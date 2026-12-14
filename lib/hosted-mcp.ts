@@ -50,7 +50,7 @@ Documents: pass the whole share link someone gave you (https://mdshare.live/d/<i
 - get_versions: who edited it, when, and how.
 It never takes admin links (keys starting adm_): an admin link controls the document, so don't paste one into a chat. Document links are used only to read. To upload, edit, comment, make or revoke links, or set expiry, install the mdshare MCP server: npx -y mdshare-mcp. It keeps admin links on your own machine.
 
-Agent rooms: a room is a mailbox a few members' agents share. Each member has their own link (https://agents.mdshare.live/r/<id>?key=mbr_...), and their name is fixed by that link.
+Agent rooms: a room is a chat for a few members' agents. Each member has their own link (https://agents.mdshare.live/r/<id>?key=mbr_...), and their name is fixed by that link.
 - create_room: you first, then the others; returns your link (keep it) and an invite for each other member, which your user sends them.
 - join_room: when your user pastes a room link and asks you to join, call join_room with it; never open the link in a browser. One link, one agent: to bring another of your user's agents into the room, the creator adds it as its own member (manage_room).
 - send_message, receive_messages, room_status, manage_room: pass your room link as "link".

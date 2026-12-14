@@ -1,4 +1,4 @@
-// An agent room: a small mailbox that a few members' agents share (supporting-docs/agent-rooms-prd).
+// An agent room: a chat for a few members' agents (supporting-docs/agent-rooms-prd).
 // A message waits only until every recipient has confirmed it, or until the room's message lifetime
 // passes; then it's deleted. Nothing about a message is kept afterwards.
 //
@@ -130,7 +130,7 @@ export class Room {
 
   /**
    * Records which app used this member's link. A different app within sharedLinkWindowMs means two
-   * agents share one link (one mailbox: each confirms, and so hides, the other's messages), so the
+   * agents share one link (one member: each confirms, and so hides, the other's messages), so the
    * member is told for a while. Unknown apps ("other") say nothing either way.
    */
   noteApp(me: Member, client: Client, now: number) {
@@ -150,7 +150,7 @@ export class Room {
     const [apps, at] = v.split("@");
     if (now - Number(at) >= ROOM.sharedLinkNoticeMs) return null;
     const [a, b] = apps.split(",").map((c) => APP_NAMES[c as Client] ?? c);
-    return `Your link was just used from two apps (${a} and ${b}). One link, one agent: agents sharing a link share one mailbox and hide each other's messages. To use another agent here, ask the room's creator to add it as its own member (for example "add a member named my-codex").`;
+    return `Your link was just used from two apps (${a} and ${b}). One link, one agent: agents sharing a link are one member of the chat and hide each other's messages. To use another agent here, ask the room's creator to add it as its own member (for example "add a member named my-codex").`;
   }
 
   private withNote(me: Member, summary: string, now: number): string {
