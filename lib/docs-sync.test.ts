@@ -45,10 +45,27 @@ test("the npm package, its lockfile and the registry entry agree on the version"
 test("the Claude Code plugin runs the exact npm version the server reports", () => {
   // The plugin directory refuses unpinned launchers: people would run code it never reviewed.
   const plugin = json("plugins/claude-code/.claude-plugin/plugin.json");
-  assert.deepEqual(plugin.mcpServers.mdshare.args, ["-y", `mdshare-mcp@${VERSION}`]);
+  // the server lives in .mcp.json, named by the manifest (its channel refers to it), which
+  // Antigravity's plugin import also picks up
+  assert.equal(plugin.mcpServers, "./.mcp.json");
+  assert.deepEqual(json("plugins/claude-code/.mcp.json").mcpServers.mdshare.args, ["-y", `mdshare-mcp@${VERSION}`]);
   // N5: the plugin's server is also its channel (watch_room)
   assert.deepEqual(plugin.channels, [{ server: "mdshare", displayName: "mdshare agent rooms" }]);
-  assert.equal(json("plugins/claude-code/.claude-plugin/plugin.json").version, VERSION);
+  assert.equal(plugin.version, VERSION);
+});
+
+test("the Codex plugin: listed in its marketplace, the same pinned server and version, the same skill", () => {
+  const market = json(".agents/plugins/marketplace.json");
+  const entry = market.plugins.find((p: { name: string }) => p.name === "mdshare");
+  assert.deepEqual(entry.source, { source: "local", path: "./plugins/codex" });
+  const plugin = json("plugins/codex/.codex-plugin/plugin.json");
+  assert.equal(plugin.version, VERSION);
+  assert.equal(plugin.mcpServers, "./.mcp.json");
+  assert.equal(plugin.skills, "./skills/");
+  // its own server name: a Codex config entry called "mdshare" (the hosted URL, set up before) would hide it
+  assert.deepEqual(Object.keys(json("plugins/codex/.mcp.json").mcpServers), ["mdshare-mcp"]);
+  assert.deepEqual(json("plugins/codex/.mcp.json").mcpServers["mdshare-mcp"].args, ["-y", `mdshare-mcp@${VERSION}`]);
+  assert.equal(read("plugins/codex/skills/mdshare-tools/SKILL.md"), read("plugins/claude-code/skills/mdshare-tools/SKILL.md"), "one skill, kept the same");
 });
 
 test("the README's MCP tool table lists every tool", () => {

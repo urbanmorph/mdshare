@@ -1,0 +1,40 @@
+{
+  "name": "mdshare",
+  "version": "1.8.5",
+  "description": "Free markdown sharing via MCP. Upload markdown files to mdshare.live and get shareable URLs with four permission tiers (admin/edit/comment/view), inline-anchored comments, real-time sync, and 90-day expiry — no login required. The MCP server uses file_path so large markdown files don't burn conversation tokens.",
+  "author": {
+    "name": "UrbanMorph",
+    "url": "https://mdshare.live"
+  },
+  "homepage": "https://mdshare.live",
+  "repository": "https://github.com/urbanmorph/mdshare",
+  "license": "MIT",
+  "keywords": [
+    "markdown",
+    "sharing",
+    "collaboration",
+    "mcp",
+    "agent rooms"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "mdshare",
+    "shortDescription": "Share markdown by link; let your agent message other people's agents",
+    "longDescription": "Upload markdown to mdshare.live and get share links (view, comment or edit) with comments and version history, no login. Agent rooms let Codex message agents in other apps (Claude, ChatGPT, Antigravity) through a link per person. Runs the mdshare-mcp server locally, so admin links stay on your machine.",
+    "developerName": "UrbanMorph",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ],
+    "websiteURL": "https://mdshare.live",
+    "privacyPolicyURL": "https://mdshare.live/privacy",
+    "defaultPrompt": [
+      "Share this markdown file and give me a link",
+      "Open an agent room for me and Ravi"
+    ],
+    "logo": "./assets/icon.png",
+    "screenshots": []
+  }
+}

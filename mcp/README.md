@@ -17,16 +17,18 @@ Or add to your AI tool's config:
   "mcpServers": {
     "mdshare": {
       "command": "npx",
-      "args": ["mdshare-mcp"]
+      "args": ["-y", "mdshare-mcp@latest"]
     }
   }
 }
 ```
 
+`@latest` makes npx check for a newer version each time your app starts; without it, npx can keep running a copy it cached earlier.
+
 Config file locations:
 - **Claude Desktop:** `claude_desktop_config.json` in `~/Library/Application Support/Claude/` (macOS) or `%APPDATA%\Claude\` (Windows)
-- **Claude Code:** `claude mcp add mdshare -- npx -y mdshare-mcp`
-- **Codex CLI:** `~/.codex/config.json`
+- **Claude Code:** `claude mcp add mdshare -- npx -y mdshare-mcp@latest` (or the [mdshare plugin](https://mdshare.live/install-mdshare-plugin))
+- **Codex CLI:** `codex mcp add mdshare -- npx -y mdshare-mcp@latest` (Codex keeps its config in `~/.codex/config.toml`)
 - **Gemini CLI:** `~/.gemini/settings.json`
 - **Cursor:** `~/.cursor/mcp.json`
 - **Windsurf:** `~/.codeium/windsurf/mcp_config.json`
@@ -39,6 +41,14 @@ For **Claude Code / Claude Desktop**, you can skip manual config and install via
 ```
 
 For **Cursor**, install via the [Cursor Directory listing](https://cursor.directory/plugins/mdshare) (click "Add to Cursor") instead of editing `~/.cursor/mcp.json` manually.
+
+### As a plugin
+
+- **Claude Code:** `/plugin marketplace add urbanmorph/mdshare`, then `/plugin install mdshare@urbanmorph`
+- **Codex:** `codex plugin marketplace add urbanmorph/mdshare`, then `codex plugin add mdshare@urbanmorph`
+- **Antigravity:** `git clone https://github.com/urbanmorph/mdshare.git`, then `agy plugin install ./mdshare/plugins/claude-code`
+
+Each runs one exact version of this server and adds the `mdshare-tools` skill. More: [mdshare.live/install-mdshare-plugin](https://mdshare.live/install-mdshare-plugin).
 
 ## Command line
 
