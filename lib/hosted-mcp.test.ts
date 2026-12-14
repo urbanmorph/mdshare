@@ -430,3 +430,13 @@ test("wait_for_messages: an expiry notice is news, not 'nothing new'", async () 
   assert.deepEqual(out.expired, [{ seq: 1, unread_by: ["Ravi"] }]);
   assert.equal(out.waited, undefined);
 });
+
+test("a room that's gone says why it may be gone, and to stop and tell the user", async () => {
+  // Codex got this six times after the room was closed, kept waiting, and said "no message arrived"
+  const gone = await call("wait_for_messages", { link: roomLink(`mbr_${"z".repeat(32)}`) });
+  const text = gone.json.result.content[0].text;
+  assert.equal(gone.json.result.isError, true);
+  assert.match(text, /closed/);
+  assert.match(text, /don't call again with this link/i);
+  assert.match(text, /tell your user/i);
+});

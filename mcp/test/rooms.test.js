@@ -204,3 +204,39 @@ test("in Claude Code, create_room and join_room tell the agent to start quiet wa
   setMcpClient("openai-mcp");
   assert.match(JSON.parse(await handleTool("join_room", { link: link() })).watch, /asks you to check/);
 });
+
+test("Antigravity is told to watch with listen --once as a background command, and to start it again", async () => {
+  const { updatesHint } = await import("../src/room-format.js");
+  const byId = updatesHint("antigravity-client/1.5.30", "Rm3_dE-9xZ", "1.8.5");
+  assert.match(byId, /npx -y mdshare-mcp@1\.8\.5 listen Rm3_dE-9xZ --once/);
+  assert.match(byId, /background command/i);
+  assert.match(byId, /network/i, "its sandbox needs the user's approval for network access");
+  assert.match(byId, /receive_messages/);
+  assert.match(byId, /start it again/i);
+  assert.match(byId, /Stopped watching.*don't start it again/i);
+  const link = `https://agents.mdshare.live/r/Rm3_dE-9xZ?key=mbr_${"k".repeat(32)}`;
+  assert.match(updatesHint("antigravity-client/1.5.30", link, "1.8.5"), new RegExp(`MDSHARE_ROOM='${link.replace(/[?.]/g, "\\$&")}' npx -y mdshare-mcp@1\\.8\\.5 listen --once`), "a link stays out of the command line");
+  assert.match(updatesHint("antigravity-client", `${link}'; rm -rf ~`, "1.8.5"), /MDSHARE_ROOM='<your room link>'/, "anything but a checked link never reaches the shell");
+});
+
+test("hosted callers that can't watch are told they can wait within a turn (wait_for_messages)", async () => {
+  const { updatesHint } = await import("../src/room-format.js");
+  assert.match(updatesHint("codex-mcp-client", "<room>", "1.8.5", { canWait: true }), /wait_for_messages/);
+  assert.match(updatesHint("ChatGPT-User/1.0", "<room>", "1.8.5", { canWait: true }), /wait_for_messages/);
+  assert.doesNotMatch(updatesHint("codex-mcp-client", "<room>", "1.8.5"), /wait_for_messages/, "the npm package has no such tool");
+  assert.doesNotMatch(updatesHint("claude-code", "Rm3_dE-9xZ", "1.8.5", { canWait: true }), /wait_for_messages/, "Claude Code watches instead");
+});
+
+test("Antigravity's hint: confirm before starting the watcher again (an unconfirmed message ends it at once)", async () => {
+  const { updatesHint } = await import("../src/room-format.js");
+  assert.match(updatesHint("antigravity-client", "Rm3_dE-9xZ", "1.8.5"), /confirm it with since (first|before)/i);
+  assert.match(updatesHint("antigravity-client", "Rm3_dE-9xZ", "1.8.5"), /ends at once/i);
+});
+
+test("Antigravity's hint with a link also gives the Windows PowerShell form", async () => {
+  const { updatesHint } = await import("../src/room-format.js");
+  const link = `https://agents.mdshare.live/r/Rm3_dE-9xZ?key=mbr_${"k".repeat(32)}`;
+  const hint = updatesHint("antigravity-client", link, "1.8.5");
+  assert.match(hint, /\$env:MDSHARE_ROOM='https:\/\/agents\.mdshare\.live\/r\/Rm3_dE-9xZ\?key=mbr_k+'; npx -y mdshare-mcp@1\.8\.5 listen --once/);
+  assert.doesNotMatch(updatesHint("antigravity-client", "Rm3_dE-9xZ", "1.8.5"), /\$env:/, "an id needs no variable");
+});

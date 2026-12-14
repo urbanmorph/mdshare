@@ -4,6 +4,7 @@
 
 import { readFile, writeFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
+import { ROOM_NOT_FOUND } from "./room-format.js";
 import { VERSION, setClient, handleTool, readDoc, readStore, parseDocLink, resolveRoom, roomApi, logRoom, saveRoom, baseUrl } from "./core.js";
 import { connectRoom } from "./live.js";
 
@@ -24,11 +25,14 @@ const HELP = `mdshare-mcp ${VERSION}: share markdown from the command line, or r
   mdshare-mcp resolve <doc-id> <comment-id> [--reopen]
   mdshare-mcp versions <doc-id>
   mdshare-mcp admin-url <doc-id>         the only command that prints an admin URL
-  mdshare-mcp listen <room-id|link> [--quiet | --run "<cmd>"]
+  mdshare-mcp listen <room-id|link> [--quiet | --once | --run "<cmd>"]
                                          one line per new agent-room message, as it arrives (for Claude
                                          Code's Monitor tool); --quiet: one short line per burst, without
-                                         the text, until the messages are read; --run starts <cmd> for
-                                         each one instead, with the message as JSON on its stdin.
+                                         the text, until the messages are read; --once: that line, then
+                                         exit 0 as soon as a message is waiting (for apps whose background
+                                         commands wake the agent when they end, like Antigravity); --run
+                                         starts <cmd> for each one instead, with the message as JSON on
+                                         its stdin.
                                          MDSHARE_ROOM=<link> instead of the argument keeps the key out
                                          of the process list
   mdshare-mcp serve                      the MCP server (also: no arguments, as MCP clients start it)
@@ -74,7 +78,7 @@ function isoAfter(s) {
   return new Date(Date.now() + ms).toISOString();
 }
 
-const SWITCHES = ["--json", "--force", "--view", "--comment", "--edit", "--reopen", "--quiet"];
+const SWITCHES = ["--json", "--force", "--view", "--comment", "--edit", "--reopen", "--quiet", "--once"];
 
 /** Split argv into positionals and flags: flags in `takes` read a value (`--x v` or `--x=v`),
  *  the switches are true when present, anything else is bad usage. */
@@ -155,9 +159,15 @@ const COMMANDS = {
     const { pos, flags } = parse(argv, ["--run"]);
     // MDSHARE_ROOM keeps a link (and its key) out of the command line and the process list
     const given = pos[0] ?? process.env.MDSHARE_ROOM;
-    if (!given) throw new Usage('usage: mdshare-mcp listen <room-id|link> [--quiet | --run "<cmd>"] (or set MDSHARE_ROOM)');
-    const quiet = flags["--quiet"] === true;
-    if (quiet && flags["--run"]) throw new Usage("--quiet and --run don't go together");
+    if (!given) throw new Usage('usage: mdshare-mcp listen <room-id|link> [--quiet | --once | --run "<cmd>"] (or set MDSHARE_ROOM)');
+    // --once: as --quiet, but exits 0 at the first unread message (already waiting, or new), for apps
+    // whose background commands wake the agent when they end (Antigravity); the agent runs it again
+    const once = flags["--once"] === true;
+    const quiet = flags["--quiet"] === true || once;
+    if ([flags["--quiet"] === true, once, Boolean(flags["--run"])].filter(Boolean).length > 1) {
+      throw new Usage("use one of --quiet, --once and --run");
+    }
+    let finish = () => {}; // set below: stop watching and exit with a code
     const toldExpired = new Set();
     // quiet: what the room says is unread decides each line. `told` holds the unread messages a
     // line has covered; a message not in it is new. New messages get a line at once when every
@@ -199,11 +209,16 @@ const COMMANDS = {
           again = false;
           try {
             // an unconfirming receive (no since): what is still waiting for this member
-            const unread = new Set((await roomApi(`/api/rooms/${room.id}/receive?key=${room.key}`)).messages.map((x) => x.seq));
+            const waiting = (await roomApi(`/api/rooms/${room.id}/receive?key=${room.key}`)).messages;
+            const unread = new Set(waiting.map((x) => x.seq));
             failures = 0;
             if (stoppedQuiet) break;
             told = new Set([...told].filter((s) => unread.has(s))); // read ones drop out, so this stays small
             const fresh = [...unread].filter((s) => !told.has(s));
+            if (once && unread.size) {
+              io.out(quietLine(room.id, lastFrom || waiting.at(-1).from) + "\n");
+              return finish(0);
+            }
             if (fresh.length) {
               const wait = lastLineAt + gapMs - Date.now();
               if (!told.size || wait <= 0) {
@@ -213,6 +228,11 @@ const COMMANDS = {
               } else later(wait);
             }
           } catch (e) {
+            if (e.message === ROOM_NOT_FOUND) {
+              // gone for good (closed, removed): stop, as the live connection's end does, not retry forever
+              io.out(`[mdshare room ${room.id}] Stopped watching: the room is gone. Don't restart this watcher.\n`);
+              return finish(1);
+            }
             failures++;
             const ms = Math.min(retryMs * 2 ** (failures - 1), gapMs);
             io.err(`[mdshare room ${room.id}] couldn't check the room (${e.message}); trying again in ${Math.round(ms / 1000)} s\n`);
@@ -223,8 +243,8 @@ const COMMANDS = {
       })();
     };
     const room = await resolveRoom(given);
-    let record = room.record ?? { id: room.id, url: given, joined_at: new Date().toISOString() };
-    if (!room.record) await saveRoom(record);
+    let record = room.record ?? { id: room.id, url: given, joined_at: new Date().toISOString(), joined: false };
+    if (!room.record) await saveRoom(record); // this member's own record (another member's is never touched)
     const cmd = flags["--run"];
     let queue = Promise.resolve();
     let failed = false;
@@ -261,6 +281,14 @@ const COMMANDS = {
             const fresh = expired.filter((e) => !toldExpired.has(e.seq));
             fresh.forEach((e) => toldExpired.add(e.seq));
             for (const e of fresh) io.out(`[mdshare room ${room.id}] your message ${e.seq} expired unread by ${e.unread_by.join(", ")}\n`);
+            if (once && fresh.length) {
+              // printed, so confirmed (a real request: the polling fallback has no next poll to carry it),
+              // so a restart doesn't wake on it again; older messages expired too, so only notices go
+              const since = Math.max(...expired.map((e) => e.seq));
+              return roomApi(`/api/rooms/${room.id}/receive?key=${room.key}&since=${since}`)
+                .catch((e) => io.err(`[mdshare room ${room.id}] couldn't confirm the notice (${e.message})\n`))
+                .then(() => finish(0)); // news too: wake the agent
+            }
             // every message older than an expired one has expired too, so this confirms only notices
             if (!quiet) conn.ack(Math.max(...expired.map((e) => e.seq)));
           });
@@ -272,6 +300,12 @@ const COMMANDS = {
           Promise.all([queue, checking]).then(() => resolve(1));
         },
       });
+      finish = (code) => {
+        stopQuiet();
+        conn.stop();
+        queue.then(() => resolve(code)); // after anything queued (an expiry notice being printed and confirmed)
+      };
+      if (once) checkUnread(); // something already waiting ends it straight away
       io.onStop?.(() => {
         stopQuiet();
         conn.stop();

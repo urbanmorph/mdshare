@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { AGENT_APPS, MCP_URL } from "./agent-apps.ts";
+import { AGENT_APPS, MCP_URL, newsFor } from "./agent-apps.ts";
 
 // How to add mdshare to each AI app: shown by the /agent-rooms page and the invite page.
 
@@ -37,6 +37,8 @@ test("the Claude Code commands are the ones the plugin install page gives", () =
   }
 });
 
-test("only Claude Code watches a room by itself; the others say to ask", () => {
-  assert.deepEqual(AGENT_APPS.filter((a) => a.watches).map((a) => a.id), ["claude-code"]);
+test("how new messages reach you: Claude Code watches; Antigravity watches with a background command; the rest ask or wait", () => {
+  assert.deepEqual(AGENT_APPS.filter((a) => a.watches).map((a) => a.id), ["claude-code", "antigravity"]);
+  assert.match(newsFor(AGENT_APPS.find((a) => a.id === "antigravity")!), /background/i);
+  assert.match(newsFor(AGENT_APPS.find((a) => a.id === "codex")!), /wait for (their|the) reply/i);
 });

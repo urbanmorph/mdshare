@@ -3,6 +3,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleTool, addDoc, saveRoom, findDoc } from "../src/core.js";
@@ -80,21 +81,6 @@ test("patch_document remembers the new version; register_document keeps it", asy
   assert.equal((await findDoc(DOC)).content_hash, "h-server");
 });
 
-test("a room save after a network call never undoes a change made meanwhile", async () => {
-  process.env.MDSHARE_ROOM_LOG = "1";
-  const oldLink = `https://agents.mdshare.live/r/${ROOM}?key=${MINE}`;
-  const newKey = `mbr_${"n".repeat(32)}`;
-  await saveRoom({ id: ROOM, label: "Sathya", url: oldLink, joined_at: "2026-12-13T00:00:00Z" });
-  globalThis.fetch = async (url) => {
-    // while this receive is in flight, the user re-joins with a new link (e.g. after a re-invite)
-    await saveRoom({ id: ROOM, label: "Sathya", url: `https://agents.mdshare.live/r/${ROOM}?key=${newKey}`, joined_at: "2026-12-14T00:00:00Z" });
-    return new Response(JSON.stringify({ messages: [{ seq: 3, from: "Ravi", text: "hi", at: "2026-12-14T00:00:00Z" }], has_more: false, cursor: 3, expired: [], members: [] }), { status: 200 });
-  };
-  await handleTool("receive_messages", { room: ROOM });
-  const saved = JSON.parse(await readFile(join(process.env.HOME, ".mdshare-mcp", "rooms.json"), "utf-8")).find((r) => r.id === ROOM);
-  assert.ok(saved.url.includes(newKey), "the re-join survives");
-  assert.equal(saved.logged, 3, "and the log position is recorded");
-});
 
 test("listen --run commands don't inherit MDSHARE_ROOM (it holds the room key)", async () => {
   let room;
@@ -128,7 +114,116 @@ test("the room log position only moves forward, and a stale copy doesn't append 
   const saved = JSON.parse(await readFile(join(process.env.HOME, ".mdshare-mcp", "rooms.json"), "utf-8")).find((r) => r.id === ROOM);
   assert.equal(saved.logged, 11);
   const { updateRoomLogged } = await import("../src/core.js");
-  await updateRoomLogged(ROOM, 5);
+  await updateRoomLogged({ id: ROOM, url: link }, 5);
   const after = JSON.parse(await readFile(join(process.env.HOME, ".mdshare-mcp", "rooms.json"), "utf-8")).find((r) => r.id === ROOM);
   assert.equal(after.logged, 11, "never backwards");
+});
+
+
+test("listen with another member's link logs nothing into the saved member's room log", async () => {
+  process.env.MDSHARE_ROOM_LOG = "1";
+  const mine = `https://agents.mdshare.live/r/${ROOM}?key=${MINE}`;
+  await saveRoom({ id: ROOM, label: "mdshare-claude", url: mine, joined_at: "x", logged: 5 });
+  let room;
+  const io = { out() {}, err() {}, connectRoom: (o) => ((room = o), { ack() {}, stop() {} }) };
+  const done = run(["listen", `https://agents.mdshare.live/r/${ROOM}?key=mbr_${"t".repeat(32)}`], io);
+  for (let i = 0; i < 200 && !room; i++) await new Promise((r) => setTimeout(r, 10));
+  room.onMessage({ seq: 9, from: "Ravi", at: "2026-12-14T00:00:00Z", text: "for the other member" });
+  await new Promise((r) => setTimeout(r, 100));
+  const saved = JSON.parse(readFileSync(join(process.env.HOME, ".mdshare-mcp", "rooms.json"), "utf-8")).find((r) => r.id === ROOM);
+  assert.equal(saved.url, mine);
+  assert.equal(saved.logged, 5, "my log position untouched");
+  room.onEnd("done");
+  await done;
+});
+
+// Two agents on one machine in one room, each with its own link: the saved record (and its log)
+// belongs to whoever saved it first; the other uses its full link, and must not touch that record.
+const OTHER = `mbr_${"t".repeat(32)}`;
+const mineLink = () => `https://agents.mdshare.live/r/${ROOM}?key=${MINE}`;
+const otherLink = () => `https://agents.mdshare.live/r/${ROOM}?key=${OTHER}`;
+const savedRoom = () => JSON.parse(readFileSync(join(process.env.HOME, ".mdshare-mcp", "rooms.json"), "utf-8")).find((r) => r.id === ROOM);
+const roomReply = (messages = []) => async () =>
+  new Response(JSON.stringify({ messages, cursor: messages.at(-1)?.seq ?? 0, has_more: false, expired: [], members: [{ label: "Other", you: true }] }), { status: 200 });
+
+
+
+test("a room save after a network call never undoes a change made meanwhile (only the log position is merged)", async () => {
+  process.env.MDSHARE_ROOM_LOG = "1";
+  await saveRoom({ id: ROOM, label: "Sathya", url: mineLink(), joined_at: "2026-12-13T00:00:00Z" });
+  globalThis.fetch = async () => {
+    // while this receive is in flight, the same member's record is re-saved (say, by join_room)
+    await saveRoom({ id: ROOM, label: "Sathya", url: mineLink(), joined_at: "2026-12-14T00:00:00Z" });
+    return roomReply([{ seq: 3, from: "Ravi", text: "hi", at: "t" }])();
+  };
+  await handleTool("receive_messages", { room: ROOM });
+  assert.equal(savedRoom().joined_at, "2026-12-14T00:00:00Z", "the re-save survives");
+  assert.equal(savedRoom().logged, 3, "and the log position is recorded");
+});
+
+
+test("another member's full link: it logs as that member, never moving the other's position; its hint names its own link", async () => {
+  process.env.MDSHARE_ROOM_LOG = "1";
+  await saveRoom({ id: ROOM, label: "Me", url: mineLink(), joined_at: "x", logged: 5 });
+  globalThis.fetch = roomReply([{ seq: 9, from: "Ravi", text: "for Other", at: "t" }]);
+  const { setMcpClient } = await import("../src/core.js");
+  setMcpClient("claude-code"); // an app whose hint names the room
+  const out = JSON.parse(await handleTool("receive_messages", { room: otherLink() }));
+  setMcpClient("");
+  const all = JSON.parse(readFileSync(join(process.env.HOME, ".mdshare-mcp", "rooms.json"), "utf-8")).filter((r) => r.id === ROOM);
+  assert.equal(all.find((r) => r.label === "Me").logged, 5, "mine untouched");
+  assert.equal(all.find((r) => r.label === "Other").logged, 9, "theirs, on their own record");
+  const { roomLogPath } = await import("../src/core.js");
+  assert.match(await readFile(roomLogPath(ROOM), "utf-8"), /"as":"Other"/, "each log line says whose it is");
+  assert.match(out.how_to_get_updates, /MDSHARE_ROOM=|key=/, "the full link, since the id alone is ambiguous here");
+});
+
+
+test("two members of one room on one machine: each keeps its own record, and the room id keeps meaning the one that joined", async () => {
+  // Antigravity (its own link) ran listen on the machine where Claude Code had joined: one record per
+  // room let the second overwrite the first; an ambiguous id broke the first agent's calls
+  await saveRoom({ id: ROOM, label: "Me", url: mineLink(), joined_at: "x", logged: 5 }); // join_room
+  globalThis.fetch = roomReply([]);
+  await handleTool("receive_messages", { room: otherLink() }); // the other agent uses its full link
+  const all = JSON.parse(readFileSync(join(process.env.HOME, ".mdshare-mcp", "rooms.json"), "utf-8")).filter((r) => r.id === ROOM);
+  assert.equal(all.length, 2);
+  assert.equal(all.find((r) => r.label === "Me").logged, 5);
+  const { resolveRoom } = await import("../src/core.js");
+  assert.equal((await resolveRoom(ROOM)).record.label, "Me", "by id: still the agent that joined");
+  assert.equal((await resolveRoom(otherLink())).key, OTHER, "by link: the other");
+});
+
+test("a re-invite: join_room with the new link under the same name replaces the old record; a 404 never deletes one", async () => {
+  await saveRoom({ id: ROOM, label: "Me", url: otherLink(), joined_at: "x" }); // the old link, before removal
+  globalThis.fetch = async () => new Response(JSON.stringify({ message_ttl_hours: 24, members: [{ label: "Me", you: true }] }), { status: 200 });
+  await handleTool("join_room", { link: mineLink() });
+  const all = () => JSON.parse(readFileSync(join(process.env.HOME, ".mdshare-mcp", "rooms.json"), "utf-8")).filter((r) => r.id === ROOM);
+  assert.deepEqual(all().map((r) => r.url), [mineLink()], "the old link is gone; the id means the new one");
+  globalThis.fetch = async () => new Response(JSON.stringify({ error: "Not found" }), { status: 404 }); // a wrong MDSHARE_URL, a glitch
+  await assert.rejects(handleTool("room_status", { room: ROOM }), /closed it/);
+  assert.equal(all().length, 1, "a link is shown only once: a 404 never deletes it");
+});
+
+test("a second agent here joining the same room is given its full link to use, not the id (which means the first)", async () => {
+  await saveRoom({ id: ROOM, label: "Me", url: mineLink(), joined_at: "x" });
+  globalThis.fetch = async () => new Response(JSON.stringify({ message_ttl_hours: 24, members: [{ label: "Other", you: true }] }), { status: 200 });
+  const out = JSON.parse(await handleTool("join_room", { link: otherLink() }));
+  assert.equal(out.room_id, otherLink(), "its own handle: the full link");
+  assert.match(out.note_for_this_machine, /another member.*Me/);
+});
+
+test("re-saving keeps a record's place, so the room id keeps meaning the agent that joined first", async () => {
+  await saveRoom({ id: ROOM, label: "Me", url: mineLink(), joined_at: "x" });
+  await saveRoom({ id: ROOM, label: "Other", url: otherLink(), joined_at: "y" });
+  await saveRoom({ id: ROOM, label: "Me", url: mineLink(), joined_at: "z" }); // Me joins again
+  const { resolveRoom } = await import("../src/core.js");
+  assert.equal((await resolveRoom(ROOM)).record.label, "Me");
+});
+
+test("list_my_rooms gives each saved member its own handle (the id only for the one it means)", async () => {
+  await saveRoom({ id: ROOM, label: "Me", url: mineLink(), joined_at: "x" });
+  await saveRoom({ id: ROOM, label: "Other", url: otherLink(), joined_at: "y" });
+  const rooms = JSON.parse(await handleTool("list_my_rooms", {})).rooms;
+  assert.equal(rooms.find((r) => r.you === "Me").room_id, ROOM);
+  assert.equal(rooms.find((r) => r.you === "Other").room_id, otherLink());
 });
