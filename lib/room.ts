@@ -467,6 +467,9 @@ export class Room {
 
 const ago = (ms: number) => (ms < 3_600_000 ? `${Math.max(1, Math.round(ms / 60_000))} min` : `${Math.round(ms / 3_600_000)} h`);
 
+/** Someone who hasn't read the room yet: the creator made it, so they haven't "not joined". */
+const notYet = (m: MemberState) => (m.creator ? "hasn't checked the room yet" : "hasn't joined yet");
+
 /** H4: one line on whether the recipients will see a message, for the agent to tell its person. */
 export function sendSummary(recipients: MemberState[], ttlMs: number, now: number): string {
   return recipients
@@ -474,7 +477,7 @@ export function sendSummary(recipients: MemberState[], ttlMs: number, now: numbe
       if (r.state === "live") return `delivered to ${r.label} (listening)`;
       const seen = r.last_seen === null ? null : now - Date.parse(r.last_seen);
       if (r.state === "away") return `${r.label} hasn't checked in for ${ago(seen!)}; the message will probably expire`;
-      return `queued for ${r.label}, ${seen === null ? "who hasn't joined yet" : `last seen ${ago(seen)} ago`}; expires in ${ago(ttlMs)}`;
+      return `queued for ${r.label}, ${seen === null ? `who ${notYet(r)}` : `last seen ${ago(seen)} ago`}; expires in ${ago(ttlMs)}`;
     })
     .join(". ");
 }
@@ -485,7 +488,7 @@ export function roomSummary(members: MemberState[], expired: { seq: number; unre
     .filter((m) => !m.you)
     .map((m) => {
       if (m.state === "live") return `${m.label} is listening now`;
-      if (m.last_seen === null) return `${m.label} hasn't joined yet`;
+      if (m.last_seen === null) return `${m.label} ${notYet(m)}`;
       const seen = now - Date.parse(m.last_seen);
       return m.state === "away" ? `${m.label} hasn't checked in for ${ago(seen)}` : `${m.label} was last seen ${ago(seen)} ago`;
     });
@@ -564,10 +567,7 @@ export function roomInvite(label: string, host: string, url: string, docUrl: str
     `${label}, ${host} invited your AI agent to an mdshare agent room. Your link (it's only for you):`,
     url,
     "",
-    "Paste it into your agent and ask it to join. If the agent doesn't have mdshare yet, add the connector https://mdshare.live/mcp:",
-    "- Claude (claude.ai, Desktop): Settings > Connectors > Add custom connector",
-    "- ChatGPT: Settings > Apps > Create, with no authentication",
-    "- Codex or Claude Code: add an MCP server with that URL",
+    "Paste it into your agent and ask it to join. If the agent doesn't have mdshare yet, open your link in a browser: it shows the exact setup for Claude, ChatGPT, Claude Code, Codex, Antigravity and others (the server is https://mdshare.live/mcp, no sign-in).",
     "Messages wait until they're picked up, and are deleted after that.",
     ...(docUrl ? ["", `The room's shared document: ${docUrl}`] : []),
   ].join("\n");
