@@ -3,6 +3,7 @@ import remarkParse from "remark-parse";
 import remarkStringify from "remark-stringify";
 import type { Root, Node, Link, Image, ImageReference, Definition } from "mdast";
 import { sha256Hex } from "./hash.ts";
+import { imageProblem } from "./image-problem.ts";
 
 const ALLOWED_PROTOCOLS = ["http:", "https:", "mailto:"];
 const MAX_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
@@ -152,8 +153,8 @@ export async function sanitizeMarkdownReport(input: string): Promise<{ content: 
 }
 
 const IMG_TAG = /<img\b/gi;
-// https, or protocol-relative (loads as https here): the CSP's img-src allows only https: images
-const isWebUrl = (url: string) => /^(https:)?\/\/[^/]/i.test(url);
+// the reader's rule (lib/image-problem.ts), so the note and the box always agree
+const isWebUrl = (url: string) => imageProblem(url) === null;
 
 /** Reference-style images (![a][r]) whose definition ([r]: url) isn't a web URL. */
 function unshownReferenceImages(tree: Root): number {

@@ -120,3 +120,30 @@ test("insert image: selected text is kept; the image goes after it", () => {
   withPrompts(["https://example.com/a.png", "A"], () => promptForImage(e as never));
   assert.equal(getMarkdown(e), "Sales chart![A](https://example.com/a.png)");
 });
+
+test("editor: an image that can't show is a box saying why; the markdown is unchanged", () => {
+  const e = editorWith("Before ![x](./local.png) after");
+  const box = e.view.dom.querySelector(".image-missing");
+  assert.match(box?.textContent ?? "", /^Image not shown: “x”\. It points to a file on the uploader's computer/);
+  assert.equal(e.view.dom.querySelector("img[src='./local.png']"), null);
+  assert.equal(getMarkdown(e), "Before ![x](./local.png) after");
+});
+
+test("editor: a web image is still an image", () => {
+  const e = editorWith("![x](https://example.com/a.png)");
+  assert.ok(e.view.dom.querySelector("img[src='https://example.com/a.png']"));
+  assert.equal(e.view.dom.querySelector(".image-missing"), null);
+});
+
+test("editor: an unchanged image isn't rebuilt (no reload or flicker when a highlight changes nearby)", async () => {
+  const { imageNodeView } = await import("./image-box.ts");
+  const type = {};
+  const node = (src: string) => ({ type, attrs: { src, alt: "x", title: null } });
+  const v = imageNodeView(node("https://example.com/a.png") as never);
+  const img = v.dom.firstChild;
+  assert.equal(v.update(node("https://example.com/a.png") as never), true);
+  assert.equal(v.dom.firstChild, img, "same attrs: same element");
+  v.update(node("./b.png") as never);
+  assert.equal((v.dom.firstChild as HTMLElement).className, "image-missing", "changed attrs: re-rendered");
+  assert.equal(v.update({ type: {}, attrs: {} } as never), false, "another node type: not ours");
+});

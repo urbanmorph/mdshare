@@ -1,9 +1,13 @@
 
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { markdownToHtml } from "./markdown-html";
+import { boxFailedImages } from "./image-box";
 
 export function MarkdownViewer({ content }: { content: string }) {
   const html = useMemo(() => markdownToHtml(content), [content]);
+  const body = useRef<HTMLDivElement>(null);
+  // a web image that doesn't load says why, instead of the browser's broken-image icon
+  useLayoutEffect(() => (body.current ? boxFailedImages(body.current) : undefined), [html]);
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
@@ -12,7 +16,7 @@ export function MarkdownViewer({ content }: { content: string }) {
           // Rendering failed: show the source as plain text, never as HTML.
           <pre dir="auto" className="prose-viewer whitespace-pre-wrap">{content}</pre>
         ) : (
-          <div dir="auto" className="prose-viewer" dangerouslySetInnerHTML={{ __html: html }} />
+          <div ref={body} dir="auto" className="prose-viewer" dangerouslySetInnerHTML={{ __html: html }} />
         )}
       </div>
     </div>
