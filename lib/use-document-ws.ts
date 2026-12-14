@@ -26,7 +26,10 @@ interface UseDocumentWSReturn {
 // "live" forever on a half-open socket and updates quietly stop arriving.
 const HEARTBEAT_INTERVAL_MS = 25000;
 const PONG_TIMEOUT_MS = 10000;
+// 3 s after a drop; doubles while the server stays unreachable (up to a minute), so a
+// down server isn't hit by every open tab every 3 s. A good connection resets it.
 const RECONNECT_DELAY_MS = 3000;
+const MAX_RECONNECT_DELAY_MS = 60000;
 // The server closed the socket because access ended (link revoked, document deleted or expired):
 // reconnecting would only fail, so stop; the caller's poll reports the 404/410.
 const ACCESS_ENDED = 4001;
@@ -46,6 +49,7 @@ export function useDocumentWS({ documentId, tokenKey, onContentUpdate }: UseDocu
     let disposed = false;
     let ws: WebSocket | null = null;
     let opened = false;
+    let failures = 0; // reconnect attempts since the last good connection
     let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
     let heartbeat: ReturnType<typeof setInterval> | undefined;
     let pongTimer: ReturnType<typeof setTimeout> | undefined;
@@ -67,7 +71,7 @@ export function useDocumentWS({ documentId, tokenKey, onContentUpdate }: UseDocu
       socket.onopen = () => {
         setStatus("live");
         stopHeartbeat();
-        heartbeat = setInterval(() => {
+        const ping = () => {
           if (socket.readyState !== WebSocket.OPEN) return;
           try {
             socket.send(JSON.stringify({ type: "ping" }));
@@ -77,7 +81,11 @@ export function useDocumentWS({ documentId, tokenKey, onContentUpdate }: UseDocu
           clearTimeout(pongTimer);
           // No pong in time: the socket is dead. Closing triggers onclose, which reconnects.
           pongTimer = setTimeout(() => socket.close(), PONG_TIMEOUT_MS);
-        }, HEARTBEAT_INTERVAL_MS);
+        };
+        // One ping now: the backoff resets only once the server answers, not on the handshake alone
+        // (a server that accepts and then drops the socket at once is still failing).
+        ping();
+        heartbeat = setInterval(ping, HEARTBEAT_INTERVAL_MS);
         // Resync after a recovery, but not on the first connect: the page has fresh content.
         if (opened) setReconnects((n) => n + 1);
         opened = true;
@@ -90,6 +98,7 @@ export function useDocumentWS({ documentId, tokenKey, onContentUpdate }: UseDocu
         } catch {
           return; // not JSON
         }
+        failures = 0; // the server answered: this connection works
         if (data.type === "pong") clearTimeout(pongTimer);
         else if (data.type === "update" && typeof data.content === "string" && typeof data.content_hash === "string") {
           onUpdate(data.content, data.content_hash);
@@ -102,7 +111,7 @@ export function useDocumentWS({ documentId, tokenKey, onContentUpdate }: UseDocu
         if (disposed) return;
         if (event.code === ACCESS_ENDED) return setStatus("ended");
         setStatus("reconnecting");
-        reconnectTimer = setTimeout(connect, RECONNECT_DELAY_MS);
+        reconnectTimer = setTimeout(connect, Math.min(RECONNECT_DELAY_MS * 2 ** failures++, MAX_RECONNECT_DELAY_MS));
       };
 
       socket.onerror = () => socket.close();

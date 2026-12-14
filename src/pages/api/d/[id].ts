@@ -6,6 +6,7 @@ import type { CommitOptions } from "../../../../lib/commit";
 import { broadcastUpdate, closeLiveConnections } from "../../../../lib/broadcast";
 import { BASE_HASH_HEADER } from "../../../../lib/base-hash";
 import { readJson, rateLimit, decodeHeader, authorName } from "../../../../lib/request";
+import { lastEdit } from "../../../../lib/last-edit";
 
 export const prerender = false;
 
@@ -27,13 +28,7 @@ export const GET: APIRoute = async ({ request, params }) => {
     });
   }
 
-  const lastVersion = await db
-    .prepare(
-      `SELECT edited_by, edited_via, created_at FROM versions
-       WHERE document_id = ? ORDER BY created_at DESC LIMIT 1`
-    )
-    .bind(id)
-    .first<{ edited_by: string | null; edited_via: string | null; created_at: string }>();
+  const lastVersion = await lastEdit(db, id);
 
   return Response.json(
     {

@@ -83,3 +83,30 @@ test("closed by the server because access ended (4001): no reconnect, status 'en
   assert.equal(FakeSocket.all.length, 1, "no reconnect attempts after access ended");
   React.act(() => root.unmount());
 });
+
+test("repeated failures back off (3 s, then longer), and a good connection resets it", async () => {
+  FakeSocket.all = [];
+  const { root } = mount(() => {});
+  React.act(() => FakeSocket.all[0].close()); // never opened: the server is down
+  await React.act(() => new Promise((r) => setTimeout(r, 3100)));
+  assert.equal(FakeSocket.all.length, 2, "first retry after 3 s");
+  React.act(() => FakeSocket.all[1].close()); // fails again
+  await React.act(() => new Promise((r) => setTimeout(r, 3100)));
+  assert.equal(FakeSocket.all.length, 2, "the second retry waits longer than 3 s");
+  await React.act(() => new Promise((r) => setTimeout(r, 3100)));
+  assert.equal(FakeSocket.all.length, 3, "and comes at 6 s");
+  React.act(() => FakeSocket.all[2].open());
+  React.act(() => FakeSocket.all[2].close()); // accepted, then dropped at once: still failing
+  await React.act(() => new Promise((r) => setTimeout(r, 3100)));
+  assert.equal(FakeSocket.all.length, 3, "opening alone doesn't reset the backoff");
+  await React.act(() => new Promise((r) => setTimeout(r, 9000)));
+  assert.equal(FakeSocket.all.length, 4, "it kept growing (12 s)");
+  const good = FakeSocket.all[3];
+  React.act(() => good.open());
+  assert.ok(good.sent.some((m) => JSON.parse(m).type === "ping"), "a ping right away, to see the server answer");
+  React.act(() => good.onmessage?.({ data: JSON.stringify({ type: "pong" }) }));
+  React.act(() => good.close()); // a drop after a connection the server answered on
+  await React.act(() => new Promise((r) => setTimeout(r, 3100)));
+  assert.equal(FakeSocket.all.length, 5, "back to 3 s after a good connection");
+  React.act(() => root.unmount());
+});

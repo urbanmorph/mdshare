@@ -7,38 +7,15 @@ import { resolveDocument, isExpired } from "../../../../lib/permissions";
 import { rateLimit } from "../../../../lib/request";
 import { detectScript } from "../../../../lib/detect-script";
 import { stripForOgTitle, wrapTitle, buildCardSvg } from "../../../../lib/og-image";
+import { loadFontSubset } from "../../../../lib/og-fonts";
 
 export const prerender = false;
 
 const SITE = "https://mdshare.live";
 const FALLBACK = `${SITE}/og.png`;
-// Google Fonts serves woff2 to modern UAs; resvg decodes woff2 directly.
-const FONT_UA =
-  "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36";
-
 // initWasm may run only once per isolate; cache the promise.
 let wasmReady: Promise<unknown> | null = null;
 const ensureWasm = () => (wasmReady ??= initWasm(resvgWasm));
-
-// Per-isolate cache of font subsets (the chrome subset repeats across docs).
-const fontCache = new Map<string, Uint8Array>();
-
-async function loadFontSubset(family: string, weight: number, text: string): Promise<Uint8Array | null> {
-  const url = `https://fonts.googleapis.com/css2?family=${family.replace(/ /g, "+")}:wght@${weight}&text=${encodeURIComponent(text)}`;
-  const hit = fontCache.get(url);
-  if (hit) return hit;
-  try {
-    const css = await fetch(url, { headers: { "User-Agent": FONT_UA } }).then((r) => r.text());
-    const i = css.indexOf("url(");
-    if (i === -1) return null;
-    const fontUrl = css.slice(i + 4, css.indexOf(")", i));
-    const bytes = new Uint8Array(await fetch(fontUrl).then((r) => r.arrayBuffer()));
-    fontCache.set(url, bytes);
-    return bytes;
-  } catch {
-    return null;
-  }
-}
 
 // Per-doc Open Graph card: the doc's title in its own script, rasterised on the
 // edge by resvg (rustybuzz shaping handles every script). Same ?key gate as the
