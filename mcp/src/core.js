@@ -5,9 +5,9 @@ import { readFile, writeFile, mkdir, chmod, rename, appendFile } from "node:fs/p
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { UNTRUSTED, ROOM_PROPS, MANAGE_DESCRIPTION, formatSend, formatReceive, formatStatus, formatManage, updatesHint } from "./room-format.js";
+import { UNTRUSTED, ROOM_PROPS, MANAGE_DESCRIPTION, formatSend, formatReceive, formatStatus, formatManage, updatesHint, ROOM_NOT_FOUND } from "./room-format.js";
 
-export const VERSION = "1.8.4";
+export const VERSION = "1.8.5";
 // MDSHARE_URL points at another server (a local `npm run dev` for testing); read at call time.
 export const baseUrl = () => (process.env.MDSHARE_URL || "https://mdshare.live").replace(/\/+$/, "");
 const storeDir = () => join(homedir(), ".mdshare-mcp");
@@ -184,7 +184,6 @@ export function parseDocLink(url) {
 // ---------- Agent rooms ----------
 // The member's own link is kept in ~/.mdshare-mcp/rooms.json with the cursor of their last receive.
 
-const ROOM_NOT_FOUND = "That link doesn't open a room: it may be mistyped, or the room was deleted after nobody used it for a week past its message lifetime.";
 
 /** An agent room link as { id, key }; null if it isn't one. */
 export function parseRoomLink(url) {
@@ -199,50 +198,75 @@ export function parseRoomLink(url) {
   return u.protocol === "https:" && u.hostname === "agents.mdshare.live" && id && /^mbr_[A-Za-z0-9_-]{16,64}$/.test(key || "") ? { id, key } : null;
 }
 
+// Saved rooms: one record per member (room id + that member's key), so two agents on one machine in
+// the same room each keep theirs. The agent that joined (create_room, join_room: `joined`) is what the
+// room id means; a link only used (listen with a link, a call with a full link) never takes that over.
+const keyOf = (r) => parseRoomLink(r.url)?.key;
+const sameMember = (a, b) => a.id === b.id && keyOf(a) === keyOf(b);
+
 /** The room a tool names (a saved room id, or a full room link), with its saved record if any. */
 export async function resolveRoom(room) {
   const saved = await readList(roomsPath());
   const fromLink = parseRoomLink(room);
-  if (fromLink) return { ...fromLink, record: saved.find((r) => r.id === fromLink.id && parseRoomLink(r.url)?.key === fromLink.key) || null };
-  const record = saved.find((r) => r.id === room);
+  if (fromLink) return { ...fromLink, record: saved.find((r) => r.id === fromLink.id && keyOf(r) === fromLink.key) || null };
+  const members = saved.filter((r) => r.id === room);
+  // the joined one (records saved before 1.8.5 have no flag: they were all joined)
+  const record = members.find((r) => r.joined !== false) ?? members[0];
   if (!record) throw new Error(`No saved room "${room}". Call join_room with your room link first, or pass the whole link.`);
   return { ...parseRoomLink(record.url), record };
+}
+
+/** How to name this member's room in a hint: the id when it means this member here, else the full link. */
+async function roomRef(room) {
+  const byId = await resolveRoom(room.id).catch(() => null);
+  return byId?.key === room.key ? room.id : `https://agents.mdshare.live/r/${room.id}?key=${room.key}`;
 }
 
 /** N3: appends messages to the room's log on this machine, each once (by seq for received ones). */
 export async function logRoom(record, entries) {
   if (!roomLogOn() || !entries.length) return record;
   // the saved position, not only the caller's copy: another call or process may have logged further
-  const stored = (await readList(roomsPath())).find((r) => r.id === record.id)?.logged ?? 0;
+  const stored = (await readList(roomsPath())).find((r) => sameMember(r, record))?.logged ?? 0;
   const base = Math.max(record.logged ?? 0, stored);
   const fresh = entries.filter((e) => e.dir === "out" || e.seq > base);
   if (!fresh.length) return base === (record.logged ?? 0) ? record : { ...record, logged: base };
   await mkdir(join(storeDir(), "rooms"), { recursive: true, mode: 0o700 });
-  await appendFile(roomLogPath(record.id), fresh.map((e) => JSON.stringify(e) + "\n").join(""), { mode: 0o600 });
+  // "as": which member's line this is, should two members of the room log on this machine
+  await appendFile(roomLogPath(record.id), fresh.map((e) => JSON.stringify({ as: record.label, ...e }) + "\n").join(""), { mode: 0o600 });
   const top = Math.max(base, ...fresh.filter((e) => e.dir === "in").map((e) => e.seq));
-  if (top > stored) await updateRoomLogged(record.id, top);
+  if (top > stored) await updateRoomLogged(record, top);
   return top === (record.logged ?? 0) ? record : { ...record, logged: top };
 }
 
-/** Moves a room's saved log position forward (never back), merged into the current record. */
-export async function updateRoomLogged(id, logged) {
+/** Moves a member's saved log position forward (never back), merged into their current record. */
+export async function updateRoomLogged(record, logged) {
   await updateList(roomsPath(), (saved) => {
-    const r = saved.find((x) => x.id === id);
+    const r = saved.find((x) => sameMember(x, record));
     if (!r || (r.logged ?? 0) >= logged) return null;
-    return saved.map((x) => (x.id === id ? { ...x, logged } : x));
+    return saved.map((x) => (sameMember(x, record) ? { ...x, logged } : x));
   });
 }
 
-/** The saved record for a room, saving it first if it was used by its full link. */
+/** The saved record for a room, saving it first if it was used by its full link (not as the joined one). */
 async function knownRoom(room, given, members) {
   if (room.record) return room.record;
-  const record = { id: room.id, label: members?.find((m) => m.you)?.label, url: given, joined_at: new Date().toISOString() };
+  const record = { id: room.id, label: members?.find((m) => m.you)?.label, url: given, joined_at: new Date().toISOString(), joined: false };
   await saveRoom(record);
   return record;
 }
 
+/**
+ * Saves this member's record for a room: replaces only the same member's (same key), never another's.
+ * A joined record also replaces an earlier joined one with the same name: a re-invite's new link.
+ */
 export async function saveRoom(record) {
-  await updateList(roomsPath(), (saved) => [...saved.filter((r) => r.id !== record.id), record]);
+  const reinvited = (r) => record.joined !== false && r.joined !== false && r.id === record.id && r.label !== undefined && r.label === record.label;
+  // in place, so the order (and with it which member the room id means) never changes on a re-save
+  await updateList(roomsPath(), (saved) => {
+    const at = saved.findIndex((r) => sameMember(r, record) || reinvited(r));
+    const rest = saved.filter((r, i) => i === at || !(sameMember(r, record) || reinvited(r)));
+    return at < 0 ? [...saved, record] : rest.map((r) => (r === saved[at] ? record : r));
+  });
 }
 
 /** A room API call: the data, or an Error with the server's message (which never holds the key). */
@@ -1096,7 +1120,7 @@ export async function handleTool(name, args) {
         doc_url: data.doc_url ?? null,
         invites: data.members.filter((m) => !m.you).map((m) => ({ member: m.label, invite: m.invite })),
         note: "Your room link is saved on this machine. Give your user each invite to send, only to its member.",
-        watch: updatesHint(mcpClient, data.room_id, VERSION),
+        watch: updatesHint(mcpClient, await roomRef({ id: data.room_id, key: parseRoomLink(mine.url)?.key }), VERSION),
       }, null, 2);
     }
 
@@ -1106,7 +1130,16 @@ export async function handleTool(name, args) {
       const data = await roomApi(`/api/rooms/${room.id}/status?key=${room.key}`);
       const me = data.members.find((m) => m.you);
       await saveRoom({ id: room.id, label: me.label, url: args.link, joined_at: new Date().toISOString() });
-      return JSON.stringify({ room_id: room.id, you: me.label, ...formatStatus(data), watch: updatesHint(mcpClient, room.id, VERSION) }, null, 2);
+      // the id means whoever joined this room here first; a second agent here uses its full link
+      const ref = await roomRef(room);
+      const first = ref === room.id ? null : (await resolveRoom(room.id)).record;
+      return JSON.stringify({
+        room_id: ref,
+        you: me.label,
+        ...formatStatus(data),
+        ...(first ? { note_for_this_machine: `This room is saved here for another member, ${first.label ?? "?"} (another agent on this machine). Pass your full link (room_id above) as "room" in each call.` } : {}),
+        watch: updatesHint(mcpClient, ref, VERSION),
+      }, null, 2);
     }
 
     case "send_message": {
@@ -1126,7 +1159,7 @@ export async function handleTool(name, args) {
       // a room used by its full link is saved too, so later calls need only its id
       const record = await knownRoom(room, args.room, data.members);
       await logRoom(record, data.messages.map((m) => ({ dir: "in", ...m })));
-      return JSON.stringify(formatReceive(data, { first: since === undefined, clientName: mcpClient, room: room.id, version: VERSION }), null, 2);
+      return JSON.stringify(formatReceive(data, { first: since === undefined, clientName: mcpClient, room: await roomRef(room), version: VERSION }), null, 2);
     }
 
     case "room_status": {
@@ -1149,7 +1182,7 @@ export async function handleTool(name, args) {
       const record = await knownRoom(room, args.room, data.members);
       await watcher(record, { ...room });
       return JSON.stringify({
-        room_id: room.id,
+        room_id: await roomRef(room),
         watching: true,
         note: "New messages from this room now arrive in this session as <channel> events, if Claude Code was started with channels for mdshare. Show each to your user; confirm with receive_messages since=<its seq>. If none arrive, this session has no channels: use /loop with receive_messages instead.",
       }, null, 2);
@@ -1158,7 +1191,7 @@ export async function handleTool(name, args) {
     case "list_my_rooms": {
       const saved = await readList(roomsPath());
       return JSON.stringify({
-        rooms: saved.map((r) => ({ room_id: r.id, you: r.label, joined_at: r.joined_at, log: roomLogOn() ? roomLogPath(r.id) : null })),
+        rooms: await Promise.all(saved.map(async (r) => ({ room_id: await roomRef({ id: r.id, key: parseRoomLink(r.url)?.key }), you: r.label, joined_at: r.joined_at, log: roomLogOn() ? roomLogPath(r.id) : null }))),
         count: saved.length,
       }, null, 2);
     }

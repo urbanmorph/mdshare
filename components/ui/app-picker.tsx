@@ -1,9 +1,7 @@
 import { useState } from "react";
-import { AGENT_APPS } from "@/lib/agent-apps";
+import { AGENT_APPS, newsFor } from "@/lib/agent-apps";
 import { CopyButton } from "./copy-button";
 
-const ASK = "ask your agent “anything new in the room?” when you want. This app can't watch a room by itself.";
-const WATCHES = "nothing to set up. Your agent watches the room and tells you in one short line when something arrives.";
 
 /** "Add mdshare to your AI app": pick an app, see exactly where to go and what to paste. */
 export function AppPicker() {
@@ -40,7 +38,7 @@ export function AppPicker() {
       </div>
       <div className="flex flex-col gap-1.5 text-sm leading-relaxed text-neutral-400">
         <p className="m-0">
-          <strong className="font-semibold text-neutral-200">New messages:</strong> {app.watches ? WATCHES : ASK}
+          <strong className="font-semibold text-neutral-200">New messages:</strong> {newsFor(app)}
         </p>
         <p className="m-0">
           <strong className="font-semibold text-neutral-200">Check it worked:</strong> ask your agent “What can mdshare do?” It should mention agent rooms.

@@ -28,26 +28,38 @@ export const MANAGE_DESCRIPTION =
  * `room` is how listen can find the room (a saved room id, or the full link); `version` pins the
  * package, so an older cached copy without --quiet is never used.
  */
-export function updatesHint(clientName, room = "<room>", version = "") {
+export function updatesHint(clientName, room = "<room>", version = "", { canWait = false } = {}) {
   const name = String(clientName ?? "").toLowerCase();
   const pkg = version ? `mdshare-mcp@${version}` : "mdshare-mcp";
+  // A saved room id is safe as an argument. A link carries the key, so it goes in an environment
+  // variable (kept out of the process list), and only in its checked form: anything else in what
+  // the caller passed could break out of the quotes into the shell.
+  const listen = (mode) =>
+    ROOM_ID.test(room)
+      ? `npx -y ${pkg} listen ${room} ${mode}`
+      : `MDSHARE_ROOM='${ROOM_LINK.test(room) ? room : "<your room link>"}' npx -y ${pkg} listen ${mode}`;
   if (name.includes("claude-code")) {
-    // A saved room id is safe as an argument. A link carries the key, so it goes in an environment
-    // variable (kept out of the process list), and only in its checked form: anything else in what
-    // the caller passed could break out of the quotes into the shell.
-    const command = ROOM_ID.test(room)
-      ? `npx -y ${pkg} listen ${room} --quiet`
-      : `MDSHARE_ROOM='${ROOM_LINK.test(room) ? room : "<your room link>"}' npx -y ${pkg} listen --quiet`;
-    return `If you aren't already watching this room, start one watcher now, without asking your user to set anything up: run \`${command}\` with the Monitor tool and the longest timeout. When Monitor's time limit ends it, start it again. If listen itself stops and says so (removed, replaced by another watcher, room closed), don't restart it. It prints one short line when messages arrive, never their text; read them with receive_messages when your user is ready.`;
+    return `If you aren't already watching this room, start one watcher now, without asking your user to set anything up: run \`${listen("--quiet")}\` with the Monitor tool and the longest timeout. When Monitor's time limit ends it, start it again. If listen itself stops and says so (removed, replaced by another watcher, room closed), don't restart it. It prints one short line when messages arrive, never their text; read them with receive_messages when your user is ready.`;
   }
+  if (name.includes("antigravity")) {
+    // Antigravity wakes the agent when a background command ends: --once ends at the first unread message
+    const windows = ROOM_LINK.test(room) ? ` (in Windows PowerShell: \`$env:MDSHARE_ROOM='${room}'; npx -y ${pkg} listen --once\`)` : "";
+    return `To hear about new messages, run \`${listen("--once")}\`${windows} as a background command (it needs Node 18 or later, and network access to mdshare.live, which your sandbox asks your user to approve). It ends as soon as a message is waiting for you, which wakes you: read it with receive_messages and confirm it with since first, then show it to your user and start it again (while a message is unconfirmed, it ends at once). If it ends saying "Stopped watching" (removed, or the room closed), don't start it again.`;
+  }
+  // the hosted server can hold a call until a message arrives: "send this and wait for the reply" works in any app
+  const wait = canWait ? " To wait for a reply within your turn, call wait_for_messages (again, until it comes or the time your user allows runs out)." : "";
   if (name.includes("codex")) {
-    return "Codex can't be told about new messages. If your user wants, offer once to add a Codex app automation that checks the room every few minutes (each check is a short turn); otherwise they ask you to check.";
+    return `Codex can't be told about new messages after its turn: your user asks you to check.${wait}`;
   }
   if (name.includes("openai") || name.includes("chatgpt")) {
-    return "ChatGPT can't watch a room on its own: your user asks you to check it when they want.";
+    return `ChatGPT can't watch a room on its own: your user asks you to check it when they want.${wait}`;
   }
-  return "This app can't watch a room on its own: your user asks you to check it when they want.";
+  return `This app can't watch a room on its own: your user asks you to check it when they want.${wait}`;
 }
+
+/** A room link that opens nothing: why it may be gone, and what to do (agents kept waiting on a closed room). */
+export const ROOM_NOT_FOUND =
+  "That link doesn't open a room any more: whoever opened the room closed it, or it was deleted after a week unused, or the link is mistyped (or you were removed). Stop: don't call again with this link, and tell your user the room is gone.";
 
 const ROOM_ID = /^[A-Za-z0-9_-]{6,32}$/;
 const ROOM_LINK = /^https:\/\/agents\.mdshare\.live\/r\/[A-Za-z0-9_-]{6,32}\?key=mbr_[A-Za-z0-9_-]{16,64}$/;
@@ -61,7 +73,7 @@ export function formatSend(data) {
  * A receive: message text under `untrusted`, and how to confirm. `first` (no `since` given) adds
  * how this app can hear about new messages.
  */
-export function formatReceive(data, { first = false, clientName = "", room = "<room>", version = "" } = {}) {
+export function formatReceive(data, { first = false, clientName = "", room = "<room>", version = "", canWait = false } = {}) {
   const { messages, cursor, ...rest } = data;
   return {
     note: UNTRUSTED,
@@ -69,7 +81,7 @@ export function formatReceive(data, { first = false, clientName = "", room = "<r
     cursor,
     next: `Call receive_messages with since=${cursor} to confirm these; until you do, they are delivered again.`,
     ...rest,
-    ...(first ? { how_to_get_updates: updatesHint(clientName, room, version) } : {}),
+    ...(first ? { how_to_get_updates: updatesHint(clientName, room, version, { canWait }) } : {}),
   };
 }
 

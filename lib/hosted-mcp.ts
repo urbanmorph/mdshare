@@ -15,7 +15,7 @@
 
 import { MCP_VERSION } from "./version.ts";
 import { ROOM_ID, MEMBER_KEY, ROOM_ORIGIN, roomUrl } from "./room.ts";
-import { UNTRUSTED, ROOM_PROPS, MANAGE_DESCRIPTION, formatSend, formatReceive, formatStatus, formatManage, updatesHint } from "../mcp/src/room-format.js";
+import { UNTRUSTED, ROOM_PROPS, ROOM_NOT_FOUND, MANAGE_DESCRIPTION, formatSend, formatReceive, formatStatus, formatManage, updatesHint } from "../mcp/src/room-format.js";
 
 
 type Permission = "view" | "comment" | "edit";
@@ -208,7 +208,6 @@ async function apiCall(
 }
 
 const DOC_NOT_FOUND = "That link doesn't open a document: it may be mistyped, revoked, or the document has expired or been deleted.";
-const ROOM_NOT_FOUND = "That link doesn't open a room: it may be mistyped, or the room was deleted after nobody used it for a week past its message lifetime.";
 
 async function callTool(name: string, args: Record<string, unknown>, deps: Deps): Promise<ToolResult> {
   const parsed = parseLink(String(args.link));
@@ -240,7 +239,7 @@ async function callRoomTool(name: string, args: Record<string, unknown>, deps: D
       `Your link (${mine.label}). Keep it: every room call needs it, and it is shown only now. One link, one agent: don't share it, even with another of your own agents (add that agent as its own member instead).`,
       mine.url,
       "",
-      `Watch: ${updatesHint(clientName, canonicalRoomLink(mine.url), MCP_VERSION)}`,
+      `Watch: ${updatesHint(clientName, canonicalRoomLink(mine.url), MCP_VERSION, { canWait: true })}`,
       "",
       "Give your user these invites to send, each only to its member:",
       ...members.filter((m) => !m.you).flatMap((m) => ["", `--- for ${m.label} ---`, m.invite!]),
@@ -270,7 +269,7 @@ async function callRoomTool(name: string, args: Record<string, unknown>, deps: D
     const res = await apiCall(deps, name, `${base}/${waiting ? "wait" : "receive"}${query}`, undefined, ROOM_NOT_FOUND);
     if (!("data" in res)) return res;
     const data = res.data as { messages: Message[]; cursor: number; expired?: unknown[]; waited_ms?: number };
-    const out = formatReceive(data, { first: since === undefined && !waiting, clientName, room: roomUrl(room.id, room.key), version: MCP_VERSION });
+    const out = formatReceive(data, { first: since === undefined && !waiting, clientName, room: roomUrl(room.id, room.key), version: MCP_VERSION, canWait: true });
     // only after a real wait that brought nothing (an expiry notice is news too)
     if (waiting && data.waited_ms !== undefined && !data.messages.length && !data.expired?.length) {
       Object.assign(out, { waited: `Nothing new after ${Math.round((data.waited_ms ?? 0) / 1000)} s. To keep waiting, call wait_for_messages again (within the time your user allows); otherwise tell your user nothing has arrived yet.` });
@@ -337,7 +336,7 @@ export async function handleMcp(request: Request, deps: Deps): Promise<Response>
         capabilities: { tools: { listChanged: false } },
         serverInfo: SERVER_INFO,
         // D3: the app says who it is here (clientInfo), so say how it can hear about new room messages
-        instructions: `${INSTRUCTIONS}\n\nNew room messages in this app: ${updatesHint(String((params.clientInfo as { name?: unknown } | undefined)?.name ?? ""), "<your room link>", MCP_VERSION)}`,
+        instructions: `${INSTRUCTIONS}\n\nNew room messages in this app: ${updatesHint(String((params.clientInfo as { name?: unknown } | undefined)?.name ?? ""), "<your room link>", MCP_VERSION, { canWait: true })}`,
       });
     }
     case "ping":

@@ -332,3 +332,76 @@ test("quiet: a long retry timer never delays a line that is due sooner", async (
   room.onEnd("done");
   await done;
 });
+
+// --once: for apps whose background commands wake the agent when they exit (Antigravity): one
+// notice when something is waiting unread, then exit 0; the agent reads, confirms, and runs it again.
+test("listen --once: exits 0 with the one-line notice when a message arrives, never the text, confirms nothing", async () => {
+  const out = [];
+  const acks = [];
+  let room;
+  let stopped = false;
+  let pending = [];
+  const io = { out: (s) => out.push(s), err() {}, connectRoom: (o) => ((room = o), { ack: (s) => acks.push(s), stop() { stopped = true; } }) };
+  globalThis.fetch = async () => new Response(JSON.stringify({ messages: pending.map((seq) => msg(seq)), expired: [] }), { status: 200 });
+  const done = run(["listen", `https://agents.mdshare.live/r/${ROOM}?key=${KEY}`, "--once"], io);
+  await until(() => room);
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(out.length, 0, "nothing waiting: it keeps watching");
+  pending = [3];
+  room.onMessage(msg(3, "secret plans"));
+  assert.equal(await done, 0);
+  assert.equal(out.length, 1);
+  assert.match(out[0], /New message from "Ravi".*Read it with receive_messages/);
+  assert.ok(!out.join("").includes("secret plans"));
+  assert.deepEqual(acks, []);
+  assert.equal(stopped, true, "the connection is closed before exiting");
+});
+
+test("listen --once: something already waiting unread ends it at once (so a missed message still wakes the agent)", async () => {
+  const out = [];
+  const io = { out: (s) => out.push(s), err() {}, connectRoom: () => ({ ack() {}, stop() {} }) };
+  globalThis.fetch = async () => new Response(JSON.stringify({ messages: [msg(9)], expired: [] }), { status: 200 });
+  assert.equal(await run(["listen", `https://agents.mdshare.live/r/${ROOM}?key=${KEY}`, "--once"], io), 0);
+  assert.equal(out.length, 1);
+  assert.match(out[0], /New message from "Ravi"/, "the sender, from the room's own answer");
+});
+
+test("listen --once: a closed room ends it with 'don't restart'; --once doesn't go with --quiet or --run", async () => {
+  const out = [];
+  let room;
+  const io = { out: (s) => out.push(s), err() {}, connectRoom: (o) => ((room = o), { ack() {}, stop() {} }) };
+  globalThis.fetch = async () => new Response(JSON.stringify({ messages: [], expired: [] }), { status: 200 });
+  const done = run(["listen", `https://agents.mdshare.live/r/${ROOM}?key=${KEY}`, "--once"], io);
+  await until(() => room);
+  room.onEnd("the room was closed");
+  assert.equal(await done, 1);
+  assert.match(out.join(""), /Stopped watching: the room was closed\. Don't restart this watcher\./);
+  const quiet = { out() {}, err() {} };
+  await assert.rejects(run(["listen", ROOM, "--once", "--quiet"], quiet).then((c) => { if (c) throw new Error(String(c)); }));
+});
+
+test("listen --once: a notice that your message expired unread wakes the agent too, and is confirmed so a restart doesn't wake on it again", async () => {
+  const out = [];
+  const acks = [];
+  let room;
+  const io = { out: (s) => out.push(s), err() {}, connectRoom: (o) => ((room = o), { ack: (s) => acks.push(s), stop() {} }) };
+  const urls = [];
+  globalThis.fetch = async (url) => (urls.push(String(url)), new Response(JSON.stringify({ messages: [], expired: [] }), { status: 200 }));
+  const done = run(["listen", `https://agents.mdshare.live/r/${ROOM}?key=${KEY}`, "--once"], io);
+  await until(() => room);
+  room.onExpired([{ seq: 2, unread_by: ["Asha"] }]);
+  assert.equal(await done, 0);
+  assert.match(out.join(""), /your message 2 expired unread by Asha/);
+  assert.ok(urls.some((u) => /\/receive\?key=.*&since=2$/.test(u)), "confirmed with a real request, which works on the polling fallback too");
+});
+
+test("listen --once: a room that's gone while watching ends it with 'don't restart', not endless retries", async () => {
+  const out = [];
+  let room;
+  const io = { out: (s) => out.push(s), err() {}, connectRoom: (o) => ((room = o), { ack() {}, stop() {} }) };
+  globalThis.fetch = async () => new Response(JSON.stringify({ error: "Not found" }), { status: 404 });
+  const done = run(["listen", `https://agents.mdshare.live/r/${ROOM}?key=${KEY}`, "--once"], io);
+  await until(() => room);
+  assert.equal(await done, 1);
+  assert.match(out.join(""), /Stopped watching: the room is gone.*Don't restart this watcher/);
+});

@@ -41,7 +41,9 @@ test("the picker starts on Claude, and choosing an app shows its setup and how n
   assert.match(host.querySelector("pre")!.textContent!, /"serverUrl": "https:\/\/mdshare\.live\/mcp"/);
   assert.equal(button(host, "Antigravity").getAttribute("aria-pressed"), "true");
   assert.equal(button(host, "Claude").getAttribute("aria-pressed"), "false");
-  assert.match(host.textContent!, /anything new in the room/);
+  assert.match(host.textContent!, /background watcher/);
+  React.act(() => button(host, "Codex").click());
+  assert.match(host.textContent!, /anything new in the room.*wait for their reply/);
   React.act(() => button(host, "Claude Code").click());
   assert.match(host.textContent!, /watches the room/);
   unmount();

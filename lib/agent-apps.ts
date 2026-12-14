@@ -9,9 +9,17 @@ export type AgentApp = {
   /** Where to put the snippet, ending in a colon. */
   where: string;
   snippet: string;
-  /** True only where the agent watches a room by itself (Claude Code's quiet watcher). */
+  /** True where the agent watches a room by itself: Claude Code (Monitor), Antigravity (a background command). */
   watches?: boolean;
+  /** How new room messages reach you in this app, where it differs from the default (newsFor). */
+  news?: string;
 };
+
+const ASK =
+  "ask your agent “anything new in the room?” when you want, or say “wait for their reply” after sending and it waits in that turn. This app can't watch a room after its turn ends.";
+
+/** One line on how new room messages reach you in this app. */
+export const newsFor = (app: AgentApp) => app.news ?? ASK;
 
 /** A JSON config with mdshare as its one server (written out, so what's shown is what's pasted). */
 const config = (root: string, server: string) => `{\n  "${root}": {\n    "mdshare": { ${server} }\n  }\n}`;
@@ -25,6 +33,7 @@ export const AGENT_APPS: AgentApp[] = [
     where: "In Claude Code, run these two commands:",
     snippet: "/plugin marketplace add urbanmorph/mdshare\n/plugin install mdshare@urbanmorph",
     watches: true,
+    news: "nothing to set up. Your agent watches the room and tells you in one short line when something arrives.",
   },
   { id: "codex", label: "Codex", where: "In a terminal, run:", snippet: `codex mcp add mdshare --url ${MCP_URL}` },
   {
@@ -32,6 +41,8 @@ export const AGENT_APPS: AgentApp[] = [
     label: "Antigravity",
     where: "Agent panel › ⋯ › MCP Servers › Manage MCP Servers › View raw config, and add:",
     snippet: config("mcpServers", `"serverUrl": "${MCP_URL}"`),
+    watches: true,
+    news: "your agent runs a background watcher that wakes it when a message arrives (allow its network access when asked). It needs Node 18 or later.",
   },
   {
     id: "gemini-cli",
