@@ -5,6 +5,7 @@ import { permissionBadgeClass } from "@/lib/permission-style";
 import { responseError } from "@/lib/response-error";
 import { useCopy } from "@/lib/use-copy";
 import { linkUrl, linksUrl } from "./link-api";
+import { parseSqliteDate } from "@/lib/sqlite-date";
 
 interface LinkItem {
   id: string;
@@ -301,18 +302,18 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
 
               <div className="flex items-center justify-between mt-1.5 flex-wrap gap-1">
                 <span className="text-[11px] text-neutral-400">
-                  {new Date(link.created_at).toLocaleDateString()}
+                  {new Date(parseSqliteDate(link.created_at)).toLocaleDateString()}
                 </span>
                 <div className="flex gap-1.5">
                   {link.expires_at && (
                     <span className={`text-[11px] ${
-                      new Date(link.expires_at) < new Date()
+                      new Date(parseSqliteDate(link.expires_at)) < new Date()
                         ? "text-red-400"
                         : "text-amber-500"
                     }`}>
-                      {new Date(link.expires_at) < new Date()
+                      {new Date(parseSqliteDate(link.expires_at)) < new Date()
                         ? "Expired"
-                        : `Expires ${new Date(link.expires_at).toLocaleDateString()}`}
+                        : `Expires ${new Date(parseSqliteDate(link.expires_at)).toLocaleDateString()}`}
                     </span>
                   )}
                   {!link.is_active && (

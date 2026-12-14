@@ -24,7 +24,8 @@ export interface KeyringStore {
   get(id: string): Promise<KeyringRow | null>;
   /** Marks it used, so it outlives the 12-month purge. */
   touch(id: string): Promise<void>;
-  insert(id: string, writeHash: string, blob: string): Promise<string>;
+  /** Creates it; null when it already exists (another device created it a moment ago). */
+  insert(id: string, writeHash: string, blob: string): Promise<string | null>;
   /** Replaces the blob only if it is still at `base`; null when another write came first. */
   update(id: string, blob: string, base: string): Promise<string | null>;
   delete(id: string): Promise<void>;
@@ -71,12 +72,16 @@ export async function putKeyring(
   const base = typeof body?.base === "string" ? body.base : null;
 
   const hash = await hashKey(writeKey);
-  const row = await store.get(id);
+  let row = await store.get(id);
   if (!row) {
     // Writing against a version that no longer exists = sync was turned off
     // (or the keyring expired) elsewhere: tell the device to stop, don't revive it.
     if (base) return err(410, "this synced copy was deleted");
-    return Response.json({ updated_at: await store.insert(id, hash, blob) });
+    const created = await store.insert(id, hash, blob);
+    if (created) return Response.json({ updated_at: created });
+    // created by another device since the read: handled like any existing copy (key check, then 409 to merge)
+    row = await store.get(id);
+    if (!row) return err(503, "try again");
   }
   if (!sameHash(hash, row.write_hash)) return err(401, "unauthorised");
   const updated = base ? await store.update(id, blob, base) : null;
@@ -102,11 +107,11 @@ export function d1KeyringStore(db: D1Database): KeyringStore {
     },
     async insert(id, writeHash, blob) {
       const t = now();
-      await db
-        .prepare("INSERT INTO keyrings (id, write_hash, blob, created_at, updated_at, used_at) VALUES (?, ?, ?, ?, ?, ?)")
+      const res = await db
+        .prepare("INSERT INTO keyrings (id, write_hash, blob, created_at, updated_at, used_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING")
         .bind(id, writeHash, blob, t, t, t)
         .run();
-      return t;
+      return res.meta.changes ? t : null;
     },
     async update(id, blob, base) {
       const t = now();

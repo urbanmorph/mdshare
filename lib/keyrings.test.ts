@@ -17,6 +17,7 @@ function memoryStore(): KeyringStore & { rows: Map<string, { write_hash: string;
     },
     async touch() {},
     async insert(id, write_hash, blob) {
+      if (rows.has(id)) return null;
       const updated_at = stamp();
       rows.set(id, { write_hash, blob, updated_at });
       return updated_at;
@@ -88,4 +89,19 @@ test("rejects blobs that are missing, not base64url, or over 256 KB", async () =
   assert.equal((await putKeyring(s, ID, KEY, {})).status, 400);
   assert.equal((await putKeyring(s, ID, KEY, { blob: "<script>" })).status, 400);
   assert.equal((await putKeyring(s, ID, KEY, { blob: "a".repeat(262_145) })).status, 413);
+});
+
+test("two devices creating the same keyring at once: one wins, the other gets a 409 to merge (not a 500)", async () => {
+  const s = memoryStore();
+  const realGet = s.get;
+  let first = true;
+  // both requests read "no row" before either inserts
+  s.get = async (id) => (first ? ((first = false), null) : realGet(id));
+  await putKeyring(s, ID, KEY, { blob: "first", base: null });
+  first = true;
+  const second = await body(await putKeyring(s, ID, KEY, { blob: "second", base: null }));
+  assert.equal(second.status, 409);
+  assert.equal(second.json.blob, "first");
+  const stranger = (first = true, await putKeyring(s, ID, OTHER, { blob: "x", base: null }));
+  assert.equal(stranger.status, 401, "a different write key still can't read or overwrite it");
 });
