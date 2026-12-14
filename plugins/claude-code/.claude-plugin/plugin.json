@@ -16,15 +16,7 @@
     "mcp",
     "file_path"
   ],
-  "mcpServers": {
-    "mdshare": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "mdshare-mcp@1.8.5"
-      ]
-    }
-  },
+  "mcpServers": "./.mcp.json",
   "channels": [
     {
       "server": "mdshare",

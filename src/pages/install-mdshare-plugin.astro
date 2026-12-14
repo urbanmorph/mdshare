@@ -4,8 +4,8 @@ import { faqJsonLd, type Faq } from "../../lib/faq";
 
 export const prerender = true;
 
-const title = "Install mdshare plugin — Claude Code & Desktop, more clients soon";
-const description = "Install mdshare in Claude Code or Claude Desktop with one command via the urbanmorph plugin marketplace. Skill-based markdown sharing, no manual MCP config required.";
+const title = "Install the mdshare plugin: Claude Code, Codex, Antigravity and Cursor";
+const description = "Install mdshare as a plugin in Claude Code, Codex, Antigravity or Cursor: all 23 tools and the skill, one exact tested version, no manual MCP config.";
 
 const faqs: Faq[] = [
   {
@@ -18,7 +18,7 @@ const faqs: Faq[] = [
   },
   {
     q: "How do I update the mdshare plugin?",
-    a: "The MCP server is published to npm and the plugin installs it via <code>npx -y mdshare-mcp</code>, so you get the latest published version automatically each time the plugin starts. Plugin metadata (skill instructions, manifest) updates when Claude Code refreshes the marketplace, typically on session start.",
+    a: "The plugin runs one exact, tested version of the MCP server from npm (<code>npx -y mdshare-mcp@X.Y.Z</code>), so nothing changes under you. To update: <code>claude plugin marketplace update urbanmorph && claude plugin update mdshare@urbanmorph</code>, then restart Claude Code. If you set mdshare up by hand instead, use <code>mdshare-mcp@latest</code> in your config to get each new version when your app starts.",
   },
   {
     q: "Can I use the plugin and a manual MCP config at the same time?",
@@ -108,10 +108,12 @@ const faqs: Faq[] = [
   "mcpServers": {
     "mdshare": {
       "command": "npx",
-      "args": ["-y", "mdshare-mcp"]
+      "args": ["-y", "mdshare-mcp@latest"]
     }
   }
 }`}</code></pre>
+
+        <p class="text-sm text-neutral-400"><code>@latest</code> makes npx check for a newer version each time Cursor starts; without it, npx can keep running a copy it cached earlier.</p>
 
         <hr />
 
@@ -126,23 +128,36 @@ const faqs: Faq[] = [
         <ul class="list-disc pl-5 space-y-1 text-sm text-neutral-400">
           <li><strong>One-command install</strong> — no editing JSON config files</li>
           <li><strong>The skill layer</strong> — Claude proactively reaches for mdshare on natural-language requests, instead of waiting to be told which tool to use</li>
-          <li><strong>Cleaner versioning</strong> — Claude Code refreshes the plugin metadata from the marketplace; the underlying npm package updates automatically each session</li>
+          <li><strong>Tested versions</strong> — the plugin runs one exact, tested version of the server; <code>claude plugin update</code> moves you to the next</li>
         </ul>
 
         <hr />
 
-        <h2 id="other-clients">Other AI clients (coming soon)</h2>
+        <h2 id="codex">Codex</h2>
 
-        <p>
-          OpenAI Codex CLI and Gemini CLI both have plugin / extension formats with very similar
-          shape — manifest + MCP launcher + skills. As we test mdshare in each, we'll ship a
-          plugin and add a section here.
+        <p>The same plugin for Codex: all 23 tools (upload, edit, links, comments, agent rooms) and the skill.</p>
+
+        <pre><code>{`codex plugin marketplace add urbanmorph/mdshare
+codex plugin add mdshare@urbanmorph`}</code></pre>
+
+        <p class="text-sm text-neutral-400">
+          Then start a new Codex session: <code>/mcp</code> lists <code>mdshare-mcp</code> with 23 tools. To update
+          later: <code>codex plugin marketplace upgrade</code>, then a new session. If you added the hosted URL before
+          (<code>codex mcp add mdshare --url …</code>), remove it with <code>codex mcp remove mdshare</code>: the plugin
+          does everything it does and more, and two mdshare servers would only confuse the agent.
         </p>
 
-        <p>
-          If you want to use mdshare in one of those tools today, follow the
-          <a href="/share-markdown-with-ai" class="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">manual MCP setup guide</a> —
-          the same MCP server works there with a few lines of config.
+        <h2 id="antigravity">Antigravity</h2>
+
+        <p>Antigravity installs plugins from a folder, so download the repository once and install from it:</p>
+
+        <pre><code>{`git clone https://github.com/urbanmorph/mdshare.git
+agy plugin install ./mdshare/plugins/claude-code`}</code></pre>
+
+        <p class="text-sm text-neutral-400">
+          Antigravity converts it and adds the skill and the MCP server (as <code>mdshare_mdshare</code>). To update:
+          <code>git -C mdshare pull</code>, then run the install line again. Its sandbox asks you to allow network
+          access the first time the server or a room watcher runs.
         </p>
 
         <hr />

@@ -92,11 +92,13 @@ Add it to your client's MCP config:
   "mcpServers": {
     "mdshare": {
       "command": "npx",
-      "args": ["mdshare-mcp"]
+      "args": ["-y", "mdshare-mcp@latest"]
     }
   }
 }
 ```
+
+`@latest` makes npx check for a newer version each time your app starts; without it, npx can keep running a copy it cached earlier.
 
 | Client | Config file |
 |--------|-------------|

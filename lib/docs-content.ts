@@ -263,18 +263,20 @@ Length limits, in characters (over a limit is a \`400\`): comment content 10,000
 
 #### Claude Desktop / Claude Code
 
-Claude Desktop: add this to \`claude_desktop_config.json\` (macOS: \`~/Library/Application Support/Claude/\`; Windows: \`%APPDATA%\\Claude\\\`). Claude Code: \`claude mcp add mdshare -- npx -y mdshare-mcp\`, or the same JSON.
+Claude Desktop: add this to \`claude_desktop_config.json\` (macOS: \`~/Library/Application Support/Claude/\`; Windows: \`%APPDATA%\\Claude\\\`). Claude Code: \`claude mcp add mdshare -- npx -y mdshare-mcp@latest\`, or the same JSON.
 
 \`\`\`json
 {
   "mcpServers": {
     "mdshare": {
       "command": "npx",
-      "args": ["mdshare-mcp"]
+      "args": ["-y", "mdshare-mcp@latest"]
     }
   }
 }
 \`\`\`
+
+\`@latest\` makes npx check for a newer version each time your app starts; without it, npx can keep running a copy it cached earlier.
 
 #### OpenAI Codex CLI, Gemini CLI, Cursor and Windsurf
 
