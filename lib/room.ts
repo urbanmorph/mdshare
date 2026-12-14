@@ -39,10 +39,14 @@ export const ROOM_STATS = [
   "room_calls_chatgpt",
   "room_calls_codex",
   "room_calls_cursor",
+  "room_calls_antigravity",
+  "room_calls_gemini",
   "room_calls_other",
 ] as const;
 export type RoomStat = (typeof ROOM_STATS)[number];
-export type Client = "claude" | "chatgpt" | "codex" | "cursor" | "other";
+/** The app groups room calls are counted under (clientOf), one room_calls_<name> stat each. */
+export const CLIENTS = ["claude", "chatgpt", "codex", "cursor", "antigravity", "gemini", "other"] as const;
+export type Client = (typeof CLIENTS)[number];
 
 /** Which app a request came from, by its user agent, in a few fixed groups (so no free text is stored). */
 export function clientOf(userAgent: string | null): Client {
@@ -50,6 +54,8 @@ export function clientOf(userAgent: string | null): Client {
   if (ua.includes("codex")) return "codex";
   if (ua.includes("chatgpt") || ua.includes("openai")) return "chatgpt";
   if (ua.includes("cursor")) return "cursor";
+  if (ua.includes("antigravity")) return "antigravity"; // before gemini: Antigravity runs Gemini models
+  if (ua.includes("gemini")) return "gemini";
   if (ua.includes("claude") || ua.includes("anthropic")) return "claude";
   return "other";
 }

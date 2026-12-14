@@ -19,7 +19,7 @@ type RoomStats = {
   delivery_rate: number | null;
   hop_limit_trips: number;
   throttled_calls: number;
-  calls_by_app: { claude: number; chatgpt: number; codex: number; cursor: number; other: number };
+  calls_by_app: { claude: number; chatgpt: number; codex: number; cursor: number; antigravity: number; gemini: number; other: number };
 };
 
 export async function getStats(db: D1Database): Promise<{
@@ -46,7 +46,7 @@ export async function getStats(db: D1Database): Promise<{
       delivery_rate: confirmed + expired ? Math.round((confirmed / (confirmed + expired)) * 1000) / 1000 : null,
       hop_limit_trips: n("room_hop_limit"),
       throttled_calls: n("room_throttled"),
-      calls_by_app: { claude: n("room_calls_claude"), chatgpt: n("room_calls_chatgpt"), codex: n("room_calls_codex"), cursor: n("room_calls_cursor"), other: n("room_calls_other") },
+      calls_by_app: { claude: n("room_calls_claude"), chatgpt: n("room_calls_chatgpt"), codex: n("room_calls_codex"), cursor: n("room_calls_cursor"), antigravity: n("room_calls_antigravity"), gemini: n("room_calls_gemini"), other: n("room_calls_other") },
     },
   };
 }

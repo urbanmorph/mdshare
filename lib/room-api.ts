@@ -3,7 +3,7 @@
 // applies the per-member limits and runs the room call. Kept out of the Durable Object class so
 // it runs under node --test; what only the Durable Object can do (sockets, deleting its storage)
 // is passed in as `effects`.
-import { Room, RoomError, parseDocLink, roomInvite, roomUrl, type Client, type Member } from "./room.ts";
+import { Room, RoomError, CLIENTS, parseDocLink, roomInvite, roomUrl, type Client, type Member } from "./room.ts";
 import { hashToken } from "./tokens.ts";
 import { checkRateLimit, rateLimitResponse } from "./rate-limit.ts";
 
@@ -17,7 +17,7 @@ const LIMITS = {
 type Action = keyof typeof LIMITS;
 /** The HTTP method of each room action (the public route checks it too). */
 export const METHOD: Record<Action, string> = { send: "POST", receive: "GET", status: "GET", manage: "POST" };
-const CLIENTS = new Set<Client>(["claude", "chatgpt", "codex", "cursor", "other"]);
+const KNOWN_CLIENTS = new Set<string>(CLIENTS);
 
 /** What the Durable Object does after a room call: push to live connections, close them, delete the room. */
 export type Effects = {
@@ -57,7 +57,7 @@ export async function roomRequest(room: Room, roomId: string, request: Request, 
       return rateLimitResponse(limit);
     }
     const client = request.headers.get("x-room-client") as Client | null;
-    room.count(`room_calls_${client && CLIENTS.has(client) ? client : "other"}`, now);
+    room.count(`room_calls_${client && KNOWN_CLIENTS.has(client) ? client : "other"}`, now);
 
     room.expire(now);
     if (action === "receive") {

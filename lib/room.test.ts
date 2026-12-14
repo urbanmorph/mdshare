@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { Room, RoomError, ROOM, ROOM_STATS, parseCreate, parseDocLink, roomUrl, roomInvite, clientOf, sendSummary, roomSummary } from "./room.ts";
+import { Room, RoomError, ROOM, ROOM_STATS, CLIENTS, parseCreate, parseDocLink, roomUrl, roomInvite, clientOf, sendSummary, roomSummary } from "./room.ts";
 import { sqlite } from "./test-room-sql.ts";
 
 const H = 3_600_000;
@@ -327,6 +327,11 @@ test("clientOf groups user agents into a few fixed names", () => {
   assert.equal(clientOf("Claude-User"), "claude");
   assert.equal(clientOf("Mozilla/5.0 AppleWebKit/537.36; compatible; ChatGPT-User/1.0"), "chatgpt");
   assert.equal(clientOf("python-httpx/0.27"), "other", "a generic library says nothing about the app");
+  // captured from Antigravity CLI 1.5.30: user agent, and the clientInfo name the npm server sends on
+  assert.equal(clientOf("antigravity-client/1.5.30"), "antigravity");
+  assert.equal(clientOf("mdshare-mcp/1.8.4 (antigravity-client)"), "antigravity");
+  assert.equal(clientOf("GeminiCLI/0.9.0 (darwin; arm64)"), "gemini");
+  assert.equal(clientOf("mdshare-mcp/1.8.4 (gemini-cli-mcp-client)"), "gemini");
 });
 
 test("the invite includes the room's document when there is one", () => {
@@ -407,4 +412,8 @@ test("a creator who hasn't read the room yet hasn't 'not joined': they made it",
   assert.match(r.receive(r.member("h1")!, 0, T0).summary, /Sathya hasn't checked the room yet/);
   const fresh = room();
   assert.match(fresh.receive(fresh.member("h0")!, 0, T0).summary, /Ravi hasn't joined yet/, "an invited member still hasn't joined");
+});
+
+test("every app group has its own usage count (a new group can't fall back to 'other' unnoticed)", () => {
+  for (const c of CLIENTS) assert.ok((ROOM_STATS as readonly string[]).includes(`room_calls_${c}`), c);
 });
