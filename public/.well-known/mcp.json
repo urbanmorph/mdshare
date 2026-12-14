@@ -53,8 +53,10 @@
         "list_comments",
         "get_versions",
         "create_room",
+        "join_room",
         "send_message",
         "receive_messages",
+        "wait_for_messages",
         "room_status",
         "manage_room"
       ],

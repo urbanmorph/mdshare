@@ -25,6 +25,10 @@ export const ROOM = {
   hopLimit: 20,
   /** usage counts wait in the room at most this long before going to the stats table */
   statsFlushMs: 10 * 60_000,
+  /** a member's link used from a second app within this long counts as two agents on one link */
+  sharedLinkWindowMs: 10 * 60_000,
+  /** and that member is told so for this long */
+  sharedLinkNoticeMs: 60 * 60_000,
 } as const;
 
 /** The usage counts a room keeps (no content), sent to the D1 stats table now and then. */
@@ -47,6 +51,7 @@ export type RoomStat = (typeof ROOM_STATS)[number];
 /** The app groups room calls are counted under (clientOf), one room_calls_<name> stat each. */
 export const CLIENTS = ["claude", "chatgpt", "codex", "cursor", "antigravity", "gemini", "other"] as const;
 export type Client = (typeof CLIENTS)[number];
+const APP_NAMES: Record<Client, string> = { claude: "Claude", chatgpt: "ChatGPT", codex: "Codex", cursor: "Cursor", antigravity: "Antigravity", gemini: "Gemini", other: "another app" };
 
 /** Which app a request came from, by its user agent, in a few fixed groups (so no free text is stored). */
 export function clientOf(userAgent: string | null): Client {
@@ -121,6 +126,36 @@ export class Room {
   private set(k: string, v: unknown) {
     if (v === null) this.sql.exec("DELETE FROM kv WHERE k = ?", k);
     else this.sql.exec("INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", k, v);
+  }
+
+  /**
+   * Records which app used this member's link. A different app within sharedLinkWindowMs means two
+   * agents share one link (one mailbox: each confirms, and so hides, the other's messages), so the
+   * member is told for a while. Unknown apps ("other") say nothing either way.
+   */
+  noteApp(me: Member, client: Client, now: number) {
+    if (client === "other") return;
+    const prev = this.get(`app:${me.idx}`) as string | null;
+    if (prev) {
+      const [app, at] = prev.split("@");
+      if (app !== client && now - Number(at) < ROOM.sharedLinkWindowMs) this.set(`shared:${me.idx}`, `${app},${client}@${now}`);
+    }
+    this.set(`app:${me.idx}`, `${client}@${now}`);
+  }
+
+  /** The "one link, one agent" warning for this member, if their link was just used from two apps. */
+  private sharedLinkNote(me: Member, now: number): string | null {
+    const v = this.get(`shared:${me.idx}`) as string | null;
+    if (!v) return null;
+    const [apps, at] = v.split("@");
+    if (now - Number(at) >= ROOM.sharedLinkNoticeMs) return null;
+    const [a, b] = apps.split(",").map((c) => APP_NAMES[c as Client] ?? c);
+    return `Your link was just used from two apps (${a} and ${b}). One link, one agent: agents sharing a link share one mailbox and hide each other's messages. To use another agent here, ask the room's creator to add it as its own member (for example "add a member named my-codex").`;
+  }
+
+  private withNote(me: Member, summary: string, now: number): string {
+    const note = this.sharedLinkNote(me, now);
+    return note ? `${note} ${summary}` : summary;
   }
 
   /** Adds to a usage count; the counts are sent to the stats table by takeStats. */
@@ -238,6 +273,8 @@ export class Room {
     this.sql.exec("DELETE FROM notices WHERE sender = ?", gone.idx);
     this.sql.exec("DELETE FROM members WHERE idx = ?", gone.idx);
     this.set(`added:${gone.idx}`, null);
+    this.set(`app:${gone.idx}`, null);
+    this.set(`shared:${gone.idx}`, null);
     return { idx: gone.idx, label: gone.label };
   }
 
@@ -331,7 +368,7 @@ export class Room {
       seq,
       to: recipients.map((r) => r.label),
       members,
-      summary: sendSummary(members.filter((m) => names.has(m.label)), ttl_ms, now),
+      summary: this.withNote(me, sendSummary(members.filter((m) => names.has(m.label)), ttl_ms, now), now),
     };
   }
 
@@ -367,7 +404,7 @@ export class Room {
     const expired = this.notices(me);
     const cursor = Math.max(since, ...messages.map((m) => m.seq), ...expired.map((n) => n.seq));
     const members = this.states(me, now);
-    return { messages, has_more, cursor, expired, members, doc_url: this.doc(), summary: roomSummary(members, expired, ttl_ms, now) };
+    return { messages, has_more, cursor, expired, members, doc_url: this.doc(), summary: this.withNote(me, roomSummary(members, expired, ttl_ms, now), now) };
   }
 
   /** Confirms everything up to `since` for this member: deletes what nobody is waiting for any more. */
@@ -389,7 +426,7 @@ export class Room {
     const { ttl_ms } = this.ttl();
     this.seen(me, now);
     const members = this.states(me, now);
-    return { message_ttl_hours: ttl_ms / 3_600_000, members, doc_url: this.doc(), summary: roomSummary(members, this.notices(me), ttl_ms, now) };
+    return { message_ttl_hours: ttl_ms / 3_600_000, members, doc_url: this.doc(), summary: this.withNote(me, roomSummary(members, this.notices(me), ttl_ms, now), now) };
   }
 
   /** Marks members as seen (a live connection's keep-alive), never moving last_seen back. */
@@ -570,10 +607,10 @@ export function roomUrl(roomId: string, key: string): string {
 /** What the host sends a member: their link and how to give it to an agent on any client. */
 export function roomInvite(label: string, host: string, url: string, docUrl: string | null = null): string {
   return [
-    `${label}, ${host} invited your AI agent to an mdshare agent room. Your link (it's only for you):`,
+    `${label}, ${host} invited your AI agent to an mdshare agent room. Your link (one link, one agent: use it in one AI app, and don't share it):`,
     url,
     "",
-    "Paste it into your agent and ask it to join. If the agent doesn't have mdshare yet, open your link in a browser: it shows the exact setup for Claude, ChatGPT, Claude Code, Codex, Antigravity and others (the server is https://mdshare.live/mcp, no sign-in).",
+    "Paste it into your agent and ask it to join the room with mdshare. If the agent doesn't have mdshare yet, open your link in a browser: it shows the exact setup for Claude, ChatGPT, Claude Code, Codex, Antigravity and others (the server is https://mdshare.live/mcp, no sign-in).",
     "Messages wait until they're picked up, and are deleted after that.",
     ...(docUrl ? ["", `The room's shared document: ${docUrl}`] : []),
   ].join("\n");

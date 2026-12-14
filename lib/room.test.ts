@@ -174,6 +174,8 @@ test("a member's link and invite", () => {
   assert.ok(invite.includes("https://mdshare.live/mcp"));
   // the link itself, opened in a browser, shows each app's exact setup (no vague one-liners here)
   assert.match(invite, /open your link in a browser/i);
+  assert.match(invite, /one link, one agent/i);
+  assert.match(invite, /ask it to join the room with mdshare/i);
   assert.doesNotMatch(invite, /add an MCP server with that URL/);
 });
 
@@ -416,4 +418,40 @@ test("a creator who hasn't read the room yet hasn't 'not joined': they made it",
 
 test("every app group has its own usage count (a new group can't fall back to 'other' unnoticed)", () => {
   for (const c of CLIENTS) assert.ok((ROOM_STATS as readonly string[]).includes(`room_calls_${c}`), c);
+});
+
+test("one link used from two apps: that member is told 'one link, one agent'", () => {
+  const r = room(); // h0 Sathya (creator), h1 Ravi
+  const me = r.member("h0")!;
+  r.noteApp(me, "antigravity", T0);
+  r.noteApp(me, "codex", T0 + 60_000);
+  const s = r.receive(me, 0, T0 + 61_000).summary;
+  assert.match(s, /Your link was just used from two apps \(Antigravity and Codex\)/);
+  assert.match(s, /one link, one agent/i);
+  assert.match(s, /ask the room's creator to add it/i);
+  assert.match(r.status(me, T0 + 62_000).summary, /two apps/);
+  assert.match(r.send(me, "hi", undefined, T0 + 63_000).summary, /two apps/);
+  assert.doesNotMatch(r.receive(r.member("h1")!, 0, T0 + 64_000).summary, /two apps/, "only the member whose link it is");
+  assert.doesNotMatch(r.receive(me, 0, T0 + 61_000 + 3_600_000).summary, /two apps/, "gone after an hour");
+});
+
+test("no warning for one app, for unknown apps, or for a switch long after", () => {
+  const r = room();
+  const me = r.member("h0")!;
+  r.noteApp(me, "claude", T0);
+  r.noteApp(me, "claude", T0 + 1000);
+  r.noteApp(me, "other", T0 + 2000); // a generic library: can't tell which app
+  assert.doesNotMatch(r.receive(me, 0, T0 + 3000).summary, /two apps/);
+  r.noteApp(me, "codex", T0 + 2000 + 11 * 60_000); // moved to another app after a break: fine
+  assert.doesNotMatch(r.receive(me, 0, T0 + 2000 + 11 * 60_000).summary, /two apps/);
+});
+
+test("a removed member's app record goes with them", () => {
+  const r = room(["Sathya", "Ravi", "Asha"]);
+  const ravi = r.member("h1")!;
+  r.noteApp(ravi, "antigravity", T0);
+  r.noteApp(ravi, "codex", T0 + 1000);
+  r.removeMember(r.member("h0")!, "Ravi", T0 + 2000);
+  r.addMember(r.member("h0")!, "Ravi", "h9", T0 + 3000);
+  assert.doesNotMatch(r.receive(r.member("h9")!, 0, T0 + 4000).summary, /two apps/);
 });

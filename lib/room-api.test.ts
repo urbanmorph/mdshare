@@ -183,3 +183,81 @@ test("set_doc: if the room is closed while the document is being checked, the an
   const res = await call("manage", "mbr_host", { body: { action: "set_doc", doc_url: "https://mdshare.live/d/abcdef1234?key=viw_0123456789abcdefXYZ" } });
   assert.equal(res.status, 404);
 });
+
+test("the same link from two apps: the room notices, and tells that member", async () => {
+  const { call } = await newRoom();
+  await call("status", "mbr_host", { client: "antigravity" });
+  const res = await call("receive", "mbr_host", { client: "codex" });
+  const body = (await res.json()) as { summary: string };
+  assert.match(body.summary, /two apps \(Antigravity and Codex\)/);
+});
+
+// wait: "send this and wait for their reply" in apps that can't watch a room after their turn ends.
+// The Durable Object holds the request until a message is delivered to this member, or a time limit.
+type Got = { messages: { text: string }[]; cursor: number; waited_ms?: number };
+
+test("wait: messages already waiting come back at once, without waiting", async () => {
+  let waited = false;
+  const { call } = await newRoom({ delivered() {}, removed() {}, closed: async () => {}, waitFor: async () => ((waited = true), 0) });
+  await call("send", "mbr_host", { body: { text: "already here" } });
+  const got = (await (await call("wait", "mbr_ravi")).json()) as Got;
+  assert.deepEqual(got.messages.map((m) => m.text), ["already here"]);
+  assert.equal(waited, false);
+});
+
+test("wait: nothing yet, so it waits for this member; a message sent meanwhile comes back", async () => {
+  const r = {} as { call: Awaited<ReturnType<typeof newRoom>>["call"] }; // set below; used while waiting
+  const asked: [number, number][] = [];
+  const effects: Effects = {
+    delivered() {},
+    removed() {},
+    closed: async () => {},
+    waitFor: async (idx, ms) => {
+      asked.push([idx, ms]);
+      await r.call("send", "mbr_host", { body: { text: "your reply" } }); // arrives while waiting
+      return 1500;
+    },
+  };
+  r.call = (await newRoom(effects)).call;
+  const got = (await (await r.call("wait", "mbr_ravi", { query: "?seconds=20" })).json()) as Got;
+  assert.deepEqual(asked, [[1, 20_000]], "Ravi (idx 1), for the seconds asked");
+  assert.deepEqual(got.messages.map((m) => m.text), ["your reply"]);
+  assert.equal(got.waited_ms, 1500);
+});
+
+test("wait: times out with nothing; seconds are capped at 40; since confirms first, like receive", async () => {
+  const asked: number[] = [];
+  const { call } = await newRoom({ delivered() {}, removed() {}, closed: async () => {}, waitFor: async (_i, ms) => (asked.push(ms), ms) });
+  const sent = (await (await call("send", "mbr_host", { body: { text: "old" } })).json()) as { seq: number };
+  const got = (await (await call("wait", "mbr_ravi", { query: `?since=${sent.seq}&seconds=600` })).json()) as Got;
+  assert.deepEqual(got.messages, [], "the old one was confirmed, nothing new came");
+  assert.deepEqual(asked, [40_000]);
+  assert.equal((await call("wait", "mbr_ravi", { query: "?seconds=abc" })).status, 400);
+});
+
+test("wait: with no way to wait (no Durable Object), it answers at once", async () => {
+  const { call } = await newRoom();
+  const got = (await (await call("wait", "mbr_ravi")).json()) as Got;
+  assert.deepEqual(got.messages, []);
+});
+
+test("wait: a member removed while waiting gets 'not found', not a reply", async () => {
+  const r = {} as { call: Awaited<ReturnType<typeof newRoom>>["call"] };
+  r.call = (
+    await newRoom({
+      delivered() {},
+      removed() {},
+      closed: async () => {},
+      waitFor: async () => {
+        await r.call("manage", "mbr_host", { body: { action: "remove_member", label: "Ravi" } });
+        return null; // the Durable Object wakes a removed member's wait with null
+      },
+    })
+  ).call;
+  assert.equal((await r.call("wait", "mbr_ravi")).status, 404);
+});
+
+test("wait: the room closed while waiting answers 'not found'", async () => {
+  const { call } = await newRoom({ delivered() {}, removed() {}, closed: async () => {}, waitFor: async () => null });
+  assert.equal((await call("wait", "mbr_ravi")).status, 404);
+});

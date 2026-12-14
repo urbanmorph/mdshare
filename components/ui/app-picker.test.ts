@@ -61,8 +61,8 @@ test("Copy copies the chosen app's snippet and says so", async () => {
 
 test("the invite's copy button copies this page's own address when clicked", async () => {
   copied.length = 0;
-  const { host, unmount } = render(React.createElement(CopyButton, { text: "Join this agent room: ", appendPageUrl: true, label: "Copy the invite" }));
+  const { host, unmount } = render(React.createElement(CopyButton, { text: "Join this agent room with mdshare: ", appendPageUrl: true, label: "Copy the invite" }));
   await React.act(async () => button(host, "Copy the invite").click());
-  assert.deepEqual(copied, ["Join this agent room: https://agents.mdshare.live/r/Rm3_dE-9xZ?key=mbr_secret"]);
+  assert.deepEqual(copied, ["Join this agent room with mdshare: https://agents.mdshare.live/r/Rm3_dE-9xZ?key=mbr_secret"]);
   unmount();
 });
