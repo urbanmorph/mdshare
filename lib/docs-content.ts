@@ -244,6 +244,7 @@ Length limits, in characters (over a limit is a \`400\`): comment content 10,000
 - Content is sanitized server-side (no raw HTML, XSS protection)
 - Binary files are rejected (magic byte detection for 24+ formats)
 - Links only allow \`http:\`, \`https:\`, \`mailto:\` protocols
+- Images show only as links to images already online: \`![description](https://...)\`. mdshare stores text, not image files, so embedded (\`data:\`), local-path, \`http://\` and HTML \`<img>\` images don't show; when a write has any, its response includes an \`image_note\` saying how many and what to do. In the editor, the image button inserts one by URL
 - Max document size: 10MB
 - All content should be treated as user-generated
 - API responses include \`X-Content-Source: user-generated\` header

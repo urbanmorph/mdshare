@@ -50,3 +50,73 @@ test("still round-trips links, tables and code", () => {
   ].join("\n");
   assert.equal(roundTrip(md), md);
 });
+
+// The toolbar's "Insert image" button: asks for a URL (and an optional description), inserts a linked image.
+const { promptForImage } = await import("./toolbar-state.ts");
+
+function withPrompts(answers: (string | null)[], run: () => void) {
+  const real = globalThis.prompt;
+  const asked: string[] = [];
+  globalThis.prompt = ((q: string) => (asked.push(q), answers.shift() ?? null)) as typeof prompt;
+  try {
+    run();
+  } finally {
+    globalThis.prompt = real;
+  }
+  return asked;
+}
+
+function editorWith(markdown: string) {
+  editor?.destroy();
+  editor = new Editor({ extensions: editorExtensions({ editable: true }), content: markdown });
+  editor.commands.focus("end");
+  return editor;
+}
+
+test("insert image: a URL and description become ![description](url) in the saved markdown", () => {
+  const e = editorWith("Before");
+  const asked = withPrompts(["https://example.com/chart.png", "Sales chart"], () => promptForImage(e as never));
+  assert.equal(asked.length, 2);
+  assert.equal(getMarkdown(e), "Before![Sales chart](https://example.com/chart.png)");
+});
+
+test("insert image: the description is optional", () => {
+  const e = editorWith("");
+  withPrompts(["https://example.com/a.png", ""], () => promptForImage(e as never));
+  assert.equal(getMarkdown(e), "![](https://example.com/a.png)");
+});
+
+test("insert image: cancelling, or a URL that isn't http(s), inserts nothing", () => {
+  for (const url of [null, "", "javascript:alert(1)", "data:image/png;base64,AAAA", "not a url", "file:///etc/passwd"]) {
+    const e = editorWith("Text");
+    withPrompts([url, "x"], () => promptForImage(e as never));
+    assert.equal(getMarkdown(e), "Text", `url ${url}`);
+  }
+});
+
+test("insert image: cancelling the description inserts nothing", () => {
+  const e = editorWith("Text");
+  withPrompts(["https://example.com/a.png", null], () => promptForImage(e as never));
+  assert.equal(getMarkdown(e), "Text");
+});
+
+test("insert image: a mistyped URL is asked again, with a hint", () => {
+  const e = editorWith("");
+  const asked = withPrompts(["example.com/a.png", "https://example.com/a.png", "A"], () => promptForImage(e as never));
+  assert.match(asked[1], /isn't an https:\/\/ address/);
+  assert.equal(getMarkdown(e), "![A](https://example.com/a.png)");
+});
+
+test("insert image: http is asked again for https (the site only loads https images)", () => {
+  const e = editorWith("");
+  const asked = withPrompts(["http://example.com/a.png", "https://example.com/a.png", "A"], () => promptForImage(e as never));
+  assert.equal(asked.length, 3);
+  assert.equal(getMarkdown(e), "![A](https://example.com/a.png)");
+});
+
+test("insert image: selected text is kept; the image goes after it", () => {
+  const e = editorWith("Sales chart");
+  e.commands.setTextSelection({ from: 1, to: 12 });
+  withPrompts(["https://example.com/a.png", "A"], () => promptForImage(e as never));
+  assert.equal(getMarkdown(e), "Sales chart![A](https://example.com/a.png)");
+});

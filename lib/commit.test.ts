@@ -128,3 +128,13 @@ test("applyOperations: no operations array is a 400", () => {
     assert.equal(r.status, 400);
   }
 });
+
+test("a save with images that can't show says so (image_note); one without doesn't", async () => {
+  const { db, current } = await setup();
+  const r = await json(await commitContent(db, "doc1", opts(current, "# T\n\n![x](data:image/png;base64,AAAA)")));
+  assert.equal(r.status, "updated");
+  assert.match(r.image_note, /^1 image can't be shown/);
+  const fresh = await setup();
+  const ok = await json(await commitContent(fresh.db, "doc1", opts(fresh.current, "# T\n\n![x](https://example.com/a.png)")));
+  assert.equal(ok.image_note, undefined);
+});

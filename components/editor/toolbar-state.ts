@@ -34,3 +34,29 @@ export function promptForLink(editor: Editor) {
     if (url) editor.chain().focus().toggleLink({ href: url }).run();
   }
 }
+
+/** An image's address as typed: https only (the site's CSP loads no other images). */
+function imageUrl(input: string): string | null {
+  try {
+    const u = new URL(input.trim());
+    return u.protocol === "https:" ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Ask for an image's URL and a description, and insert it as a linked image (mdshare stores no images). */
+export function promptForImage(editor: Editor) {
+  let question = "Image URL (an image already online):";
+  let src: string | null = null;
+  while (!src) {
+    const typed = prompt(question, "https://");
+    if (!typed) return; // cancelled
+    src = imageUrl(typed);
+    question = "That isn't an https:// address. Image URL, starting with https://";
+  }
+  const alt = prompt("Describe the image, for people who can't see it (optional):", "");
+  if (alt === null) return; // cancelled
+  // after any selected text, never in place of it
+  editor.chain().focus().setTextSelection(editor.state.selection.to).setImage({ src, alt: alt.trim() }).run();
+}
