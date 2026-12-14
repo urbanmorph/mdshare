@@ -47,3 +47,33 @@ test("raw HTML is stripped however deeply it is nested", async () => {
     assert.doesNotMatch(out, /<script|onerror|onclick/i, `depth ${n}: ${JSON.stringify(out.slice(-80))}`);
   }
 });
+
+test("images it can't show are counted, so the API can tell the uploader (mdshare keeps images only as links)", async () => {
+  const { sanitizeMarkdownReport, imageNote } = await import("./sanitize.ts");
+  const md = [
+    "![ok](https://example.com/a.png)",
+    "![http, blocked by the CSP](http://example.com/b.png)",
+    "![embedded](data:image/png;base64,AAAA)",
+    "![local](./img/chart.png)",
+    "![file](file:///Users/me/x.png)",
+    '<img src="https://example.com/c.png">',
+  ].join("\n\n");
+  const r = await sanitizeMarkdownReport(md);
+  assert.equal(r.imagesNotShown, 5);
+  assert.match(r.content, /!\[ok\]\(https:\/\/example\.com\/a\.png\)/);
+  assert.equal((await sanitizeMarkdownReport("![a](https://x.io/a.png) text")).imagesNotShown, 0);
+  assert.equal(imageNote(0), undefined);
+  assert.match(imageNote(4)!, /4 images can't be shown.*https:\/\//s);
+  assert.match(imageNote(1)!, /^1 image can't be shown/);
+});
+
+test("image counting: protocol-relative shows; http (blocked by the CSP) and reference images that resolve to a bad URL don't", async () => {
+  const { sanitizeMarkdownReport } = await import("./sanitize.ts");
+  const count = async (md: string) => (await sanitizeMarkdownReport(md)).imagesNotShown;
+  assert.equal(await count("![logo](//cdn.example.com/logo.png)"), 0);
+  assert.equal(await count("![old](http://example.com/b.png)"), 1);
+  assert.equal(await count("![chart][c]\n\n[c]: data:image/png;base64,AAAA"), 1);
+  assert.equal(await count("![a][c] and ![b][c]\n\n[c]: ./chart.png"), 2);
+  assert.equal(await count("![chart][c]\n\n[c]: https://example.com/c.png"), 0);
+  assert.equal(await count("a [link][c]\n\n[c]: ./doc.md"), 0, "a reference link isn't an image");
+});

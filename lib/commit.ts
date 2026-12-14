@@ -1,6 +1,6 @@
 // Saving a document's content, shared by PUT (whole content) and PATCH (find/replace).
 import { nanoid } from "nanoid";
-import { sanitizeMarkdown, contentHash, titleFrom } from "./sanitize.ts";
+import { sanitizeMarkdownReport, imageNote, contentHash, titleFrom } from "./sanitize.ts";
 import { isStaleWrite } from "./base-hash.ts";
 
 type Current = { content: string; content_hash: string };
@@ -36,8 +36,11 @@ const conflict = (now: Current) =>
 export async function commitContent(db: D1Database, id: string, o: CommitOptions): Promise<Response> {
   const tSanitize = Date.now();
   let content: string;
+  let image_note: string | undefined;
   try {
-    content = await sanitizeMarkdown(o.raw);
+    const r = await sanitizeMarkdownReport(o.raw);
+    content = r.content;
+    image_note = imageNote(r.imagesNotShown);
   } catch (err) {
     return Response.json({ error: (err as Error).message }, { status: 400 });
   }
@@ -45,7 +48,7 @@ export async function commitContent(db: D1Database, id: string, o: CommitOptions
   const sanitizeMs = Date.now() - tSanitize;
 
   if (hash === o.current.content_hash) {
-    return Response.json({ ...o.extra, status: "unchanged", content_hash: hash, processing_ms: Date.now() - o.t0 });
+    return Response.json({ ...o.extra, status: "unchanged", content_hash: hash, image_note, processing_ms: Date.now() - o.t0 });
   }
 
   // A stale writer (an editor tab that missed newer content) must not overwrite it.
@@ -81,7 +84,7 @@ export async function commitContent(db: D1Database, id: string, o: CommitOptions
 
   const totalMs = Date.now() - o.t0;
   return Response.json(
-    { ...o.extra, status: "updated", content_hash: hash, processing_ms: totalMs },
+    { ...o.extra, status: "updated", content_hash: hash, image_note, processing_ms: totalMs },
     { headers: { "Server-Timing": `sanitize;dur=${sanitizeMs}, db;dur=${dbMs}, total;dur=${totalMs}` } }
   );
 }

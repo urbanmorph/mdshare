@@ -1,7 +1,7 @@
 import { unified } from "unified";
 import remarkParse from "remark-parse";
 import remarkStringify from "remark-stringify";
-import type { Root, Node, Link, Image, Definition } from "mdast";
+import type { Root, Node, Link, Image, ImageReference, Definition } from "mdast";
 import { sha256Hex } from "./hash.ts";
 
 const ALLOWED_PROTOCOLS = ["http:", "https:", "mailto:"];
@@ -107,6 +107,21 @@ export function validateIsText(bytes: Uint8Array): void {
  * Strips raw HTML, validates links, removes dangerous Unicode, enforces limits.
  */
 export async function sanitizeMarkdown(input: string): Promise<string> {
+  return (await sanitizeMarkdownReport(input)).content;
+}
+
+/**
+ * What an uploader should hear when images won't show: mdshare stores text, so an image shows only
+ * as an https link. Embedded (data:), local-path, http:// and raw-HTML images can't be shown.
+ */
+export function imageNote(imagesNotShown: number): string | undefined {
+  if (!imagesNotShown) return undefined;
+  const n = imagesNotShown === 1 ? "1 image can't be shown" : `${imagesNotShown} images can't be shown`;
+  return `${n}: mdshare stores text, not image files, so images show only as links to images already online. Embedded (data:), local-path, http:// and HTML <img> images don't show. Upload them somewhere public and link them: ![description](https://...)`;
+}
+
+/** sanitizeMarkdown, plus how many images it couldn't keep showable (see imageNote). */
+export async function sanitizeMarkdownReport(input: string): Promise<{ content: string; imagesNotShown: number }> {
   // 0. Validate this is actually text content
   const bytes = new TextEncoder().encode(input);
   validateIsText(bytes);
@@ -127,15 +142,33 @@ export async function sanitizeMarkdown(input: string): Promise<string> {
   const tree = unified().use(remarkParse).parse(cleaned);
 
   // 5. Walk AST and sanitize
-  sanitizeNode(tree, 0);
+  const seen = { imagesNotShown: 0 };
+  sanitizeNode(tree, 0, seen);
 
   // 6. Serialize back to clean markdown
   const result = await unified().use(remarkStringify).stringify(tree);
 
-  return result;
+  return { content: result, imagesNotShown: seen.imagesNotShown + unshownReferenceImages(tree) };
 }
 
-function sanitizeNode(node: Node, depth: number): void {
+const IMG_TAG = /<img\b/gi;
+// https, or protocol-relative (loads as https here): the CSP's img-src allows only https: images
+const isWebUrl = (url: string) => /^(https:)?\/\/[^/]/i.test(url);
+
+/** Reference-style images (![a][r]) whose definition ([r]: url) isn't a web URL. */
+function unshownReferenceImages(tree: Root): number {
+  const defs = new Map<string, string>();
+  const refs: string[] = [];
+  const visit = (n: Node) => {
+    if (n.type === "definition") defs.set((n as Definition).identifier.toLowerCase(), (n as Definition).url);
+    if (n.type === "imageReference") refs.push((n as ImageReference).identifier.toLowerCase());
+    if ("children" in n && Array.isArray((n as Root).children)) (n as Root).children.forEach(visit);
+  };
+  visit(tree);
+  return refs.filter((r) => defs.has(r) && !isWebUrl(defs.get(r)!)).length; // no definition: shown as text, not an image
+}
+
+function sanitizeNode(node: Node, depth: number, seen: { imagesNotShown: number }): void {
   // URLs first: a link or definition at the depth limit is kept (only its children go), so it
   // must be checked before the depth guard returns
   // Validate link URLs
@@ -151,6 +184,7 @@ function sanitizeNode(node: Node, depth: number): void {
     if (!isAllowedUrl(img.url)) {
       img.url = "#";
     }
+    if (!isWebUrl(img.url)) seen.imagesNotShown++; // removed, or a local path no reader can load
   }
   // Validate reference definitions ([r]: url), which reference-style links and images resolve to
   if (node.type === "definition") {
@@ -162,6 +196,7 @@ function sanitizeNode(node: Node, depth: number): void {
 
   // Strip raw HTML nodes (before the depth guard too: an html node has no children to clear)
   if (node.type === "html") {
+    seen.imagesNotShown += ((node as { value?: string }).value ?? "").match(IMG_TAG)?.length ?? 0;
     // Replace HTML node with empty text
     (node as { type: string; value?: string }).type = "text";
     (node as { value?: string }).value = "";
@@ -180,7 +215,7 @@ function sanitizeNode(node: Node, depth: number): void {
   // Recurse into children
   if ("children" in node && Array.isArray((node as Root).children)) {
     for (const child of (node as Root).children) {
-      sanitizeNode(child, depth + 1);
+      sanitizeNode(child, depth + 1, seen);
     }
   }
 }

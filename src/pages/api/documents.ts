@@ -3,7 +3,7 @@ import { nanoid } from "nanoid";
 import { getDB, rateLimitSalt } from "../../../lib/db";
 import { generateToken, hashToken, tokenPrefix } from "../../../lib/tokens";
 import { encryptToken } from "../../../lib/token-crypto";
-import { sanitizeMarkdown, contentHash, validateIsText, sanitizeTitle, titleFrom } from "../../../lib/sanitize";
+import { sanitizeMarkdownReport, imageNote, contentHash, validateIsText, sanitizeTitle, titleFrom } from "../../../lib/sanitize";
 import { checkRateLimit, checkDurableRateLimit, rateLimitResponse } from "../../../lib/rate-limit";
 import { incrementStatStatement } from "../../../lib/stats";
 import { decodeHeader, clientIp } from "../../../lib/request";
@@ -72,8 +72,11 @@ export const POST: APIRoute = async ({ request }) => {
 
   const tSanitize = Date.now();
   let content: string;
+  let image_note: string | undefined;
   try {
-    content = await sanitizeMarkdown(rawContent);
+    const r = await sanitizeMarkdownReport(rawContent);
+    content = r.content;
+    image_note = imageNote(r.imagesNotShown);
   } catch (err) {
     return Response.json({ error: (err as Error).message }, { status: 400 });
   }
@@ -123,6 +126,7 @@ export const POST: APIRoute = async ({ request }) => {
       expires_at: expiresAt,
       processing_ms: totalMs,
       note: "Document expires in 90 days. Share links may have their own expiry.",
+      image_note,
     },
     {
       status: 201,

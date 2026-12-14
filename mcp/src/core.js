@@ -44,6 +44,7 @@ const READ_RESPONSE_NUDGE_THRESHOLD = 10240;
 export const SERVER_INSTRUCTIONS = `mdshare MCP server. Conventions that apply to every tool:
 
 - All arguments are literal strings. Shell substitution like $(cat file) and heredocs do NOT work — pass content directly, or use a file_path parameter where available.
+- Images: mdshare stores text, not image files. An image shows only as a link to one already online: ![description](https://...). Before uploading markdown with local or embedded images, tell your user they won't show; an image_note in the response says when that happened.
 - For files on disk, prefer file_path (upload_markdown, update_document, patch_document) or output_path (read_document). These bypass the conversation entirely. Inline content over ~1KB burns tokens unnecessarily.
 - If both file_path and content (or operations) are provided on update_document / patch_document, file_path wins.
 - Admin credentials for documents uploaded via this server are stored locally. The \`key\` argument is OPTIONAL on tools addressed by document_id — it's looked up automatically. Use list_my_documents to see what's stored.
@@ -324,7 +325,7 @@ export const TOOLS = [
   {
     name: "upload_markdown",
     description:
-      "Upload markdown to mdshare and receive a shareable link. The response contains a read/comment/edit share link (default permission: comment) that the user can share with others. The admin credential (full control) is stored locally in ~/.mdshare-mcp/documents.json and is NOT returned in this response — if the user explicitly asks to see or save the admin URL, call get_admin_url. PREFER file_path over content for files already on disk — reads directly from disk without transmitting content through this conversation, which is dramatically faster for files larger than ~1KB.",
+      "Upload markdown to mdshare and receive a shareable link. The response contains a read/comment/edit share link (default permission: comment) that the user can share with others. The admin credential (full control) is stored locally in ~/.mdshare-mcp/documents.json and is NOT returned in this response — if the user explicitly asks to see or save the admin URL, call get_admin_url. PREFER file_path over content for files already on disk — reads directly from disk without transmitting content through this conversation, which is dramatically faster for files larger than ~1KB. Images show only as links to images already online (![description](https://...)): mdshare stores text, not image files, so embedded (data:), local-path, http:// and HTML <img> images don't show; the response's image_note says when that happened.",
     annotations: {
       readOnlyHint: false,
       destructiveHint: false,
@@ -374,7 +375,7 @@ export const TOOLS = [
   {
     name: "update_document",
     description:
-      "Update the content of an existing mdshare document (full replace). Requires edit or admin permission. If the document is in this MCP server's local store, 'key' is optional. PREFER file_path over content for files already on disk — reads directly from disk without transmitting content through this conversation. If both file_path and content are provided, file_path wins. For small edits to large documents, consider patch_document instead — keeps version history granular.",
+      "Update the content of an existing mdshare document (full replace). Requires edit or admin permission. If the document is in this MCP server's local store, 'key' is optional. PREFER file_path over content for files already on disk — reads directly from disk without transmitting content through this conversation. If both file_path and content are provided, file_path wins. For small edits to large documents, consider patch_document instead — keeps version history granular. Images show only as links to images already online (![description](https://...)): mdshare stores text, not image files, so embedded (data:), local-path, http:// and HTML <img> images don't show; the response's image_note says when that happened.",
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
@@ -828,6 +829,7 @@ export async function handleTool(name, args) {
         share_url: record.share_url,
         share_permission: sharePermission,
         expires_at: expiresAt,
+        ...(created.image_note ? { image_note: created.image_note } : {}),
         note: `Share this link with anyone. Link permission: ${sharePermission}. The admin credential is stored locally; call get_admin_url only if the user explicitly asks for it.`,
       }, null, 2);
     }
