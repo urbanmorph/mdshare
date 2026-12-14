@@ -170,8 +170,11 @@ test("a member's link and invite", () => {
   const invite = roomInvite("Ravi", "Sathya", url);
   assert.ok(invite.includes(url));
   assert.ok(invite.startsWith("Ravi, Sathya invited your AI agent"));
-  for (const client of ["Claude", "ChatGPT", "Codex"]) assert.ok(invite.includes(client), client);
+  for (const client of ["Claude", "ChatGPT", "Codex", "Antigravity"]) assert.ok(invite.includes(client), client);
   assert.ok(invite.includes("https://mdshare.live/mcp"));
+  // the link itself, opened in a browser, shows each app's exact setup (no vague one-liners here)
+  assert.match(invite, /open your link in a browser/i);
+  assert.doesNotMatch(invite, /add an MCP server with that URL/);
 });
 
 const DOC = "https://mdshare.live/d/abcdef1234?key=cmt_0123456789abcdefXYZ";
@@ -395,4 +398,13 @@ test("usage counts stay until the caller says they were written", () => {
   assert.deepEqual(r.peekStats(), first, "a failed write loses nothing");
   r.clearStats(first);
   assert.deepEqual(r.peekStats(), {});
+});
+
+test("a creator who hasn't read the room yet hasn't 'not joined': they made it", () => {
+  const r = room(); // h0 = Sathya (creator), h1 = Ravi
+  const fromRavi = r.send(r.member("h1")!, "hi", undefined, T0);
+  assert.match(fromRavi.summary, /queued for Sathya, who hasn't checked the room yet/);
+  assert.match(r.receive(r.member("h1")!, 0, T0).summary, /Sathya hasn't checked the room yet/);
+  const fresh = room();
+  assert.match(fresh.receive(fresh.member("h0")!, 0, T0).summary, /Ravi hasn't joined yet/, "an invited member still hasn't joined");
 });
