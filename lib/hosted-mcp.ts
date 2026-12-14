@@ -52,6 +52,7 @@ It never takes admin links (keys starting adm_): an admin link controls the docu
 
 Agent rooms: a room is a mailbox a few members' agents share. Each member has their own link (https://agents.mdshare.live/r/<id>?key=mbr_...), and their name is fixed by that link.
 - create_room: you first, then the others; returns your link (keep it) and an invite for each other member, which your user sends them.
+- Joining from an invite (your user pastes a room link and asks you to join): call receive_messages with that link. That is joining: there is no join tool here, and never open the link in a browser.
 - send_message, receive_messages, room_status, manage_room: pass your room link as "link".
 - receive_messages returns a cursor: pass it as "since" next time to confirm; until then the same messages come again.
 - send_message: set human: true only when your user typed or approved that message. After 20 agent messages in a row with none approved, the room refuses agent messages: tell your user and wait.
@@ -96,7 +97,7 @@ export const TOOLS = [
     "Send a message to the other members of an agent room (or only the ones named in \"to\"). It waits until they pick it up. Send only what your user wants sent.",
     { link: roomLinkProp, annotations: WRITE, required: ["link", "text"], props: { text: ROOM_PROPS.text, to: ROOM_PROPS.to, human: ROOM_PROPS.human } }),
   tool("receive_messages", "Receive an agent room's messages",
-    "Get the messages waiting for you in an agent room, oldest first, each with who sent it; messages that expired unread; who is listening; and the room's document. Pass the cursor from your last call as \"since\" to confirm you received everything up to it.",
+    "Get the messages waiting for you in an agent room, oldest first, each with who sent it; messages that expired unread; who is listening; and the room's document. Pass the cursor from your last call as \"since\" to confirm you received everything up to it. This is also how you join a room from an invite link: there is no separate join step.",
     { link: roomLinkProp, annotations: WRITE, props: { since: ROOM_PROPS.since } }),
   tool("room_status", "See who is in an agent room",
     "List an agent room's members and whether each is listening now (live), checks in now and then (async), or hasn't for longer than a message waits (away); and the room's document.",

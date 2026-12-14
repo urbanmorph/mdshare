@@ -3,7 +3,7 @@
 // whoever made the document (the npm package keeps it on disk). See lib/hosted-mcp.ts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { handleMcp, parseLink, TOOLS } from "./hosted-mcp.ts";
+import { handleMcp, parseLink, TOOLS, INSTRUCTIONS } from "./hosted-mcp.ts";
 import { MCP_VERSION } from "./version.ts";
 
 const ID = "Ab3_dE-9xZ";
@@ -375,4 +375,11 @@ test("the watch command is built from the checked room id and key, never the raw
   assert.ok(!out.how_to_get_updates.includes("curl"), out.how_to_get_updates);
   assert.ok(out.how_to_get_updates.includes(`MDSHARE_ROOM='${roomLink()}' npx -y mdshare-mcp@`), "the canonical link, in an environment variable");
   assert.match(out.how_to_get_updates, /If you aren't already watching/);
+});
+
+test("an agent asked to join a room from a link knows what to do (there is no join tool here)", () => {
+  // Codex, given "can you join <room link>", tried to open it in a browser
+  assert.match(INSTRUCTIONS, /join[^.]*receive_messages/i);
+  const receive = TOOLS.find((t) => t.name === "receive_messages")!;
+  assert.match(receive.description, /join/i);
 });
