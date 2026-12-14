@@ -29,9 +29,12 @@ export const ALL: APIRoute = async ({ request, params }) => {
   let body = request.method === "POST" ? await request.text() : undefined;
   if (body !== undefined && body.length > MAX_BODY) return Response.json({ error: "Request too large" }, { status: 413 });
   if (action === "manage") body = manageBody(body!); // the room checks a doc_url, after the creator check
-  const since = new URL(request.url).searchParams.get("since");
+  // only the room's own parameters go on (never the key, which travels in a header)
+  const from = new URL(request.url).searchParams;
+  const query = new URLSearchParams();
+  for (const p of ["since", "seconds"]) if (from.get(p) !== null) query.set(p, from.get(p)!);
   try {
-    return await roomStub(id).fetch(`https://room/${action}${since !== null ? `?since=${encodeURIComponent(since)}` : ""}`, {
+    return await roomStub(id).fetch(`https://room/${action}${query.size ? `?${query}` : ""}`, {
       method: request.method,
       headers: { "x-room-key": key, "x-room-client": clientOf(`${request.headers.get("x-room-client") ?? ""} ${request.headers.get("user-agent") ?? ""}`) },
       body,

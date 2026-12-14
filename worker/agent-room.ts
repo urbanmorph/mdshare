@@ -28,6 +28,8 @@ const PING = '{"type":"ping"}';
  */
 export class AgentRoom extends DurableObject<{ DB: D1Database }> {
   private room = new Room(this.ctx.storage.sql);
+  /** Callers of wait (wait_for_messages), by member: each is woken when a message is delivered to them. */
+  private waiters = new Map<number, Set<(gone: boolean) => void>>();
 
   constructor(ctx: DurableObjectState, env: { DB: D1Database }) {
     super(ctx, env);
@@ -136,6 +138,7 @@ export class AgentRoom extends DurableObject<{ DB: D1Database }> {
     return {
       delivered: (seq) => {
         const to = new Set(this.room.recipientsOf(seq));
+        for (const idx of to) this.wake(idx);
         const msg = this.room.message(seq);
         if (!msg || !to.size) return;
         // a connection that is closing is skipped: one gone socket must not fail the send that stored the message.
@@ -147,9 +150,25 @@ export class AgentRoom extends DurableObject<{ DB: D1Database }> {
         sendAll(ready, JSON.stringify({ type: "message", ...msg }));
       },
       removed: (idx) => {
+        this.wake(idx, true);
         for (const ws of this.sockets()) if ((ws.deserializeAttachment() as Attachment).idx === idx) closeQuietly(ws, 4003, "Removed from the room");
       },
       closed: () => this.wipe("Room closed"),
+      waitFor: (idx, ms) => {
+        const start = Date.now();
+        return new Promise<number | null>((resolve) => {
+          const set = this.waiters.get(idx) ?? new Set();
+          this.waiters.set(idx, set);
+          const done = (gone: boolean) => {
+            clearTimeout(timer);
+            set.delete(done);
+            if (!set.size) this.waiters.delete(idx);
+            resolve(gone ? null : Date.now() - start);
+          };
+          const timer = setTimeout(() => done(false), ms);
+          set.add(done);
+        });
+      },
       checkDoc: async (url) => {
         const r = await checkDocLink(this.env.DB, url);
         return "error" in r ? r.error : null;
@@ -204,11 +223,18 @@ export class AgentRoom extends DurableObject<{ DB: D1Database }> {
   }
 
   /** Closes every connection and deletes everything the room kept. */
+  /** Wakes this member's waiting calls: a message for them, or (gone) they were removed or the room closed. */
+  private wake(idx: number, gone = false) {
+    for (const done of [...(this.waiters.get(idx) ?? [])]) done(gone);
+  }
+
   private async wipe(reason: string) {
     await this.flushStats().catch((err) => console.error("room stats flush failed", String(err)));
     for (const ws of this.sockets()) closeQuietly(ws, 4000, reason);
     await this.ctx.storage.deleteAll();
     this.room = new Room(this.ctx.storage.sql);
+    // closing: every waiting call answers "not found", not "nothing new"
+    for (const idx of [...this.waiters.keys()]) this.wake(idx, true);
   }
 }
 

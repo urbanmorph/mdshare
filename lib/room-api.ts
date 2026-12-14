@@ -11,12 +11,15 @@ import { checkRateLimit, rateLimitResponse } from "./rate-limit.ts";
 const LIMITS = {
   send: { max: 30, windowSec: 60 },
   receive: { max: 60, windowSec: 60 },
+  wait: { max: 30, windowSec: 60 },
   status: { max: 60, windowSec: 60 },
   manage: { max: 30, windowSec: 60 },
 } as const;
 type Action = keyof typeof LIMITS;
 /** The HTTP method of each room action (the public route checks it too). */
-export const METHOD: Record<Action, string> = { send: "POST", receive: "GET", status: "GET", manage: "POST" };
+export const METHOD: Record<Action, string> = { send: "POST", receive: "GET", wait: "GET", status: "GET", manage: "POST" };
+/** The longest a wait holds the request: under the time apps give one tool call. */
+export const WAIT_MAX_MS = 40_000;
 const KNOWN_CLIENTS = new Set<string>(CLIENTS);
 
 /** What the Durable Object does after a room call: push to live connections, close them, delete the room. */
@@ -26,6 +29,11 @@ export type Effects = {
   closed(): Promise<void>;
   /** Does this share link open a live document? An error to show, or null. (D1, so the Durable Object supplies it.) */
   checkDoc?(url: string): Promise<string | null>;
+  /**
+   * Resolves when a message is delivered to this member, or after ms, with how long it waited; or with
+   * null when the room was closed or the member removed meanwhile. (Durable Object only.)
+   */
+  waitFor?(idx: number, ms: number): Promise<number | null>;
 };
 const NO_EFFECTS: Effects = { delivered() {}, removed() {}, closed: async () => {} };
 
@@ -56,15 +64,26 @@ export async function roomRequest(room: Room, roomId: string, request: Request, 
       room.count("room_throttled", now);
       return rateLimitResponse(limit);
     }
-    const client = request.headers.get("x-room-client") as Client | null;
-    room.count(`room_calls_${client && KNOWN_CLIENTS.has(client) ? client : "other"}`, now);
+    const app = request.headers.get("x-room-client");
+    const client: Client = app && KNOWN_CLIENTS.has(app) ? (app as Client) : "other";
+    room.count(`room_calls_${client}`, now);
+    room.noteApp(me, client, now); // one link from two apps: the member is told "one link, one agent"
 
     room.expire(now);
-    if (action === "receive") {
+    if (action === "receive" || action === "wait") {
       const raw = url.searchParams.get("since");
       const since = raw === null || raw === "" ? 0 : Number(raw);
       if (!Number.isSafeInteger(since) || since < 0) return json({ error: "since must be a cursor from an earlier receive" }, 400);
-      return json(room.receive(me, since, now));
+      const got = room.receive(me, since, now);
+      if (action === "receive" || got.messages.length || got.expired.length || !effects.waitFor) return json(got);
+      // nothing yet: wait for a message to this member (the Durable Object wakes us), then look again
+      const secs = url.searchParams.get("seconds");
+      const asked = secs === null || secs === "" ? WAIT_MAX_MS / 1000 : Number(secs);
+      if (!Number.isFinite(asked) || asked <= 0) return json({ error: "seconds must be a number above 0" }, 400);
+      const waited_ms = await effects.waitFor(me.idx, Math.min(asked * 1000, WAIT_MAX_MS));
+      // closed, or this member removed, while waiting
+      if (waited_ms === null || !(await memberOf(room, request.headers.get("x-room-key")))) return notFound();
+      return json({ ...room.receive(me, since, now + waited_ms), waited_ms });
     }
     if (action === "status") return json(room.status(me, now));
 
