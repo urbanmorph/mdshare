@@ -77,3 +77,9 @@ test("image counting: protocol-relative shows; http (blocked by the CSP) and ref
   assert.equal(await count("![chart][c]\n\n[c]: https://example.com/c.png"), 0);
   assert.equal(await count("a [link][c]\n\n[c]: ./doc.md"), 0, "a reference link isn't an image");
 });
+
+test("image counting follows the same rule as the reader's box (a site path shows)", async () => {
+  const { sanitizeMarkdownReport } = await import("./sanitize.ts");
+  assert.equal((await sanitizeMarkdownReport("![logo](/favicon.svg)")).imagesNotShown, 0);
+  assert.equal((await sanitizeMarkdownReport("![me](/Users/me/a.png)")).imagesNotShown, 1);
+});
