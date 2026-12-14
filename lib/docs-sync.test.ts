@@ -68,6 +68,17 @@ test("the Codex plugin: listed in its marketplace, the same pinned server and ve
   assert.equal(read("plugins/codex/skills/mdshare-tools/SKILL.md"), read("plugins/claude-code/skills/mdshare-tools/SKILL.md"), "one skill, kept the same");
 });
 
+test("the Cursor plugin: the same pinned server, version and watching text as the Claude Code plugin", () => {
+  // Cursor gets a change only when the plugin's version changes, so it moves with every release
+  assert.equal(json("plugins/mdshare-cursor/.cursor-plugin/plugin.json").version, VERSION);
+  assert.deepEqual(json("plugins/mdshare-cursor/mcp.json").mcpServers.mdshare.args, ["-y", `mdshare-mcp@${VERSION}`]);
+  const watching = read("plugins/claude-code/skills/mdshare-tools/SKILL.md").split("\n").find((l) => l.startsWith("- Watching:"));
+  assert.ok(watching && read("plugins/mdshare-cursor/skills/mdshare-tools/SKILL.md").includes(watching));
+  for (const f of ["plugins/claude-code", "plugins/mdshare-cursor"]) {
+    assert.doesNotMatch(read(`${f}/skills/mdshare-tools/SKILL.md`), /^version:/m, `${f}: the skill has no version of its own`);
+  }
+});
+
 test("the README's MCP tool table lists every tool", () => {
   const listed = [...read("README.md").matchAll(/^\| `([a-z_]+)` \|/gm)].map((m) => m[1]).sort();
   assert.deepEqual(listed, toolNames);
@@ -120,9 +131,48 @@ test("/docs/raw carries the sections that used to be on the HTML page only", () 
   for (const heading of ["## Use with AI", "### What to tell your AI", "### Without MCP", "## VS Code extension", "## Obsidian plugin"]) {
     assert.ok(DOCS_MARKDOWN.includes(`\n${heading}`), heading);
   }
-  for (const config of ["claude_desktop_config.json", "~/.codex/config.json", "~/.gemini/settings.json", "~/.cursor/mcp.json", "~/.codeium/windsurf/mcp_config.json"]) {
+  for (const config of ["claude_desktop_config.json", "codex mcp add mdshare -- npx -y mdshare-mcp@latest", "~/.gemini/settings.json", "~/.cursor/mcp.json", "~/.codeium/windsurf/mcp_config.json", "/install-mdshare-plugin"]) {
     assert.ok(DOCS_MARKDOWN.includes(config), config);
   }
+});
+
+// Setup text drifts when a release adds an app or a server. One answer for each, on every page.
+const SETUP_TEXT = [
+  "lib/docs-content.ts", "README.md", "mcp/README.md", "public/llms.txt",
+  ...["about", "agent-rooms", "convert-and-share-markdown", "install-mdshare-plugin", "privacy", "share-markdown-with-ai"].map((p) => `src/pages/${p}.astro`),
+];
+
+test("setup text: Codex has no config.json; npx runs -y and @latest; the hosted server is not read-only", () => {
+  for (const f of SETUP_TEXT) {
+    const src = read(f);
+    assert.doesNotMatch(src, /\.codex\/config\.json/, `${f}: Codex reads config.toml; use the plugin or codex mcp add`);
+    // the server launcher (not a CLI command such as `npx mdshare-mcp upload`)
+    assert.doesNotMatch(src, /npx (?:-y )?mdshare-mcp(?=[`<)"\n;,])/, `${f}: use npx -y mdshare-mcp@latest`);
+    assert.doesNotMatch(src, /"args": \["mdshare-mcp"\]/, `${f}: use "args": ["-y", "mdshare-mcp@latest"]`);
+    assert.doesNotMatch(src, /read-only (?:MCP|server)|It only reads/i, `${f}: the hosted server also runs agent rooms`);
+  }
+});
+
+test("Windsurf is named only in setup steps, not in descriptions or app lists", () => {
+  for (const f of ["src/layouts/Layout.astro", "src/pages/about.astro", "src/pages/docs/index.astro", "src/pages/convert-and-share-markdown.astro", "public/llms.txt"]) {
+    assert.doesNotMatch(read(f), /windsurf/i, f);
+  }
+  const shareAi = read("src/pages/share-markdown-with-ai.astro");
+  assert.doesNotMatch(shareAi.split("---")[1], /windsurf/i, "share-markdown-with-ai: title, description and FAQ");
+  // in the docs and READMEs, only a setup heading, its config file, or the VS Code extension's install may name it
+  for (const f of ["README.md", "mcp/README.md", "lib/docs-content.ts"]) {
+    for (const line of read(f).split("\n").filter((l) => /windsurf/i.test(l))) {
+      assert.match(line, /mcp_config\.json|VS Code extension|Extensions panel|^#+ /, `${f}: ${line}`);
+    }
+  }
+});
+
+test("the privacy page covers agent rooms and where they are stored", () => {
+  const src = read("src/pages/privacy.astro");
+  assert.match(src, /<h2 id="rooms">Agent rooms<\/h2>/);
+  assert.match(src, /Durable Objects/);
+  assert.match(src, /hash of each member's link key/);
+  assert.match(read("README.md"), /room messages/i);
 });
 
 test("the docs cover expiry, conflicts, link ids, X-Author encoding and every error code", () => {

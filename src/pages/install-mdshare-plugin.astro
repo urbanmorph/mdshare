@@ -10,7 +10,7 @@ const description = "Install mdshare as a plugin in Claude Code, Codex, Antigrav
 const faqs: Faq[] = [
   {
     q: "What does the mdshare plugin install?",
-    a: "The plugin bundles the <code>mdshare-mcp</code> server (npm package) plus a single skill (<code>mdshare-tools</code>) that activates Claude on natural-language requests like \"share this markdown\" or \"give me a link for this doc\". Once installed, Claude can call 23 mdshare tools to upload, read, edit, comment on, and version markdown documents.",
+    a: "The plugin bundles the <code>mdshare-mcp</code> server (npm package) plus a single skill (<code>mdshare-tools</code>) that activates Claude on natural-language requests like \"share this markdown\" or \"give me a link for this doc\". Once installed, Claude can call 23 mdshare tools to upload, read, edit, comment on, and version markdown documents, and to use agent rooms.",
   },
   {
     q: "Does the plugin need my admin URL or any account setup?",
@@ -30,7 +30,7 @@ const faqs: Faq[] = [
   },
   {
     q: "How do I uninstall the plugin?",
-    a: "Run <code>/plugin uninstall mdshare@urbanmorph</code> in any Claude Code session. This removes the plugin and its MCP server from Claude's loaded toolset. To also clear the local credential store, delete <code>~/.mdshare-mcp/documents.json</code>.",
+    a: "Run <code>/plugin uninstall mdshare@urbanmorph</code> in any Claude Code session. This removes the plugin and its MCP server from Claude's loaded toolset. To also delete the saved admin keys and room links, delete the folder <code>~/.mdshare-mcp/</code>.",
   },
 ];
 ---
@@ -73,7 +73,7 @@ const faqs: Faq[] = [
 
         <p>That installs:</p>
         <ul class="list-disc pl-5 space-y-1 text-sm text-neutral-400">
-          <li>The mdshare MCP server — 23 tools for uploading, reading, editing, commenting on, and versioning markdown documents</li>
+          <li>The mdshare MCP server — 23 tools for uploading, reading, editing, commenting on, and versioning markdown documents, and for agent rooms</li>
           <li>A skill (<code>mdshare-tools</code>) that activates Claude on natural-language requests</li>
         </ul>
 
@@ -94,7 +94,7 @@ const faqs: Faq[] = [
 
         <pre><code>/plugin uninstall mdshare@urbanmorph</code></pre>
 
-        <p>Removes the plugin and its MCP server. To also clear the local credential store, delete <code>~/.mdshare-mcp/documents.json</code>.</p>
+        <p>Removes the plugin and its MCP server. To also delete the saved admin keys and room links, delete the folder <code>~/.mdshare-mcp/</code>.</p>
 
         <hr />
 
@@ -144,9 +144,10 @@ codex plugin add mdshare@urbanmorph`}</code></pre>
 
         <p class="text-sm text-neutral-400">
           Then start a new Codex session: <code>/mcp</code> lists <code>mdshare-mcp</code> with 23 tools. To update
-          later: <code>codex plugin marketplace upgrade</code>, then a new session. If you added the hosted URL before
-          (<code>codex mcp add mdshare --url …</code>), remove it with <code>codex mcp remove mdshare</code>: the plugin
-          does everything it does and more, and two mdshare servers would only confuse the agent.
+          later: <code>codex plugin marketplace upgrade</code>, then a new session. If you added the hosted server before
+          (<code>codex mcp add mdshare --url …</code>), keep only one of the two. Two mdshare servers in one session
+          give the agent two sets of room tools. The plugin can also upload and edit. To remove the hosted server, run
+          <code>codex mcp remove mdshare</code>.
         </p>
 
         <h2 id="antigravity">Antigravity</h2>
@@ -174,17 +175,17 @@ agy plugin install ./mdshare/plugins/claude-code`}</code></pre>
 
         <hr />
 
-        <div class="flex items-center justify-center flex-wrap gap-x-3 gap-y-1 pt-4">
-          <a href="/" class="text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">Try mdshare →</a>
-          <span class="text-neutral-700">|</span>
-          <a href="/about" class="text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">What is mdshare?</a>
-          <span class="text-neutral-700">|</span>
-          <a href="/docs" class="text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">API Docs</a>
-          <span class="text-neutral-700">|</span>
-          <a href="/share-markdown-with-ai" class="text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">Use with AI</a>
-          <span class="text-neutral-700">|</span>
-          <a href="/convert-and-share-markdown" class="text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">Convert PDF/DOCX</a>
-        </div>
+        <nav aria-label="mdshare pages" class="flex items-center justify-center flex-wrap gap-x-3 gap-y-1 pt-4">
+          <a href="/" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">Try mdshare →</a>
+          <span class="text-neutral-700" aria-hidden="true">|</span>
+          <a href="/about" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">What is mdshare?</a>
+          <span class="text-neutral-700" aria-hidden="true">|</span>
+          <a href="/docs" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">API Docs</a>
+          <span class="text-neutral-700" aria-hidden="true">|</span>
+          <a href="/share-markdown-with-ai" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">Use with AI</a>
+          <span class="text-neutral-700" aria-hidden="true">|</span>
+          <a href="/convert-and-share-markdown" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">Convert PDF/DOCX</a>
+        </nav>
         <p class="text-center text-[11px] text-neutral-600 pt-3">
           <a href="/privacy" class="hover:text-neutral-400 transition-colors">Privacy</a>
         </p>

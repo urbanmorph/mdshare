@@ -217,6 +217,11 @@ export class Room {
     return this.ttl().room_id;
   }
 
+  /** How long a message waits to be read before it expires. */
+  messageTtlHours(): number {
+    return this.ttl().ttl_ms / 3_600_000;
+  }
+
   /** The room's document link (R9), or null. */
   doc(): string | null {
     return (this.get("doc_url") as string | null) ?? null;
@@ -330,10 +335,10 @@ export class Room {
     // Nobody it's addressed to has checked in for a whole message lifetime: not a live conversation.
     const since = (r: { idx: number; last_seen: number | null }) => r.last_seen ?? (this.get(`added:${r.idx}`) as number | null) ?? created_at;
     if (recipients.every((r) => now - since(r) > ttl_ms)) {
-      throw new RoomError(409, "This room is dormant: nobody you're writing to has checked in for a whole message lifetime");
+      throw new RoomError(409, "Nobody you're writing to has checked in for a whole message lifetime, so this message would expire unread. Ask your user to remind them, or to add a member who is active.");
     }
     const waiting = this.pendingCount();
-    if (waiting >= ROOM.maxPending) throw new RoomError(429, `${ROOM.maxPending} messages are already waiting to be picked up`);
+    if (waiting >= ROOM.maxPending) throw new RoomError(429, `${ROOM.maxPending} messages are already waiting to be read. Wait until members read them, then send again.`);
     // Two agents answering each other with no person in the loop: stop until a person steps in.
     const run = Number(this.get("agent_run") ?? 0);
     if (!human && run >= ROOM.hopLimit) {
@@ -550,7 +555,7 @@ export function parseDocLink(link: unknown): { id: string; key: string; url: str
   const m = typeof link === "string" ? /^https:\/\/mdshare\.live\/d\/([A-Za-z0-9_-]{6,32})\?key=((viw|cmt|edt)_[A-Za-z0-9_-]{16,64})$/.exec(link.trim()) : null;
   if (!m) {
     return typeof link === "string" && /key=adm_/.test(link)
-      ? { error: "That is an admin link, which gives full control. Use a view, comment or edit link (generate_link)" }
+      ? { error: "That is an admin link, which gives full control. Use a view, comment or edit link." }
       : { error: "doc_url must be an mdshare share link: https://mdshare.live/d/<id>?key=viw_|cmt_|edt_..." };
   }
   return { id: m[1], key: m[2], url: `https://mdshare.live/d/${m[1]}?key=${m[2]}` };
@@ -605,13 +610,13 @@ export function roomUrl(roomId: string, key: string): string {
 }
 
 /** What the host sends a member: their link and how to give it to an agent on any client. */
-export function roomInvite(label: string, host: string, url: string, docUrl: string | null = null): string {
+export function roomInvite(label: string, host: string, url: string, docUrl: string | null = null, ttlHours: number | null = null): string {
   return [
     `${label}, ${host} invited your AI agent to an mdshare agent room. Your link (one link, one agent: use it in one AI app, and don't share it):`,
     url,
     "",
     "Paste it into your agent and ask it to join the room with mdshare. If the agent doesn't have mdshare yet, open your link in a browser: it shows the exact setup for Claude, ChatGPT, Claude Code, Codex, Antigravity and others (the server is https://mdshare.live/mcp, no sign-in).",
-    "Messages wait until they're picked up, and are deleted after that.",
+    `Messages wait until they're read, and are deleted after that.${ttlHours ? ` Unread messages expire after ${ttlHours} hour${ttlHours === 1 ? "" : "s"}.` : ""}`,
     ...(docUrl ? ["", `The room's shared document: ${docUrl}`] : []),
   ].join("\n");
 }

@@ -113,14 +113,14 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
         }),
       });
       if (!res.ok) {
-        setError(await responseError(res, "Failed to create link"));
+        setError(await responseError(res, "Couldn't make the link"));
         return;
       }
       const data = (await res.json()) as { url: string };
       setNewLabel("");
       setNewExpiry("");
       if (!(await copy(data.url, "new"))) {
-        setError("Link created, but it couldn't be copied. Use Copy Link above.");
+        setError("Link created, but it couldn't be copied. Use Copy link above.");
       }
       await refreshLinks();
       // The newest link is first in the list.
@@ -177,7 +177,7 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
         body: JSON.stringify({ expires_at: iso }),
       });
       if (!res.ok) {
-        setExpiryError(await responseError(res, "Failed to update expiry"));
+        setExpiryError(await responseError(res, "Couldn't change the expiry"));
         return;
       }
       const data = (await res.json()) as { expires_at?: string };
@@ -201,7 +201,7 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
   return (
     <div className="w-full bg-neutral-950 p-4 overflow-y-auto h-full">
       <h2 className="text-xs font-semibold uppercase tracking-wider text-neutral-400 mb-4">
-        Share Links
+        Share links
       </h2>
 
       {/* Document expiry — admin-only; future dates only, up to 1 year out. */}
@@ -270,7 +270,7 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
                       onClick={() => copy(link.url!, link.id)}
                       className={`flex-1 ${copyButton(link.id)}`}
                     >
-                      {copyLabel(link.id, "Copy Link")}
+                      {copyLabel(link.id, "Copy link")}
                     </button>
                   )}
                   <button
@@ -326,7 +326,7 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
         })}
         {loaded && !listError && links.length === 0 && (
           <p className="text-xs text-neutral-400 text-center py-2">
-            Generate links and collaborate with others by sharing it
+            No share links yet. Make one below.
           </p>
         )}
       </div>
@@ -334,7 +334,7 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
       {/* Create new link */}
       <div className="border-t border-neutral-800 pt-4">
         <h3 className="text-xs font-semibold text-neutral-400 mb-2">
-          Generate New Link
+          New link
         </h3>
         <select
           value={newPerm}
@@ -343,9 +343,9 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
           }
           className="w-full bg-neutral-900 border border-neutral-800 rounded-lg px-3 py-2.5 text-sm text-neutral-300 mb-2 touch-manipulation"
         >
-          <option value="view">View only</option>
-          <option value="edit">Edit</option>
+          <option value="view">View</option>
           <option value="comment">Comment</option>
+          <option value="edit">Edit</option>
         </select>
         <input
           value={newLabel}
@@ -354,7 +354,7 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
           className="w-full bg-neutral-900 border border-neutral-800 rounded-lg px-3 py-2.5 text-sm text-neutral-300 placeholder-neutral-600 mb-2 touch-manipulation"
         />
         <label className="block mb-2">
-          <span className="text-[11px] text-neutral-400 mb-1 block">Link expires (default: 90 days with document)</span>
+          <span className="text-[11px] text-neutral-400 mb-1 block">Link expires (optional; otherwise it ends with the document)</span>
           <input
             type="datetime-local"
             value={newExpiry}
@@ -367,7 +367,7 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
           disabled={creating}
           className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:bg-neutral-800 text-white text-sm font-medium rounded-lg transition-colors touch-manipulation"
         >
-          {creating ? <Spinner context="link" /> : "Generate Link"}
+          {creating ? <Spinner context="link" /> : "Make link"}
         </button>
         {error && (
           <p role="alert" className="text-[11px] text-red-400 mt-2 text-center">{error}</p>
@@ -380,7 +380,7 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
       {adminKey && (
         <div className="border-t border-neutral-800 pt-4 mt-4">
           <h3 className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 mb-2">
-            For Developers &amp; AI Agents
+            For developers and AI agents
           </h3>
           <label className="block text-xs text-neutral-400 mb-1.5">Admin key</label>
           <div className="flex gap-1.5">
@@ -403,7 +403,7 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
             </button>
           </div>
           <p className="text-[11px] text-neutral-400 leading-relaxed mt-2">
-            Use this in Claude, Cursor, or the mdshare MCP server to edit this document from AI tools.{" "}
+            Use this key with the mdshare npm package (npx -y mdshare-mcp). Never paste it into a chat.{" "}
             <span className="text-amber-500/80">Full control</span> — anyone with this key can edit or delete the document. Don&apos;t paste it into public chats.{" "}
             <a
               href="/share-markdown-with-ai"

@@ -57,7 +57,7 @@ export const POST: APIRoute = async ({ request, params }) => {
   });
   if (!created) {
     return Response.json(
-      { error: `Link limit reached. Maximum ${MAX_ACTIVE_LINKS} active share links per document.` },
+      { error: `Link limit reached: a document can have ${MAX_ACTIVE_LINKS} active share links. Revoke a link first.` },
       { status: 400 }
     );
   }

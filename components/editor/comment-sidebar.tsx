@@ -196,7 +196,7 @@ export function CommentSidebar({
             </div>
           ) : (
             <p className="text-[11px] text-neutral-400 mb-2 italic">
-              Select text in the editor to anchor your comment
+              Select text to comment on it.
             </p>
           )}
           <p className="text-[11px] text-neutral-400 mb-2">
@@ -227,8 +227,8 @@ export function CommentSidebar({
             }}
             placeholder={
               selectedText
-                ? `Comment on selected text... (${submitKey} to post)`
-                : `Add a comment... (${submitKey} to post)`
+                ? `Comment on the selected text… (${submitKey} to post)`
+                : `Add a comment… (${submitKey} to post)`
             }
             rows={3}
             className="w-full bg-neutral-900 border border-neutral-800 rounded-lg px-3 py-2.5 text-sm text-neutral-300 placeholder-neutral-600 resize-none mb-2 touch-manipulation"
@@ -238,7 +238,7 @@ export function CommentSidebar({
             disabled={posting || !newComment.trim()}
             className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:bg-neutral-800 disabled:text-neutral-600 text-white text-sm font-medium rounded-lg transition-colors touch-manipulation"
           >
-            {posting ? <><Spinner context="comment" /></> : "Post Comment"}
+            {posting ? <><Spinner context="comment" /></> : "Post comment"}
           </button>
         </div>
       )}
@@ -265,7 +265,7 @@ export function CommentSidebar({
           if (topLevel.length === 0 && displayComments.length === 0) {
             return (
               <p className="text-xs text-neutral-400 text-center py-4">
-                {comments.length > 0 ? "All comments resolved" : "Select text in the document to leave a comment"}
+                {comments.length > 0 ? "All comments resolved" : "Select text to comment on it."}
               </p>
             );
           }
@@ -333,7 +333,7 @@ export function CommentSidebar({
                         onClick={(e) => { e.stopPropagation(); toggleResolve(comment.id, isResolved); }}
                         className="text-[11px] text-neutral-400 hover:text-neutral-300 transition-colors"
                       >
-                        {isResolved ? "Unresolve" : "Resolve"}
+                        {isResolved ? "Reopen" : "Resolve"}
                       </button>
                     )}
                     {canComment && !isResolved && (
@@ -385,7 +385,7 @@ export function CommentSidebar({
                           if (replyText.trim() && !posting) postReply(comment.id);
                         }
                       }}
-                      placeholder={`Reply to ${comment.author_name}... (${submitKey} to send)`}
+                      placeholder={`Reply to ${comment.author_name}… (${submitKey} to post)`}
                       rows={2}
                       className="w-full bg-neutral-900 border border-neutral-800 rounded-lg px-3 py-2 text-xs text-neutral-300 placeholder-neutral-600 resize-none mb-1 touch-manipulation"
                     />

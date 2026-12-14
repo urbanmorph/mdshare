@@ -112,7 +112,7 @@ async function manage(room: Room, me: Member, b: Record<string, unknown>, now: n
       if (typeof b.key !== "string" || !b.key.startsWith("mbr_")) return json({ error: "Missing key" }, 500);
       const added = room.addMember(me, String(b.label ?? ""), await hashToken(b.key), now);
       const link = roomUrl(room.roomId(), b.key);
-      return json({ added: added.label, url: link, invite: roomInvite(added.label, me.label, link, room.doc()) }, 201);
+      return json({ added: added.label, url: link, invite: roomInvite(added.label, me.label, link, room.doc(), room.messageTtlHours()) }, 201);
     }
     case "remove_member": {
       const gone = room.removeMember(me, String(b.label ?? ""), now);

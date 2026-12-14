@@ -16,6 +16,7 @@ export function CopyButton({ text, label, appendPageUrl = false }: { text: strin
     }
   };
   return (
+    <>
     <button
       type="button"
       onClick={copy}
@@ -24,5 +25,10 @@ export function CopyButton({ text, label, appendPageUrl = false }: { text: strin
     >
       {state === "copied" ? "Copied" : state === "failed" ? "Select and copy" : "Copy"}
     </button>
+    {/* Beside the button: its aria-label hides what's inside it. */}
+    <span aria-live="polite" className="sr-only">
+      {state === "copied" ? "Copied" : state === "failed" ? "Couldn't copy. Select the text and copy it." : ""}
+    </span>
+    </>
   );
 }

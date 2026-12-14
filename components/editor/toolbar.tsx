@@ -1,6 +1,8 @@
 
+import { useLayoutEffect, useRef, type FocusEvent, type KeyboardEvent } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
-import { ShortcutsHelp } from "@/components/ui/shortcuts-help";
+import { ShortcutsHelp, mod } from "@/components/ui/shortcuts-help";
+import { rovingIndex } from "../../lib/focus-keys";
 import { toolbarState, promptForLink, promptForImage } from "./toolbar-state";
 
 interface ToolbarProps {
@@ -10,9 +12,10 @@ interface ToolbarProps {
   isAdmin?: boolean;
 }
 
+/** `active` is set only on buttons that turn a format on and off; it becomes aria-pressed. */
 function ToolbarButton({
   onClick,
-  active = false,
+  active,
   children,
   title,
 }: {
@@ -23,11 +26,14 @@ function ToolbarButton({
 }) {
   return (
     <button
-      onMouseDown={(e) => {
-        e.preventDefault();
-        onClick();
-      }}
+      type="button"
+      // mousedown would move focus out of the editor and lose the selection; the action runs on
+      // click, which Enter and Space also fire
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
       title={title}
+      aria-label={title}
+      aria-pressed={active}
       className={`min-w-[44px] h-11 sm:min-w-[32px] sm:h-8 flex items-center justify-center rounded text-sm font-semibold transition-colors touch-manipulation ${
         active
           ? "bg-neutral-700 text-white"
@@ -43,11 +49,58 @@ function Separator() {
   return <div className="w-px h-5 bg-neutral-800 mx-0.5 sm:mx-1 shrink-0" />;
 }
 
+const buttonsIn = (root: HTMLElement | null) => [...(root?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
+
+/** Only the button at `at` is in the Tab order. */
+function setTabStop(list: HTMLButtonElement[], at: number) {
+  list.forEach((b, i) => (b.tabIndex = i === at ? 0 : -1));
+}
+
+/**
+ * One Tab stop for the whole toolbar: arrow keys, Home and End move between its buttons, and Tab
+ * goes on to the text (WAI-ARIA toolbar pattern). Works on whatever buttons it contains.
+ */
+function useRovingToolbar() {
+  const ref = useRef<HTMLDivElement>(null);
+  // Buttons come and go (table tools), so mark the one Tab stop after every render: the focused
+  // button if focus is in the toolbar, else the one already marked, else the first.
+  useLayoutEffect(() => {
+    const list = buttonsIn(ref.current);
+    const marked = list.findIndex((b) => b.tabIndex === 0 && b === document.activeElement);
+    const kept = list.findIndex((b) => b.dataset.tabStop === "1");
+    const at = marked >= 0 ? marked : kept >= 0 ? kept : 0;
+    setTabStop(list, at);
+  });
+  const handlers = {
+    onFocus: (e: FocusEvent<HTMLDivElement>) => {
+      const list = buttonsIn(e.currentTarget);
+      const at = list.indexOf(e.target as Element as HTMLButtonElement);
+      if (at < 0) return;
+      list.forEach((b, i) => (b.dataset.tabStop = i === at ? "1" : ""));
+      setTabStop(list, at);
+    },
+    onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
+      const list = buttonsIn(e.currentTarget);
+      const next = rovingIndex(list.length, list.indexOf(document.activeElement as HTMLButtonElement), e.key);
+      if (next === null) return;
+      e.preventDefault();
+      list[next].focus();
+    },
+  };
+  return [ref, handlers] as const;
+}
+
 export function Toolbar({ editor, lightMode, onToggleLight, isAdmin }: ToolbarProps) {
   // Re-renders when the selection moves into or out of a mark or block.
   const active = useEditorState({ editor, selector: ({ editor }) => toolbarState(editor) });
+  const [toolbarRef, toolbarKeys] = useRovingToolbar();
   return (
-    <div className="flex items-center gap-0.5 px-2 sm:px-4 py-1.5 sm:py-2 border-b border-neutral-800 bg-neutral-950 flex-wrap sm:flex-nowrap sm:overflow-x-auto sm:scrollbar-thin">
+    <div
+      role="toolbar"
+      aria-label="Formatting"
+      ref={toolbarRef}
+      {...toolbarKeys}
+      className="flex items-center gap-0.5 px-2 sm:px-4 py-1.5 sm:py-2 border-b border-neutral-800 bg-neutral-950 flex-wrap sm:flex-nowrap sm:overflow-x-auto sm:scrollbar-thin">
       <ToolbarButton
         onClick={() => editor.chain().focus().toggleBold().run()}
         active={active.bold}
@@ -222,7 +275,7 @@ export function Toolbar({ editor, lightMode, onToggleLight, isAdmin }: ToolbarPr
           <ToolbarButton
             onClick={onToggleLight}
             active={!!lightMode}
-            title={`${lightMode ? "Switch to dark editor" : "Switch to light editor"} (Cmd+Shift+J)`}
+            title={`Light editor (${mod}+Shift+J)`}
           >
             <span className="text-xs">{lightMode ? "\u263E" : "\u2600"}</span>
           </ToolbarButton>

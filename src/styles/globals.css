@@ -134,7 +134,7 @@ select:focus-visible {
   --ed-quote: #555;
   --ed-link: #4f46e5;
   --ed-code-bg: #f3f4f6;
-  --ed-code-text: #a855f7;
+  --ed-code-text: #7e22ce;
   --ed-pre-bg: #f8f8f8;
   --ed-pre-border: #e0e0e0;
   --ed-pre-text: #1a1a1a;
@@ -180,7 +180,7 @@ select:focus-visible {
 /* an image that can't show: what it was and why, instead of the broken-image icon */
 .image-missing {
   display: inline-block; max-width: 100%; padding: 0.375rem 0.625rem; border: 1px dashed #a3a3a3;
-  border-radius: 0.5rem; font-size: 0.8125rem; line-height: 1.4; color: #737373; background: rgba(163, 163, 163, 0.08);
+  border-radius: 0.5rem; font-size: 0.8125rem; line-height: 1.4; color: var(--ed-quote); background: rgba(163, 163, 163, 0.08);
 }
 .tiptap strong, .prose-viewer strong { color: var(--ed-strong); }
 
@@ -221,14 +221,23 @@ select:focus-visible {
 
 /* Syntax highlighting light mode */
 .editor-light .hljs { background: #f8f8f8; color: #1a1a1a; }
-.editor-light .hljs-keyword, .editor-light .hljs-selector-tag, .editor-light .hljs-built_in, .editor-light .hljs-name { color: #7c3aed; }
-.editor-light .hljs-string, .editor-light .hljs-attr { color: #16a34a; }
-.editor-light .hljs-number, .editor-light .hljs-literal { color: #ea580c; }
-.editor-light .hljs-comment, .editor-light .hljs-quote { color: #9ca3af; font-style: italic; }
-.editor-light .hljs-function .hljs-title, .editor-light .hljs-title.function_ { color: #2563eb; }
-.editor-light .hljs-type, .editor-light .hljs-class .hljs-title { color: #d97706; }
-.editor-light .hljs-variable, .editor-light .hljs-template-variable { color: #dc2626; }
-.editor-light .hljs-params { color: #0891b2; }
+/* One light colour for each dark rule above, each 4.5:1 or more on #f8f8f8 (tested). */
+.editor-light .hljs-keyword, .editor-light .hljs-selector-tag, .editor-light .hljs-built_in, .editor-light .hljs-name { color: #6d28d9; }
+.editor-light .hljs-string, .editor-light .hljs-attr { color: #15803d; }
+.editor-light .hljs-number, .editor-light .hljs-literal { color: #c2410c; }
+.editor-light .hljs-comment, .editor-light .hljs-quote { color: #5f6672; font-style: italic; }
+.editor-light .hljs-function .hljs-title, .editor-light .hljs-title.function_ { color: #1d4ed8; }
+.editor-light .hljs-type, .editor-light .hljs-class .hljs-title { color: #a15c07; }
+.editor-light .hljs-variable, .editor-light .hljs-template-variable { color: #b91c1c; }
+.editor-light .hljs-params { color: #0e7490; }
+.editor-light .hljs-regexp { color: #0e7490; }
+.editor-light .hljs-meta { color: #5f6672; }
+.editor-light .hljs-tag { color: #0e7490; }
+.editor-light .hljs-attribute { color: #6d28d9; }
+.editor-light .hljs-symbol, .editor-light .hljs-bullet { color: #15803d; }
+.editor-light .hljs-addition { color: #15803d; }
+.editor-light .hljs-deletion { color: #b91c1c; }
+.editor-light .hljs-section { color: #1d4ed8; }
 
 /* Comment highlights */
 .comment-highlight {

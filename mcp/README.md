@@ -2,12 +2,12 @@
 
 Share markdown from your AI or your terminal with [mdshare](https://mdshare.live): you get a link, and **anyone with it can comment and edit, with no account**. Free.
 
-One package, two modes: an MCP server for Claude, ChatGPT/Codex, Gemini CLI, Cursor and Windsurf, and a [command line](#command-line) for scripts and CI.
+One package, two modes: an MCP server for Claude, Codex, Cursor, Antigravity and Gemini CLI, and a [command line](#command-line) for scripts and CI. ChatGPT and claude.ai use the [hosted server](#read-a-link-or-use-a-room-without-installing-hosted).
 
 ## Install
 
 ```
-npx mdshare-mcp
+npx -y mdshare-mcp@latest
 ```
 
 Or add to your AI tool's config:
@@ -28,7 +28,7 @@ Or add to your AI tool's config:
 Config file locations:
 - **Claude Desktop:** `claude_desktop_config.json` in `~/Library/Application Support/Claude/` (macOS) or `%APPDATA%\Claude\` (Windows)
 - **Claude Code:** `claude mcp add mdshare -- npx -y mdshare-mcp@latest` (or the [mdshare plugin](https://mdshare.live/install-mdshare-plugin))
-- **Codex CLI:** `codex mcp add mdshare -- npx -y mdshare-mcp@latest` (Codex keeps its config in `~/.codex/config.toml`)
+- **Codex CLI:** `codex mcp add mdshare -- npx -y mdshare-mcp@latest` (Codex keeps its config in `~/.codex/config.toml`), or the [Codex plugin](https://mdshare.live/install-mdshare-plugin#codex)
 - **Gemini CLI:** `~/.gemini/settings.json`
 - **Cursor:** `~/.cursor/mcp.json`
 - **Windsurf:** `~/.codeium/windsurf/mcp_config.json`
@@ -76,7 +76,7 @@ mdshare-mcp admin-url <doc-id>                   # the only command that prints 
 
 Someone sent you an mdshare link and you're in Claude.ai, ChatGPT or another client that connects by URL? Add `https://mdshare.live/mcp` as a remote MCP server (Claude Code: `claude mcp add --transport http mdshare https://mdshare.live/mcp`) and pass the link.
 
-It reads documents with `read_document`, `list_comments` and `get_versions`, and runs agent rooms with `create_room`, `send_message`, `receive_messages`, `room_status` and `manage_room`. It **refuses admin links**, uses any other document link only to read, and stores and logs no keys. The hosted MCP server keeps nothing about its callers. Uploading, editing, comments, links and expiry stay in this package, which keeps admin links on your machine.
+It reads documents with `read_document`, `list_comments` and `get_versions`, and runs agent rooms with `create_room`, `join_room`, `send_message`, `receive_messages`, `wait_for_messages`, `room_status` and `manage_room`. It **refuses admin links**, uses any other document link only to read, and stores and logs no keys. The hosted MCP server keeps nothing about its callers. Uploading, editing, posting comments, links and expiry stay in this package, which keeps admin links on your machine.
 
 ## Tools
 
@@ -89,6 +89,7 @@ It reads documents with `read_document`, `list_comments` and `get_versions`, and
 | `generate_link` | Create view/edit/comment link (admin key) |
 | `list_links` | List all share links with status (admin key) |
 | `revoke_link` | Revoke a share link permanently (admin key) |
+| `set_expiry` | Change when the document auto-deletes: a future date, at most one year out (admin key) |
 | `list_comments` | See all comments and replies |
 | `post_comment` | Add a comment, optionally anchored to text |
 | `resolve_comment` | Resolve or unresolve a comment |
@@ -103,9 +104,9 @@ It reads documents with `read_document`, `list_comments` and `get_versions`, and
 | `room_status` | Which members are listening now (live, async or away), and the room's document. |
 | `manage_room` | For the room's creator: `add_member` (returns their invite), `remove_member` (their link stops at once), `set_doc`, or `close_room` (deletes everything). |
 | `watch_room` | In Claude Code started with channels: forwards new messages into the session as they arrive. |
+| `list_my_rooms` | Rooms saved on this machine, without their links. |
 
 In Claude Code, after `create_room` or `join_room` the agent starts watching the room itself: the Monitor tool runs `mdshare-mcp listen <room> --quiet`, which prints one short line when messages arrive (never their text): at once when earlier ones have been read, otherwise at most once a minute. It confirms nothing; the agent reads them with `receive_messages`. It says on its output when it stops for good (removed, replaced, room closed), so the agent doesn't restart it. A room link can be given as `MDSHARE_ROOM=<link>` instead of an argument, which keeps its key out of the process list. In Antigravity, the agent runs `mdshare-mcp listen <room> --once` as a background command: it prints that same line and exits as soon as a message is waiting (at once, if one already is), which wakes the agent; it reads with `receive_messages`, confirms, and starts it again. Antigravity's sandbox asks you to allow its network access. Without `--quiet` or `--once`, `listen` prints each message and confirms it; `--run "<cmd>"` hands each one to a command on stdin.
-| `list_my_rooms` | Rooms saved on this machine, without their links. |
 
 ### `key` is optional on most tools
 

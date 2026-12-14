@@ -54,6 +54,10 @@ export function TiptapEditor({
         // character — RTL content (Arabic/Hebrew) right-aligns correctly, LTR is
         // unaffected. No UI, no language detection.
         dir: "auto",
+        // a named text box for screen readers; Tiptap's contenteditable has no role of its own
+        role: "textbox",
+        "aria-multiline": "true",
+        "aria-label": "Document text",
         class: "prose prose-invert prose-sm max-w-none focus:outline-none",
       },
     },

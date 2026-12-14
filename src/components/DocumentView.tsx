@@ -11,6 +11,7 @@ import { syncRecentSoon } from "../../lib/recent-sync";
 import { useUnreadCount, seedLastSeenIfMissing, pruneLastSeen } from "../../lib/lastseen";
 import { safeGet, safeSet, safeRemove } from "../../lib/storage";
 import { downloadMarkdown } from "../../lib/download-markdown";
+import { useDialog } from "../../lib/use-dialog";
 import { DocumentHeader, NewDocBanner, ConflictBanner, AccessEndedBanner, StatusBar, type Panel } from "./DocumentParts";
 
 // The editor is most of the page's JavaScript; view-only readers never download it.
@@ -49,6 +50,8 @@ export function DocumentView({ document: doc, permission, tokenKey }: DocumentVi
     if (saved === "comments" && canComment) return "comments";
     return null;
   });
+  // Focus moves into a panel opened from its button; Escape inside it closes it.
+  const panel = useDialog<HTMLDivElement>(openPanel !== null, () => setOpenPanel(null), { trap: false });
   useEffect(() => {
     if (openPanel) safeSet("openPanel", openPanel);
     else safeRemove("openPanel");
@@ -182,14 +185,16 @@ export function DocumentView({ document: doc, permission, tokenKey }: DocumentVi
         <span className="text-xs text-neutral-400 truncate block">{currentTitle}</span>
       </div>
 
-      {/* Read-only bar */}
+      {/* Bar for view and comment links */}
       {!editable && (
         <div className="flex items-center justify-between px-3 sm:px-5 py-2 bg-neutral-950 border-b border-neutral-800 text-xs text-neutral-400">
-          <span>{permission === "comment" ? "Read-only · Select text then add a comment" : "View only"}</span>
+          <span>{permission === "comment" ? "Comment only. Select text to comment on it." : "View only"}</span>
           <button
             onClick={toggleLightEditor}
             className="px-2 py-1 rounded text-neutral-400 hover:bg-neutral-800 transition-colors"
-            title={lightEditor ? "Switch to dark" : "Switch to light"}
+            title="Light theme"
+            aria-label="Light theme"
+            aria-pressed={lightEditor}
           >
             {lightEditor ? "☾" : "☀"}
           </button>
@@ -197,7 +202,7 @@ export function DocumentView({ document: doc, permission, tokenKey }: DocumentVi
       )}
 
       {/* Main content area */}
-      <div className="flex flex-1 min-h-0 overflow-hidden relative">
+      <main className="flex flex-1 min-h-0 overflow-hidden relative">
         {/* Editor — always rendered, flex-1 */}
         <div className={`flex flex-col flex-1 min-h-0 min-w-0 editor-area${lightEditor ? " editor-light" : ""}`}>
           {canComment ? (
@@ -240,7 +245,11 @@ export function DocumentView({ document: doc, permission, tokenKey }: DocumentVi
 
         {/* Panel container */}
         <div
-          className={`
+          ref={panel}
+          tabIndex={-1}
+          role="complementary"
+          aria-label={openPanel === "links" ? "Share links" : "Comments"}
+          className={`focus:outline-none 
             fixed right-0 top-0 bottom-0 z-40
             lg:relative lg:z-auto
             w-[85vw] sm:w-80 lg:w-80
@@ -253,7 +262,7 @@ export function DocumentView({ document: doc, permission, tokenKey }: DocumentVi
           {/* Panel header with close button */}
           <div className="flex items-center justify-between px-4 py-3 border-b border-neutral-800 lg:hidden">
             <h2 className="text-sm font-semibold text-neutral-300">
-              {openPanel === "comments" ? "Comments" : "Share Links"}
+              {openPanel === "comments" ? "Comments" : "Share links"}
             </h2>
             <button
               onClick={() => setOpenPanel(null)}
@@ -295,7 +304,7 @@ export function DocumentView({ document: doc, permission, tokenKey }: DocumentVi
             )}
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

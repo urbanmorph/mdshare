@@ -35,7 +35,12 @@ export const AGENT_APPS: AgentApp[] = [
     watches: true,
     news: "nothing to set up. Your agent watches the room and tells you in one short line when something arrives.",
   },
-  { id: "codex", label: "Codex", where: "In a terminal, run:", snippet: `codex mcp add mdshare --url ${MCP_URL}` },
+  {
+    id: "codex",
+    label: "Codex",
+    where: "Install the Codex plugin (on the Plugins page), or, with nothing to install, run this in a terminal. Use one of the two, not both:",
+    snippet: `codex mcp add mdshare --url ${MCP_URL}`,
+  },
   {
     id: "antigravity",
     label: "Antigravity",

@@ -1,56 +1,15 @@
-import { useState, useEffect } from "react";
-
-const UPLOAD_VERBS = [
-  "Sanitizing markdown...",
-  "Checking for gremlins...",
-  "Generating share links...",
-  "Almost there...",
-];
-
-const COMMENT_VERBS = [
-  "Posting comment...",
-  "Anchoring to text...",
-];
-
-const LINK_VERBS = [
-  "Minting a fresh link...",
-  "Setting permissions...",
-];
-
-const PANEL_COMMENTS_VERBS = [
-  "Gathering feedback...",
-  "Rounding up comments...",
-  "Loading the conversation...",
-];
-
-const PANEL_LINKS_VERBS = [
-  "Fetching share links...",
-  "Loading permissions...",
-  "Preparing link manager...",
-];
-
 type SpinnerContext = "upload" | "comment" | "link" | "panel-comments" | "panel-links";
 
-const VERB_MAP: Record<SpinnerContext, string[]> = {
-  upload: UPLOAD_VERBS,
-  comment: COMMENT_VERBS,
-  link: LINK_VERBS,
-  "panel-comments": PANEL_COMMENTS_VERBS,
-  "panel-links": PANEL_LINKS_VERBS,
+// One plain line for each wait: status text, not entertainment.
+const TEXT: Record<SpinnerContext, string> = {
+  upload: "Uploading…",
+  comment: "Posting comment…",
+  link: "Making link…",
+  "panel-comments": "Loading comments…",
+  "panel-links": "Loading share links…",
 };
 
 export function Spinner({ context }: { context: SpinnerContext }) {
-  const verbs = VERB_MAP[context];
-  const [verbIndex, setVerbIndex] = useState(0);
-
-  useEffect(() => {
-    if (verbs.length <= 1) return;
-    const interval = setInterval(() => {
-      setVerbIndex((i) => (i + 1) % verbs.length);
-    }, 2000);
-    return () => clearInterval(interval);
-  }, [verbs]);
-
   return (
     <span className="inline-flex items-center gap-2">
       <svg
@@ -72,7 +31,7 @@ export function Spinner({ context }: { context: SpinnerContext }) {
           d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
         />
       </svg>
-      <span className="text-sm text-neutral-400">{verbs[verbIndex]}</span>
+      <span role="status" className="text-sm text-neutral-400">{TEXT[context]}</span>
     </span>
   );
 }

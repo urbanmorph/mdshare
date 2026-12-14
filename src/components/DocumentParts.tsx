@@ -10,9 +10,9 @@ export type Panel = "comments" | "links";
 
 const PERMISSION_LABELS: Record<Permission, string> = {
   admin: "Admin",
-  edit: "Editing",
-  comment: "Commenting",
-  view: "View only",
+  edit: "Edit",
+  comment: "Comment",
+  view: "View",
 };
 
 const BADGE_COLORS: Record<Permission, string> = {
@@ -54,7 +54,7 @@ export function DocumentHeader({
         <a href="/" className="text-base font-bold text-white shrink-0">
           md<span className="text-indigo-400">share</span>
         </a>
-        <span className="text-neutral-700 hidden sm:inline">/</span>
+        <span className="text-neutral-700 hidden sm:inline" aria-hidden="true">/</span>
         <span className="text-sm text-neutral-300 truncate hidden sm:inline">{title}</span>
         {viewers.length > 0 && (
           <span className="hidden sm:flex items-center gap-1.5 text-[11px] text-green-400 shrink-0" title={viewers.map((v) => v.name).join(", ")}>
@@ -68,7 +68,7 @@ export function DocumentHeader({
       </div>
       <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
         {canComment && (
-          <button onClick={() => onTogglePanel("comments")} className={`relative ${panelButton(openPanel === "comments")}`} title="Toggle comments">
+          <button onClick={() => onTogglePanel("comments")} className={`relative ${panelButton(openPanel === "comments")}`} title="Comments" aria-label="Comments" aria-expanded={openPanel === "comments"}>
             <svg className="w-4 h-4 sm:hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />
             </svg>
@@ -90,7 +90,7 @@ export function DocumentHeader({
           </button>
         )}
         {permission === "admin" && (
-          <button onClick={() => onTogglePanel("links")} className={panelButton(openPanel === "links")} title="Toggle share links">
+          <button onClick={() => onTogglePanel("links")} className={panelButton(openPanel === "links")} title="Share links" aria-label="Share links" aria-expanded={openPanel === "links"}>
             <svg className="w-4 h-4 sm:hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
             </svg>
@@ -120,9 +120,9 @@ export function NewDocBanner({ onDismiss }: { onDismiss: () => void }) {
         <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M12 20a8 8 0 100-16 8 8 0 000 16z" />
       </svg>
       <div className="flex-1 leading-relaxed">
-        <span className="font-semibold">This page is your admin link — bookmark it.</span>{" "}
+        <span className="font-semibold">This page is your admin link. Bookmark it.</span>{" "}
         <span className="text-indigo-200/80">
-          Edit the <span className="font-mono">Untitled</span> heading below to rename. Your admin key for AI tools like Claude and Cursor is in the Share links panel.
+          Edit the <span className="font-mono">Untitled</span> heading below to rename it. Your admin key is under Share links.
         </span>
       </div>
       <button onClick={onDismiss} aria-label="Dismiss" className="shrink-0 text-indigo-300 hover:text-white transition-colors px-1">
@@ -147,9 +147,9 @@ export function ConflictBanner({ draft, onDismiss }: { draft: string; onDismiss:
     <div role="alert" className="flex flex-col gap-2 px-3 sm:px-5 py-2.5 bg-amber-950/40 border-b border-amber-900/60 text-xs sm:text-sm text-amber-100">
       <div className="flex items-start gap-3">
         <div className="flex-1 leading-relaxed">
-          <span className="font-semibold">This note changed while you were editing.</span>{" "}
+          <span className="font-semibold">This document changed while you were editing.</span>{" "}
           <span className="text-amber-200/80">
-            The newer version is now loaded. Your last edit was not saved, so it is kept below. Copy what you need back into the note.
+            The newer version is now loaded. Your last edit was not saved. It is in the box below: copy what you need back into the document.
           </span>
         </div>
         <button
@@ -198,7 +198,7 @@ export function StatusBar({
           {saveStatus}
         </span>
         {wsStatus === "live" ? (
-          <span className="hidden sm:flex items-center gap-1 text-neutral-400" title="Live — receiving updates in real time">
+          <span className="hidden sm:flex items-center gap-1 text-neutral-400" title="Live. Changes from others appear as they happen.">
             <span className="inline-block w-1.5 h-1.5 rounded-full bg-green-400" />
             Live
           </span>
@@ -215,7 +215,7 @@ export function StatusBar({
         ) : (
           <span
             className="flex items-center gap-1 text-amber-400"
-            title="Connection lost — reconnecting. Live updates are paused; the page will catch up automatically."
+            title="Connection lost. Reconnecting."
           >
             <span className="inline-block w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
             Reconnecting…
@@ -255,6 +255,7 @@ function DisplayNameEditor({ name, onChangeName }: { name: string; onChangeName:
           }}
           className="bg-neutral-900 border border-neutral-700 rounded px-2 py-1 text-xs text-white w-28 sm:w-32 focus:outline-none focus:border-indigo-500 touch-manipulation"
           placeholder="Your name"
+          aria-label="Your display name"
         />
       </span>
     );
@@ -266,8 +267,8 @@ function DisplayNameEditor({ name, onChangeName }: { name: string; onChangeName:
         setDraft(name);
         setEditing(true);
       }}
-      className="shrink-0 text-indigo-400 hover:text-indigo-300 transition-colors truncate max-w-[120px] sm:max-w-[150px] text-xs"
-      title="Click to change your display name"
+      className="shrink-0 min-h-6 px-1 text-indigo-400 hover:text-indigo-300 transition-colors truncate max-w-[120px] sm:max-w-[150px] text-xs"
+      title="Change your display name"
     >
       {name === "Anonymous" ? "Set name" : name}
     </button>

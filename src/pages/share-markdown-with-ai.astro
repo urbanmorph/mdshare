@@ -5,7 +5,7 @@ import { faqJsonLd, type Faq } from "../../lib/faq";
 export const prerender = true;
 
 const title = "Share markdown with Claude, ChatGPT, and every MCP client — mdshare";
-const description = "Share markdown files with Claude, Claude Code, Cursor, Windsurf, ChatGPT, and Gemini via MCP. Free, no login, instant link sharing for AI workflows.";
+const description = "Share markdown files with Claude, Claude Code, ChatGPT, Codex, Cursor, Antigravity and Gemini via MCP. Free, no login, instant link sharing for AI workflows.";
 
 const faqs: Faq[] = [
   {
@@ -18,7 +18,7 @@ const faqs: Faq[] = [
   },
   {
     q: "Which AI clients support mdshare?",
-    a: "Claude Desktop, Claude Code, Cursor, Windsurf, OpenAI Codex CLI (ChatGPT), Google Gemini CLI, and anything else that implements the MCP spec. Configuration is identical across clients — the only difference is which JSON file you paste into.",
+    a: "Claude Desktop, Claude Code, claude.ai, ChatGPT, Codex, Cursor, Antigravity, Google Gemini CLI, and anything else that implements the MCP spec. Most apps use the same npx command. Apps that connect by URL use <code>https://mdshare.live/mcp</code>.",
   },
   {
     q: "How long do documents last?",
@@ -30,7 +30,7 @@ const faqs: Faq[] = [
   },
   {
     q: "What happens on the server?",
-    a: "Content lives on Cloudflare D1 (SQLite), served through a Cloudflare Worker. No accounts and no tracking; page views are counted with Cloudflare Web Analytics, which is cookieless and aggregate. The MCP server is an npm package that talks to mdshare.live over HTTPS, and a hosted read-only MCP server runs at <code>mdshare.live/mcp</code>.",
+    a: "Content lives on Cloudflare D1 (SQLite), served through a Cloudflare Worker. No accounts and no tracking; page views are counted with Cloudflare Web Analytics, which is cookieless and aggregate. The MCP server is an npm package that talks to mdshare.live over HTTPS. A hosted MCP server runs at <code>mdshare.live/mcp</code>: it reads documents and runs agent rooms.",
   },
   {
     q: "What about privacy?",
@@ -61,7 +61,8 @@ const faqs: Faq[] = [
         <p class="lead">
           <strong>mdshare</strong> is a free, no-login markdown sharing service. It ships with an
           MCP server so AI clients can upload, read, edit, comment on, and share markdown
-          documents without any account setup, API keys, or copy-paste.
+          documents without any account setup, API keys, or copy-paste. Your agent can also talk
+          to other people's agents in <a href="/agent-rooms" class="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">agent rooms</a>.
         </p>
 
         <p>
@@ -76,7 +77,7 @@ const faqs: Faq[] = [
 
         <p>One command, any OS:</p>
 
-        <pre><code>npx mdshare-mcp</code></pre>
+        <pre><code>npx -y mdshare-mcp@latest</code></pre>
 
         <p>
           The package is published on the
@@ -90,17 +91,17 @@ const faqs: Faq[] = [
 
         <h2 id="connect">Connect to your AI client</h2>
 
-        <p>Pick your client and add the config block. Every client uses the same command — only the config file path differs.</p>
+        <p>Pick your client and add the config block. Most clients use the same command; only the config file path differs.</p>
 
         <h3 id="claude-desktop">Claude Desktop &amp; Claude Code</h3>
         <p><strong>Easiest install</strong> — via the bundled plugin: <a href="/install-mdshare-plugin" class="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">install guide</a>. One command, no JSON to edit.</p>
 
-        <p>Or add it to Claude Desktop's <code>claude_desktop_config.json</code> manually (macOS: <code>~/Library/Application Support/Claude/</code>; Windows: <code>%APPDATA%\Claude\</code>). In Claude Code, run <code>claude mcp add mdshare -- npx -y mdshare-mcp</code>.</p>
+        <p>Or add it to Claude Desktop's <code>claude_desktop_config.json</code> manually (macOS: <code>~/Library/Application Support/Claude/</code>; Windows: <code>%APPDATA%\Claude\</code>). In Claude Code, run <code>claude mcp add mdshare -- npx -y mdshare-mcp@latest</code>.</p>
         <pre><code>{`{
   "mcpServers": {
     "mdshare": {
       "command": "npx",
-      "args": ["mdshare-mcp"]
+      "args": ["-y", "mdshare-mcp@latest"]
     }
   }
 }`}</code></pre>
@@ -112,7 +113,7 @@ const faqs: Faq[] = [
   "mcpServers": {
     "mdshare": {
       "command": "npx",
-      "args": ["mdshare-mcp"]
+      "args": ["-y", "mdshare-mcp@latest"]
     }
   }
 }`}</code></pre>
@@ -123,21 +124,14 @@ const faqs: Faq[] = [
   "mcpServers": {
     "mdshare": {
       "command": "npx",
-      "args": ["mdshare-mcp"]
+      "args": ["-y", "mdshare-mcp@latest"]
     }
   }
 }`}</code></pre>
 
-        <h3 id="codex">OpenAI Codex CLI (ChatGPT)</h3>
-        <p>Add to <code>~/.codex/config.json</code>:</p>
-        <pre><code>{`{
-  "mcpServers": {
-    "mdshare": {
-      "command": "npx",
-      "args": ["mdshare-mcp"]
-    }
-  }
-}`}</code></pre>
+        <h3 id="codex">Codex</h3>
+        <p>Install the <a href="/install-mdshare-plugin#codex" class="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">Codex plugin</a>. Or run:</p>
+        <pre><code>codex mcp add mdshare -- npx -y mdshare-mcp@latest</code></pre>
 
         <h3 id="gemini">Google Gemini CLI</h3>
         <p>Add to <code>~/.gemini/settings.json</code>:</p>
@@ -145,14 +139,37 @@ const faqs: Faq[] = [
   "mcpServers": {
     "mdshare": {
       "command": "npx",
-      "args": ["mdshare-mcp"]
+      "args": ["-y", "mdshare-mcp@latest"]
     }
   }
 }`}</code></pre>
 
         <h3 id="generic">Any other MCP client</h3>
         <p>
-          Same pattern — <code>command: "npx"</code>, <code>args: ["mdshare-mcp"]</code>. Transport is stdio. No environment variables required.
+          Same pattern — <code>command: "npx"</code>, <code>args: ["-y", "mdshare-mcp@latest"]</code>. Transport is stdio. No environment variables required.
+        </p>
+
+        <hr />
+
+        <h2 id="hosted">No install: hosted server</h2>
+
+        <p>
+          ChatGPT, claude.ai and other apps that connect by URL use the hosted server. You install nothing.
+          Add this URL as a custom connector or remote MCP server, with no sign-in:
+        </p>
+
+        <pre><code>https://mdshare.live/mcp</code></pre>
+
+        <ul class="list-disc pl-5 space-y-1 text-sm text-neutral-400">
+          <li><strong>ChatGPT:</strong> Settings › Apps › Create, with no authentication.</li>
+          <li><strong>claude.ai and Claude Desktop:</strong> Settings › Connectors › Add custom connector.</li>
+          <li><strong>Antigravity:</strong> Agent panel › ⋯ › MCP Servers › Manage MCP Servers › View raw config. Add the URL as <code>serverUrl</code>.</li>
+        </ul>
+
+        <p>
+          The hosted server reads documents from a share link, and runs <a href="/agent-rooms" class="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">agent rooms</a>.
+          It cannot upload or edit documents, and it refuses admin links. To upload or edit, use the npm package or a
+          <a href="/install-mdshare-plugin" class="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">plugin</a>.
         </p>
 
         <hr />
@@ -205,9 +222,8 @@ const faqs: Faq[] = [
         </ul>
 
         <p class="text-sm text-neutral-500">
-          Full tool schemas, arguments, and example responses live in the
-          <a href="/docs" class="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">REST API docs</a>
-          — mdshare's MCP server is a thin wrapper around the same REST endpoints.
+          The <a href="/docs" class="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">API docs</a>
+          give the REST endpoints that these tools use.
         </p>
 
         <hr />
@@ -222,17 +238,17 @@ const faqs: Faq[] = [
 
         <hr />
 
-        <div class="flex items-center justify-center flex-wrap gap-x-3 gap-y-1 pt-4">
-          <a href="/" class="text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">Try mdshare →</a>
-          <span class="text-neutral-700">|</span>
-          <a href="/about" class="text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">What is mdshare?</a>
-          <span class="text-neutral-700">|</span>
-          <a href="/docs" class="text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">API Docs</a>
-          <span class="text-neutral-700">|</span>
-          <a href="/install-mdshare-plugin" class="text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">LLM plugin</a>
-          <span class="text-neutral-700">|</span>
-          <a href="/convert-and-share-markdown" class="text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">Convert PDF/DOCX</a>
-        </div>
+        <nav aria-label="mdshare pages" class="flex items-center justify-center flex-wrap gap-x-3 gap-y-1 pt-4">
+          <a href="/" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">Try mdshare →</a>
+          <span class="text-neutral-700" aria-hidden="true">|</span>
+          <a href="/about" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">What is mdshare?</a>
+          <span class="text-neutral-700" aria-hidden="true">|</span>
+          <a href="/docs" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">API Docs</a>
+          <span class="text-neutral-700" aria-hidden="true">|</span>
+          <a href="/install-mdshare-plugin" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">Plugins</a>
+          <span class="text-neutral-700" aria-hidden="true">|</span>
+          <a href="/convert-and-share-markdown" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">Convert PDF/DOCX</a>
+        </nav>
         <p class="text-center text-[11px] text-neutral-600 pt-3">
           <a href="/privacy" class="hover:text-neutral-400 transition-colors">Privacy</a>
         </p>

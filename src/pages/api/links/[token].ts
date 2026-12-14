@@ -38,7 +38,7 @@ export const PATCH: APIRoute = async ({ request, params }) => {
 
   if (body.permission !== undefined) {
     if (!SHARE_PERMISSIONS.includes(body.permission as SharePermission)) {
-      return Response.json({ error: "Invalid permission" }, { status: 400 });
+      return Response.json({ error: `Invalid permission. Must be one of: ${SHARE_PERMISSIONS.join(", ")}` }, { status: 400 });
     }
     updates.push("permission = ?");
     values.push(body.permission as SharePermission);
@@ -73,7 +73,7 @@ export const PATCH: APIRoute = async ({ request, params }) => {
     .run();
   if (!res.meta?.changes) {
     return Response.json(
-      { error: `Link limit reached. Maximum ${MAX_ACTIVE_LINKS} active share links per document.` },
+      { error: `Link limit reached: a document can have ${MAX_ACTIVE_LINKS} active share links. Revoke a link first.` },
       { status: 400 }
     );
   }

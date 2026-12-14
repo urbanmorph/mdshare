@@ -167,7 +167,7 @@ export function useDocumentSync({ documentId, tokenKey, initialContent, initialH
   const put = useCallback(
     async (markdown: string, opts?: SaveOptions) => {
       setLiveContent(markdown);
-      showStatus("Saving...");
+      showStatus("Saving…");
       savingRef.current = true;
       try {
         const res = await fetch(apiUrl(`/api/d/${documentId}`, tokenKey), {
@@ -192,7 +192,7 @@ export function useDocumentSync({ documentId, tokenKey, initialContent, initialH
           return;
         }
         if (!res.ok) {
-          showStatus("Save failed");
+          showStatus("Not saved: check your connection");
           return;
         }
         const data = (await res.json()) as { status: string; content_hash?: string };
@@ -200,7 +200,7 @@ export function useDocumentSync({ documentId, tokenKey, initialContent, initialH
         if (data.content_hash) baseHashRef.current = data.content_hash;
         showStatus(data.status === "unchanged" ? "No changes" : "Saved");
       } catch {
-        showStatus("Save failed");
+        showStatus("Not saved: check your connection");
       } finally {
         savingRef.current = false;
       }
