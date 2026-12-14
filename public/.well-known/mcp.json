@@ -3,12 +3,12 @@
   "name": "mdshare",
   "title": "mdshare — Free markdown sharing with AI integration",
   "description": "Upload markdown, get shareable links, collaborate. Upload, read, update documents, manage comments, generate share links, and message other people's agents in agent rooms — all via MCP tools. Admin credentials stay local. No login required. The same npm package is also a command line (npx mdshare-mcp --help).",
-  "version": "1.8.3",
+  "version": "1.8.4",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "mdshare-mcp",
-      "version": "1.8.3",
+      "version": "1.8.4",
       "transport": [
         "stdio"
       ]
