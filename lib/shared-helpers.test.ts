@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { safeGet, safeSet, safeRemove, safeGetJson } from "./storage.ts";
+import { safeGet, safeSet, safeRemove } from "./storage.ts";
 import { apiUrl } from "./api-url.ts";
 import { permissionBadgeClass } from "./permission-style.ts";
 
@@ -11,20 +11,15 @@ test("storage helpers return the fallback instead of throwing when storage is bl
   assert.equal(safeGet("k"), null);
   assert.doesNotThrow(() => safeSet("k", "v"));
   assert.doesNotThrow(() => safeRemove("k"));
-  assert.deepEqual(safeGetJson("k", []), []);
 });
 
-test("storage helpers work, and bad JSON falls back", () => {
+test("storage helpers work", () => {
   const m = new Map<string, string>();
   (globalThis as { localStorage?: unknown }).localStorage = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
   safeSet("a", "1");
   assert.equal(safeGet("a"), "1");
   safeRemove("a");
   assert.equal(safeGet("a"), null);
-  safeSet("j", "{not json");
-  assert.deepEqual(safeGetJson("j", { ok: true }), { ok: true });
-  safeSet("j", '{"x":2}');
-  assert.deepEqual(safeGetJson("j", {}), { x: 2 });
 });
 
 test("storage helpers are safe when there is no localStorage at all", () => {

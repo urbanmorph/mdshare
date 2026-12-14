@@ -32,13 +32,3 @@ export function safeRemove(key: string): void {
   }
 }
 
-/** The stored JSON value, or `fallback` when it is missing, unreadable or not JSON. */
-export function safeGetJson<T>(key: string, fallback: T): T {
-  const raw = safeGet(key);
-  if (raw === null) return fallback;
-  try {
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
-}

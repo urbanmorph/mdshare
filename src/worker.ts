@@ -18,6 +18,7 @@ import { isSessionGone, logUrl } from "../lib/ws-errors";
 import { LINK_HEADER, LINK_EXPIRES_HEADER, DOC_EXPIRES_HEADER } from "../lib/broadcast";
 import { handleMcp } from "../lib/hosted-mcp";
 import { checkRateLimit } from "../lib/rate-limit";
+import { clientIp } from "../lib/request";
 import { ROOM_ID, clientOf } from "../lib/room";
 import { roomRestarting } from "../lib/room-stub";
 export { DocumentWebSocket, AgentRoom };
@@ -44,7 +45,7 @@ export function createExports(manifest: SSRManifest) {
         // The hosted MCP server (lib/hosted-mcp.ts): document reads and agent rooms. Its calls go to the API in-process,
         // so a share key never appears in a request URL that Cloudflare logs.
         if (url.pathname === "/mcp") {
-          const ip = request.headers.get("cf-connecting-ip") || "unknown";
+          const ip = clientIp(request);
           return handleMcp(request, {
             // generous: claude.ai and ChatGPT connectors call from shared IPs, so one IP is many people
             allow: () => checkRateLimit(ip, "mcp", { max: 300, windowSec: 60 }).allowed,
@@ -68,7 +69,7 @@ export function createExports(manifest: SSRManifest) {
         // first message, so the URL carries none.
         const live = /^\/api\/rooms\/([^/]+)\/live$/.exec(url.pathname);
         if (live && request.headers.get("Upgrade") === "websocket") {
-          const ip = request.headers.get("cf-connecting-ip") || "unknown";
+          const ip = clientIp(request);
           if (!checkRateLimit(ip, "room-live", { max: 60, windowSec: 60 }).allowed) {
             return Response.json({ error: "Too many requests" }, { status: 429 });
           }

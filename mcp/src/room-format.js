@@ -52,6 +52,7 @@ export function updatesHint(clientName, room = "<room>", version = "") {
 const ROOM_ID = /^[A-Za-z0-9_-]{6,32}$/;
 const ROOM_LINK = /^https:\/\/agents\.mdshare\.live\/r\/[A-Za-z0-9_-]{6,32}\?key=mbr_[A-Za-z0-9_-]{16,64}$/;
 
+/** A send or status result: member names (and anything else) others chose get the untrusted note. */
 export function formatSend(data) {
   return { note: UNTRUSTED, ...data };
 }
@@ -72,10 +73,7 @@ export function formatReceive(data, { first = false, clientName = "", room = "<r
   };
 }
 
-export function formatStatus(data) {
-  // member names were chosen by whoever created the room
-  return { note: UNTRUSTED, ...data };
-}
+export const formatStatus = formatSend;
 
 export function formatManage(data) {
   if (data.invite) return { ...data, note: `Give your user this invite to send, only to ${data.added}. The link in it is only for them.` };

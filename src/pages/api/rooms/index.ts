@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { nanoid } from "nanoid";
 import { getDB, rateLimitSalt } from "../../../../lib/db";
-import { readJson, rateLimit } from "../../../../lib/request";
+import { readJson, rateLimit, clientIp } from "../../../../lib/request";
 import { checkDurableRateLimit, rateLimitResponse } from "../../../../lib/rate-limit";
 import { generateMemberKey, hashToken } from "../../../../lib/tokens";
 import { parseCreate, roomUrl, roomInvite } from "../../../../lib/room";
@@ -23,7 +23,7 @@ export const POST: APIRoute = async ({ request }) => {
   const limited = rateLimit(request, "room-create", PER_MINUTE);
   if (limited) return limited;
   const db = getDB();
-  const ip = request.headers.get("cf-connecting-ip") || "unknown";
+  const ip = clientIp(request);
   const daily = await checkDurableRateLimit(db, ip, "room-create-daily", PER_DAY, rateLimitSalt());
   if (!daily.allowed) return rateLimitResponse(daily);
 

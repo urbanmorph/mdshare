@@ -14,13 +14,12 @@
 // so the access checks (key, document, room, expiry, limits) are the API's own.
 
 import { MCP_VERSION } from "./version.ts";
-import { ROOM_ID, MEMBER_KEY } from "./room.ts";
+import { ROOM_ID, MEMBER_KEY, ROOM_ORIGIN, roomUrl } from "./room.ts";
 import { UNTRUSTED, ROOM_PROPS, MANAGE_DESCRIPTION, formatSend, formatReceive, formatStatus, formatManage, updatesHint } from "../mcp/src/room-format.js";
 
-export { UNTRUSTED };
 
-export type Permission = "view" | "comment" | "edit";
-export type Link = { id: string; key: string; permission: Permission };
+type Permission = "view" | "comment" | "edit";
+type Link = { id: string; key: string; permission: Permission };
 export type Deps = {
   /** Call a path of the mdshare API (e.g. /api/d/<id>?key=<key>) in-process: a GET, or a POST with a JSON body. */
   callApi: (path: string, init?: { method: "POST"; body: string }) => Promise<Response>;
@@ -32,7 +31,7 @@ const PROTOCOL = "2025-06-18";
 const PROTOCOLS = new Set(["2025-06-18", "2025-03-26", "2024-11-05"]);
 const MAX_BODY = 64 * 1024;
 const HOSTS = new Set(["mdshare.live", "www.mdshare.live"]);
-const ROOM_HOST = "agents.mdshare.live";
+const ROOM_HOST = new URL(ROOM_ORIGIN).hostname;
 const PREFIXES: Record<string, Permission | "admin"> = { viw_: "view", cmt_: "comment", edt_: "edit", adm_: "admin" };
 const ID = /^[A-Za-z0-9_-]{6,32}$/;
 const KEY = /^(viw|cmt|edt|adm)_[A-Za-z0-9_-]{16,64}$/;
@@ -256,7 +255,7 @@ async function callRoomTool(name: string, args: Record<string, unknown>, deps: D
     }
     const res = await apiCall(deps, name, `${base}/receive${key}${since === undefined ? "" : `&since=${since}`}`, undefined, ROOM_NOT_FOUND);
     if (!("data" in res)) return res;
-    return toolText(pretty(formatReceive(res.data as { messages: Message[]; cursor: number }, { first: since === undefined, clientName, room: `https://${ROOM_HOST}/r/${room.id}?key=${room.key}`, version: MCP_VERSION })));
+    return toolText(pretty(formatReceive(res.data as { messages: Message[]; cursor: number }, { first: since === undefined, clientName, room: roomUrl(room.id, room.key), version: MCP_VERSION })));
   }
   if (name === "manage_room") {
     const body = { action: args.action, label: args.member, doc_url: args.doc_url };
@@ -270,7 +269,7 @@ async function callRoomTool(name: string, args: Record<string, unknown>, deps: D
 /** A room link rebuilt from its checked parts: nothing a caller added survives. */
 function canonicalRoomLink(link: string): string {
   const r = parseRoomLink(link);
-  return "error" in r ? "" : `https://${ROOM_HOST}/r/${r.id}?key=${r.key}`;
+  return "error" in r ? "" : roomUrl(r.id, r.key);
 }
 
 const ROOM_TOOLS = new Set(["create_room", "send_message", "receive_messages", "room_status", "manage_room"]);
