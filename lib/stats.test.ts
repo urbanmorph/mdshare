@@ -12,6 +12,7 @@ test("stats include the agent rooms' usage counts, grouped", async () => {
   await incrementStat(db, "room_messages_confirmed", 9);
   await incrementStat(db, "room_messages_expired", 1);
   await incrementStat(db, "room_calls_chatgpt", 4);
+  await incrementStat(db, "room_calls_antigravity", 2);
   await incrementStat(db, "documents_created", 5);
   const s = await getStats(db);
   assert.equal(s.documents_created, 5);
@@ -22,7 +23,7 @@ test("stats include the agent rooms' usage counts, grouped", async () => {
     delivery_rate: 0.9,
     hop_limit_trips: 0,
     throttled_calls: 0,
-    calls_by_app: { claude: 0, chatgpt: 4, codex: 0, cursor: 0, other: 0 },
+    calls_by_app: { claude: 0, chatgpt: 4, codex: 0, cursor: 0, antigravity: 2, gemini: 0, other: 0 },
   });
 });
 
