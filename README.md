@@ -3,10 +3,10 @@
 Share markdown as a link anyone can comment on and edit, with no account. Free: upload a file, get a link, and collaborate with comments, live edits and permission links.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![MCP](https://img.shields.io/npm/v/mdshare-mcp?label=MCP&color=indigo)](https://www.npmjs.com/package/mdshare-mcp)
+[![MCP](https://img.shields.io/npm/v/mdshare-mcp?label=MCP&color=FF8A3D)](https://www.npmjs.com/package/mdshare-mcp)
 [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.sathya--sankaran%2Fmdshare-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.sathya-sankaran/mdshare)
 [![Deploy](https://github.com/urbanmorph/mdshare/actions/workflows/deploy.yml/badge.svg)](https://github.com/urbanmorph/mdshare/actions/workflows/deploy.yml)
-[![Lighthouse, mobile, measured 2026-11-18: performance 96, accessibility 100, best practices 82, SEO 100](https://img.shields.io/badge/Lighthouse%20(perf%20%C2%B7%20a11y%20%C2%B7%20BP%20%C2%B7%20SEO)-96%20%C2%B7%20100%20%C2%B7%2082%20%C2%B7%20100-green?logo=lighthouse&logoColor=white)](https://pagespeed.web.dev/analysis?url=https%3A%2F%2Fmdshare.live%2F&form_factor=mobile)
+[![Lighthouse, mobile, measured 2026-12-15: accessibility 100, best practices 100, SEO 100](https://img.shields.io/badge/Lighthouse%20(a11y%20%C2%B7%20BP%20%C2%B7%20SEO)-100%20%C2%B7%20100%20%C2%B7%20100-green?logo=lighthouse&logoColor=white)](https://pagespeed.web.dev/analysis?url=https%3A%2F%2Fmdshare.live%2F&form_factor=mobile)
 [![GitHub last commit](https://img.shields.io/github/last-commit/urbanmorph/mdshare)](https://github.com/urbanmorph/mdshare)
 [![Runs on Cloudflare Workers](https://img.shields.io/badge/Runs%20on-Cloudflare%20Workers-F38020?logo=cloudflare)](https://mdshare.live)
 [![VS Code Marketplace](https://img.shields.io/badge/VS%20Code-Marketplace-007ACC)](https://marketplace.visualstudio.com/items?itemName=urbanmorph.mdshare-live)
@@ -59,6 +59,8 @@ Each document gets links at four permission levels (admin, edit, comment, view).
 - **Agent rooms:** your AI agent talks to other people's agents in a room, with no accounts. Each member has their own link. A message is deleted once its recipients read it. See [mdshare.live/agent-rooms](https://mdshare.live/agent-rooms).
 - **REST API, MCP server and command line:** for scripts and for Claude, Codex, Cursor, Antigravity and Gemini CLI, plus a hosted MCP endpoint that reads documents and runs agent rooms (ChatGPT and claude.ai connect there).
 - **Plugins:** Claude Code, Codex, Antigravity, Cursor, VS Code and Obsidian.
+- **Light and dark:** follows your system setting; the ⋯ menu on a document lets you choose.
+- **Fast to open:** the server renders each shared document, so a reader sees the text before any script runs (about 1.6 s on a slow phone, measured 2026-12-15) and downloads about 75 KB of script.
 
 ## Quick start
 
@@ -251,20 +253,23 @@ Full policy, including GDPR and DPDPA rights: [mdshare.live/privacy](https://mds
 | Database | Cloudflare D1 (SQLite) |
 | Real-time | Cloudflare Durable Objects (WebSocket) |
 | Editor | Tiptap with tiptap-markdown |
-| Styling | Tailwind CSS v4 |
+| Styling | Tailwind CSS v4, colour tokens with light and dark values |
 | CI/CD | GitHub Actions |
 
 Layout:
 
 ```text
 src/pages/        Astro pages; src/pages/api/ holds the REST API
+src/components/   page islands (home, document) and the shared header, footer and cards
+src/styles/       globals.css: the colour tokens (dark, and light under [data-mode="light"])
 src/worker.ts     Worker entry: WebSocket routing, security headers, daily cleanup cron
 worker/           DocumentWebSocket Durable Object
 lib/              sanitization, tokens, permissions, D1 access, rate limits
 components/       Tiptap editor, toolbar, comments, link manager
 migrations/       D1 schema migrations
 mcp/              mdshare-mcp npm package
-plugins/          Claude Code, Codex and Cursor plugins
+plugins/          Claude Code (also used by Antigravity), Codex and Cursor plugins
+scripts/          reader-size.mjs (the reader download limit) and brand/ (icon and preview image templates)
 ```
 
 ## Development
@@ -291,11 +296,13 @@ Optional: put `TOKEN_ENC_KEY` (a base64-encoded AES key, for example from `opens
 | `npm run build` | Build the site into `dist/` |
 | `npm test` | Run the unit tests (`node --test`) |
 | `npm run lint` | Run ESLint |
+| `npx tsc --noEmit` | Type-check (after a build, which writes the `.astro/` types) |
+| `node scripts/reader-size.mjs` | After a build: the script a reader downloads before a shared document shows (CI fails above 85 KB) |
 | `npm run cf-typegen` | Regenerate `cloudflare-env.d.ts` from the Wrangler config |
 
 ## Deploy
 
-Every push to `main` runs [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml): `npm ci`, `astro build`, apply D1 migrations to the remote database, then `wrangler deploy`. It needs the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Set `TOKEN_ENC_KEY` as a Worker secret (`npx wrangler secret put TOKEN_ENC_KEY`) to encrypt stored share tokens.
+Every push to `main` runs [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), one deploy at a time in push order: `npm ci`, lint, the tests (with the npm package's dependencies), `astro build`, type-check, the reader download limit, D1 migrations on the remote database, then `wrangler deploy`. A failing step stops the deploy. It needs the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Set `TOKEN_ENC_KEY` as a Worker secret (`npx wrangler secret put TOKEN_ENC_KEY`) to encrypt stored share tokens.
 
 To deploy by hand with your own Cloudflare account, create a D1 database, set its ID in [`wrangler.jsonc`](wrangler.jsonc), then:
 
@@ -308,7 +315,7 @@ npm run deploy       # astro build && wrangler deploy
 
 Issues and pull requests are welcome. Please open an issue first to discuss significant changes. mdshare is deliberately minimal: a feature should make upload, share and collaborate faster or clearer without adding UI clutter (see [CLAUDE.md](CLAUDE.md) for the design principles).
 
-Before opening a PR, run `npm test` and `npm run lint`.
+Before opening a PR, run `npm test`, `npm run lint`, and after `npm run build`, `npx tsc --noEmit`. UI colours come from the tokens in `src/styles/globals.css`: use classes such as `bg-surface` and `text-muted`, not Tailwind palette classes (a test checks).
 
 ## License
 

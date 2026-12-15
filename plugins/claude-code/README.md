@@ -39,7 +39,7 @@ No accounts. The link is the auth. Don't paste anything sensitive.
 
 ## Underlying MCP server
 
-`npx -y mdshare-mcp` — published to npm, registered in the official MCP Registry as `io.github.sathya-sankaran/mdshare`.
+`mdshare-mcp`, published to npm and registered in the official MCP Registry as `io.github.sathya-sankaran/mdshare`. The plugin runs one exact version, pinned in [`.mcp.json`](.mcp.json) to the version tested with it; a plugin update moves it to the next.
 
 ## Links
 
