@@ -1,4 +1,4 @@
-const PREFIX = "Updated — ";
+const PREFIX = "Updated: ";
 
 /**
  * Prefix the tab title with "Updated — " for a moment when someone else's edit arrives.

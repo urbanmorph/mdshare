@@ -17,15 +17,15 @@ const faqs: Faq[] = [
   },
   {
     q: "How do I share pandoc output as a link?",
-    a: "Same pattern as markitdown — pipe pandoc's output into the same endpoint. GitHub-flavored markdown (<code>-t gfm</code>) round-trips most cleanly. <a href=\"#pandoc\">Full example above</a>.",
+    a: "Same pattern as markitdown: pipe pandoc's output into the same endpoint. GitHub-flavored markdown (<code>-t gfm</code>) round-trips most cleanly. <a href=\"#pandoc\">Full example above</a>.",
   },
   {
     q: "Does mdshare convert PDF or DOCX?",
-    a: "No — by design. Use markitdown or pandoc upstream. mdshare is the sharing layer; it accepts markdown only. This keeps the service tiny, fast, and free.",
+    a: "No, by design. Use markitdown or pandoc upstream. mdshare is the sharing layer; it accepts markdown only. This keeps the service tiny, fast, and free.",
   },
   {
     q: "Can my AI agent do the convert-and-share in one step?",
-    a: "Yes. Install <code>npx -y mdshare-mcp@latest</code> once and your agent can call <code>upload_markdown</code> with a <code>file_path</code> argument — the markdown never enters the conversation context. <a href=\"#ai\">Full setup above</a>.",
+    a: "Yes. Install <code>npx -y mdshare-mcp@latest</code> once and your agent can call <code>upload_markdown</code> with a <code>file_path</code> argument, so the markdown never enters the conversation context. <a href=\"#ai\">Full setup above</a>.",
   },
   {
     q: "What about images and other binaries?",
@@ -37,7 +37,7 @@ const faqs: Faq[] = [
   },
   {
     q: "Can I edit after uploading?",
-    a: "Yes — the create response includes an <code>admin_url</code> for editing in the browser, plus an <code>edit_key</code> if you want to PUT or PATCH from your script. Re-running markitdown and pushing a PATCH is a common loop for documents that change underneath you.",
+    a: "Yes. The create response includes an <code>admin_url</code> for editing in the browser, plus an <code>edit_key</code> if you want to PUT or PATCH from your script. Re-running markitdown and pushing a PATCH is a common loop for documents that change underneath you.",
   },
 ];
 ---
@@ -49,7 +49,7 @@ const faqs: Faq[] = [
       <p class="lead">
         <strong>markitdown</strong> and <strong>pandoc</strong> turn anything into markdown.
         <strong>mdshare</strong> turns markdown into a link. Together they cover the full path
-        from "PDF on disk" to "URL in someone's inbox" — no login, no account, no upload UI.
+        from "PDF on disk" to "URL in someone's inbox": no login, no account, no upload UI.
       </p>
 
       <p>
@@ -69,7 +69,7 @@ const faqs: Faq[] = [
         images. Install it with <code>pip install markitdown[all]</code>.
       </p>
 
-      <p>One-liner — convert and share:</p>
+      <p>One line to convert and share:</p>
 
       <pre><code>{`markitdown report.pdf | curl -X POST \\
     -H "Content-Type: text/markdown" \\
@@ -77,7 +77,7 @@ const faqs: Faq[] = [
     https://mdshare.live/api/documents`}</code></pre>
 
       <p>The response is JSON with a <code>share_url</code> field. Open it, send it to a teammate,
-        paste it into Slack — that's the whole flow.</p>
+        paste it into Slack. That's the whole flow.</p>
 
       <p>If you want the URL extracted directly:</p>
 
@@ -93,7 +93,7 @@ const faqs: Faq[] = [
       <p>
         <a href="https://pandoc.org" target="_blank" rel="noopener">pandoc</a>
         handles a wider format matrix (LaTeX, EPUB, RST, OPML, org-mode, Jupyter notebooks, and
-        more). Use GitHub-flavored markdown as the output target — it round-trips cleanly through
+        more). Use GitHub-flavored markdown as the output target; it round-trips cleanly through
         mdshare's renderer.
       </p>
 
@@ -117,7 +117,7 @@ const faqs: Faq[] = [
 
       <p>
         <a href="https://github.com/docling-project/docling" target="_blank" rel="noopener">Docling</a>
-        (IBM) is purpose-built for RAG pipelines — PDF, DOCX, PPTX, HTML, images, with strong
+        (IBM) is purpose-built for RAG pipelines: PDF, DOCX, PPTX, HTML, images, with strong
         table and layout recovery. Install with <code>pip install docling</code>.
       </p>
 
@@ -131,7 +131,7 @@ const faqs: Faq[] = [
 
       <p>
         <a href="https://github.com/datalab-to/marker" target="_blank" rel="noopener">Marker</a>
-        is the go-to PDF→markdown converter for LLM ingestion — fast, accurate on math and
+        is the go-to PDF→markdown converter for LLM ingestion: fast, accurate on math and
         tables, GPU-accelerated. Install with <code>pip install marker-pdf</code>.
       </p>
 
@@ -145,7 +145,7 @@ const faqs: Faq[] = [
 
       <p>
         <a href="https://www.firecrawl.dev" target="_blank" rel="noopener">Firecrawl</a>
-        scrapes any URL and returns clean markdown — strips nav, ads, and boilerplate. Useful for
+        scrapes any URL and returns clean markdown, without nav, ads and boilerplate. Useful for
         turning a blog post or doc page into a shareable artifact you can annotate.
       </p>
 
@@ -162,7 +162,7 @@ const faqs: Faq[] = [
 
       <p>
         <a href="https://jina.ai/reader" target="_blank" rel="noopener">Jina Reader</a>
-        is a free URL→markdown service — prefix any URL with <code>r.jina.ai/</code> and you get
+        is a free URL→markdown service: prefix any URL with <code>r.jina.ai/</code> and you get
         clean markdown back. No API key needed for basic use.
       </p>
 
@@ -187,7 +187,7 @@ const faqs: Faq[] = [
         Then ask the agent to convert and share. It runs <code>markitdown</code>,
         <code>pandoc</code>, <code>docling</code>, or <code>marker</code> via shell, then calls
         <code>upload_markdown</code> with a
-        <code>file_path</code> argument — the markdown never enters the conversation context, so
+        <code>file_path</code> argument, so the markdown never enters the conversation context, so
         a 200-page PDF costs the same tokens as a haiku.
       </p>
 
@@ -199,7 +199,7 @@ const faqs: Faq[] = [
       <h2 id="why">Why split conversion and sharing?</h2>
 
       <p>
-        markitdown and pandoc are both excellent at what they do — there's no good reason to
+        markitdown and pandoc are both excellent at what they do; there's no good reason to
         rebuild conversion server-side, and plenty of reasons not to (MIME parsing, security
         surface, format drift). mdshare's job ends and begins at "here's some markdown, give me
         a link." Keeping the layers separate means each one stays small and the pipe between them
@@ -207,9 +207,9 @@ const faqs: Faq[] = [
       </p>
 
       <p>
-        The same logic runs in reverse — if you already have markdown, mdshare doesn't care where
+        The same logic runs in reverse: if you already have markdown, mdshare doesn't care where
         it came from. Hand-written, generated by an LLM, exported from Notion or Obsidian, piped
-        out of pandoc — same endpoint, same response shape, same shareable link.
+        out of pandoc: same endpoint, same response shape, same shareable link.
       </p>
       </Card>
     </div>

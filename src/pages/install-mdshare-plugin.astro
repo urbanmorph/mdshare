@@ -26,7 +26,7 @@ const faqs: Faq[] = [
   },
   {
     q: "Can I use the plugin and a manual MCP config at the same time?",
-    a: "You can, but you don't need to. The plugin includes the same MCP server you'd configure manually. If you have both, you may end up with two registrations of the same MCP server in Claude Code — remove the manual one with <code>claude mcp remove mdshare</code>.",
+    a: "You can, but you don't need to. The plugin includes the same MCP server you'd configure manually. If you have both, you may end up with two registrations of the same MCP server in Claude Code; remove the manual one with <code>claude mcp remove mdshare</code>.",
   },
   {
     q: "What permissions does the plugin require?",
@@ -60,7 +60,7 @@ const faqs: Faq[] = [
 /plugin install mdshare@urbanmorph`}</code></pre>
         <p>That installs:</p>
         <ul>
-          <li>The mdshare MCP server — 23 tools for uploading, reading, editing, commenting on, and versioning markdown documents, and for agent rooms</li>
+          <li>The mdshare MCP server: 23 tools for uploading, reading, editing, commenting on, and versioning markdown documents, and for agent rooms</li>
           <li>A skill (<code>mdshare-tools</code>) that activates Claude on natural-language requests</li>
         </ul>
       </Card>
@@ -93,7 +93,7 @@ agy plugin install ./mdshare/plugins/claude-code`}</code></pre>
 
       <Card>
         <h2 id="cursor">Cursor</h2>
-        <p>Listed on <a href="https://cursor.directory/plugins/mdshare">Cursor Directory</a> — click <strong>Add to Cursor</strong> on the listing page to install in one step.</p>
+        <p>Listed on <a href="https://cursor.directory/plugins/mdshare">Cursor Directory</a>: click <strong>Add to Cursor</strong> on the listing page to install in one step.</p>
         <p>Same MCP server, same 23 tools, same <code>mdshare-tools</code> skill as the Claude Code plugin. The skill activates on phrases like "share this markdown" or "give me a comment link for this doc".</p>
         <p><strong>Manual install (skip the directory):</strong> add to <code>~/.cursor/mcp.json</code>:</p>
         <pre><code>{LOCAL_SERVER_CONFIG}</code></pre>
@@ -104,7 +104,7 @@ agy plugin install ./mdshare/plugins/claude-code`}</code></pre>
     <div class="mt-5 grid gap-5 lg:grid-cols-3">
       <Card>
         <h2 id="how-to-use">How to use it</h2>
-        <p>Just talk to Claude naturally — the skill triggers on phrases like:</p>
+        <p>Just talk to Claude naturally; the skill triggers on phrases like:</p>
         <ul>
           <li>"share this markdown with me"</li>
           <li>"send this doc to my designer for feedback"</li>
@@ -117,14 +117,14 @@ agy plugin install ./mdshare/plugins/claude-code`}</code></pre>
       <Card>
         <h2 id="why-plugin">Why a plugin instead of raw MCP config?</h2>
         <p>
-          You can absolutely use mdshare via raw MCP config — see the
+          You can absolutely use mdshare via raw MCP config; see the
           <a href="/share-markdown-with-ai">manual setup guide</a>.
           Same underlying server, same 23 tools. The plugin adds:
         </p>
         <ul>
-          <li><strong>One-command install</strong> — no editing JSON config files</li>
-          <li><strong>The skill layer</strong> — Claude proactively reaches for mdshare on natural-language requests, instead of waiting to be told which tool to use</li>
-          <li><strong>Tested versions</strong> — the plugin runs one exact, tested version of the server; <code>claude plugin update</code> moves you to the next</li>
+          <li><strong>One-command install</strong>: no editing JSON config files</li>
+          <li><strong>The skill layer</strong>: Claude proactively reaches for mdshare on natural-language requests, instead of waiting to be told which tool to use</li>
+          <li><strong>Tested versions</strong>: the plugin runs one exact, tested version of the server; <code>claude plugin update</code> moves you to the next</li>
         </ul>
       </Card>
 
