@@ -1,7 +1,7 @@
 
 import { useEditor, EditorContent } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Toolbar } from "./toolbar";
 import { promptForLink } from "./toolbar-state";
 import { editorExtensions, getMarkdown } from "./extensions";
@@ -37,6 +37,8 @@ export function TiptapEditor({
   isAdmin,
   onRequestComment,
 }: TiptapEditorProps) {
+  // The editor's scroll area: the Comment bubble keeps inside it, so it never covers the toolbar.
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const saverRef = useRef<ReturnType<typeof createDebouncedSave> | null>(null);
 
   const editor = useEditor({
@@ -149,11 +151,14 @@ export function TiptapEditor({
   return (
     <div className="flex flex-col flex-1 min-h-0">
       {editable && <Toolbar editor={editor} isAdmin={isAdmin} />}
-      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-4 sm:p-6">
+      <div ref={setScroller} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-4 sm:p-6">
         <EditorContent editor={editor} />
-        {onRequestComment && (
+        {onRequestComment && scroller && (
           <BubbleMenu
             editor={editor}
+            // Above the selection, or below it when the toolbar leaves no room: the boundary is the
+            // scroll area under the toolbar, not the page.
+            options={{ placement: "top", flip: { boundary: scroller, padding: 8 }, shift: { boundary: scroller, padding: 8 } }}
             shouldShow={({ editor: e }) => {
               const { from, to, empty } = e.state.selection;
               if (empty || from === to) return false;
