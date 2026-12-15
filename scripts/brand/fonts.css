@@ -1,0 +1,3 @@
+/* The site's own fonts, loaded from public/fonts, so the images match the pages. */
+@font-face { font-family: "Geist"; font-weight: 100 900; src: url("../../public/fonts/Geist-Variable.woff2") format("woff2"); }
+@font-face { font-family: "Geist Mono"; font-weight: 100 900; src: url("../../public/fonts/GeistMono-Variable.woff2") format("woff2"); }

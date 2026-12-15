@@ -134,15 +134,17 @@ export function buildCardSvg({ lines, titleFamily, dir, script, fontSize = 68 }:
   const title = lines
     .map(
       (ln, i) =>
-        `<text x="${x}" y="${baseline + i * lh}" text-anchor="${anchor}" direction="${dir}"${wsAttr} font-family="'${titleFamily}','Noto Sans'" font-size="${fontSize}" font-weight="700" fill="#fafafa">${escapeXml(ln)}</text>`
+        `<text x="${x}" y="${baseline + i * lh}" text-anchor="${anchor}" direction="${dir}"${wsAttr} font-family="'${titleFamily}','Noto Sans'" font-size="${fontSize}" font-weight="700" fill="#F7F5EF">${escapeXml(ln)}</text>`
     )
     .join("");
   return (
     `<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">` +
-    `<rect width="${W}" height="${H}" fill="#0a0a0a"/>` +
-    `<text x="${padX}" y="120" font-family="'Noto Sans'" font-size="34" font-weight="700" fill="#a3a3a3">mdshare</text>` +
+    // The orange theme's colours (globals.css): background, "md" + orange "share", muted footer.
+    `<rect width="${W}" height="${H}" fill="#0C0C0A"/>` +
+    `<text x="${padX}" y="120" font-family="'Noto Sans'" font-size="34" font-weight="700"><tspan fill="#F7F5EF">md</tspan><tspan fill="#FF8A3D">share</tspan></text>` +
     title +
-    `<text x="${padX}" y="${H - 70}" font-family="'Noto Sans'" font-size="26" fill="#737373">shared via mdshare</text>` +
+    `<text x="${padX}" y="${H - 70}" font-family="'Noto Sans'" font-size="26" fill="#9C988C">shared via mdshare</text>` +
+    `<rect y="${H - 10}" width="${W}" height="10" fill="#FF8A3D"/>` +
     `</svg>`
   );
 }

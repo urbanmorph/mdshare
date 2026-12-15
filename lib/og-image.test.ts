@@ -66,7 +66,7 @@ test("card SVG has the frame, wordmark, footer, and each title line", () => {
   const svg = buildCardSvg({ lines: ["Hello", "World"], titleFamily: "Noto Sans", dir: "ltr", script: "latin" });
   assert.ok(svg.startsWith("<svg"));
   assert.ok(svg.includes("</svg>"));
-  assert.ok(svg.includes(">mdshare</text>"));
+  assert.ok(svg.includes(">md</tspan>") && svg.includes(">share</tspan></text>"), "the wordmark, as md + share");
   assert.ok(svg.includes(">shared via mdshare</text>"));
   assert.ok(svg.includes(">Hello</text>"));
   assert.ok(svg.includes(">World</text>"));

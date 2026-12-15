@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<!-- The site's preview image (public/og.png), 1200 x 630, orange theme.
+     To make it: open this file in a browser at 1200 x 630 and take a screenshot of the page.
+     scripts/brand/README.md lists every image and its size. -->
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="fonts.css">
+<style>
+  html, body { margin: 0; }
+  body { width: 1200px; height: 630px; box-sizing: border-box; padding: 64px 80px; background: #0C0C0A; color: #E8E6DF;
+         font-family: "Geist", system-ui, sans-serif; display: flex; flex-direction: column; justify-content: space-between; position: relative; }
+  .mark { font: 700 40px "Geist Mono", monospace; color: #F7F5EF; letter-spacing: -0.01em; }
+  .mark span { color: #FF8A3D; }
+  h1 { margin: 0; font: 700 84px/1.05 "Geist Mono", monospace; letter-spacing: -0.03em; color: #F7F5EF; }
+  p { margin: 22px 0 0; font-size: 32px; line-height: 1.35; color: #9C988C; max-width: 900px; }
+  .chips { display: flex; gap: 14px; }
+  .chip { font: 500 22px "Geist Mono", monospace; padding: 10px 18px; border-radius: 10px; border: 1px solid #2A2925; background: #13130F; color: #D6D3CA; }
+  .chip.hot { border-color: #5A3216; background: #2E1A0E; color: #FFC299; }
+  .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 10px; background: #FF8A3D; }
+</style>
+</head>
+<body>
+  <div class="mark">md<span>share</span></div>
+  <div>
+    <h1>Share markdown.<br>Get a link.</h1>
+    <p>No login. Anyone with the link can read, comment or edit.</p>
+  </div>
+  <div class="chips">
+    <span class="chip">Claude · ChatGPT · Codex · Cursor</span>
+    <span class="chip hot">Agent rooms</span>
+  </div>
+  <div class="bar"></div>
+</body>
+</html>
