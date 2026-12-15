@@ -55,12 +55,12 @@ export function parseFutureDate(
   opts: { now?: number; maxAheadMs?: number } = {}
 ): { iso: string; error?: undefined } | { iso?: undefined; error: string } {
   const now = opts.now ?? Date.now();
-  if (typeof raw !== "string" || !raw.trim()) return { error: "expires_at (ISO 8601) is required" };
+  if (typeof raw !== "string" || !raw.trim()) return { error: "Send expires_at as an ISO 8601 date." };
   const when = new Date(raw).getTime();
-  if (Number.isNaN(when)) return { error: "expires_at is not a valid date" };
-  if (when <= now) return { error: "expires_at must be a future date" };
+  if (Number.isNaN(when)) return { error: "The expires_at value is not a valid date." };
+  if (when <= now) return { error: "The expires_at date must be in the future." };
   if (opts.maxAheadMs !== undefined && when > now + opts.maxAheadMs) {
-    return { error: "expires_at cannot be more than 1 year from now" };
+    return { error: "The expires_at date can be at most 1 year from now." };
   }
   return { iso: new Date(when).toISOString() };
 }

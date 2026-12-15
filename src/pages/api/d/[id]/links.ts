@@ -30,7 +30,7 @@ export const POST: APIRoute = async ({ request, params }) => {
     );
   }
   if (body.label != null && typeof body.label !== "string") {
-    return Response.json({ error: "label must be a string" }, { status: 400 });
+    return Response.json({ error: "The label must be text." }, { status: 400 });
   }
   const label = body.label || null;
   const tooBig = tooLong([["label", label, LIMITS.label]]);

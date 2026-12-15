@@ -73,13 +73,13 @@ export async function roomRequest(room: Room, roomId: string, request: Request, 
     if (action === "receive" || action === "wait") {
       const raw = url.searchParams.get("since");
       const since = raw === null || raw === "" ? 0 : Number(raw);
-      if (!Number.isSafeInteger(since) || since < 0) return json({ error: "since must be a cursor from an earlier receive" }, 400);
+      if (!Number.isSafeInteger(since) || since < 0) return json({ error: "The since value must be a cursor from an earlier receive." }, 400);
       const got = room.receive(me, since, now);
       if (action === "receive" || got.messages.length || got.expired.length || !effects.waitFor) return json(got);
       // nothing yet: wait for a message to this member (the Durable Object wakes us), then look again
       const secs = url.searchParams.get("seconds");
       const asked = secs === null || secs === "" ? WAIT_MAX_MS / 1000 : Number(secs);
-      if (!Number.isFinite(asked) || asked <= 0) return json({ error: "seconds must be a number above 0" }, 400);
+      if (!Number.isFinite(asked) || asked <= 0) return json({ error: "The seconds value must be a number above 0." }, 400);
       const waited_ms = await effects.waitFor(me.idx, Math.min(asked * 1000, WAIT_MAX_MS));
       // closed, or this member removed, while waiting
       if (waited_ms === null || !(await memberOf(room, request.headers.get("x-room-key")))) return notFound();
@@ -91,9 +91,9 @@ export async function roomRequest(room: Room, roomId: string, request: Request, 
     if (!b || typeof b !== "object" || Array.isArray(b)) return json({ error: "Invalid JSON body" }, 400);
     if (action === "send") {
       if (b.to !== undefined && b.to !== null && !(Array.isArray(b.to) && b.to.every((t) => typeof t === "string"))) {
-        return json({ error: "to must be a list of member names" }, 400);
+        return json({ error: "The to field must be a list of member names." }, 400);
       }
-      if (b.human !== undefined && typeof b.human !== "boolean") return json({ error: "human must be true or false" }, 400);
+      if (b.human !== undefined && typeof b.human !== "boolean") return json({ error: "The human field must be true or false." }, 400);
       const sent = room.send(me, typeof b.text === "string" ? b.text : "", (b.to as string[] | null) ?? undefined, now, b.human === true);
       effects.delivered(sent.seq);
       return json(sent, 201);
@@ -139,6 +139,6 @@ async function manage(room: Room, me: Member, b: Record<string, unknown>, now: n
       return json({ doc_url: doc.url });
     }
     default:
-      return json({ error: "action must be add_member, remove_member, close_room or set_doc" }, 400);
+      return json({ error: "The action must be add_member, remove_member, close_room or set_doc." }, 400);
   }
 }

@@ -46,7 +46,7 @@ export const PATCH: APIRoute = async ({ request, params }) => {
 
   if (body.label !== undefined) {
     if (body.label !== null && typeof body.label !== "string") {
-      return Response.json({ error: "label must be a string" }, { status: 400 });
+      return Response.json({ error: "The label must be text." }, { status: 400 });
     }
     const tooBig = tooLong([["label", body.label, LIMITS.label]]);
     if (tooBig) return tooBig;

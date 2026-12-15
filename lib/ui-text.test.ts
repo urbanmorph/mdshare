@@ -96,3 +96,21 @@ test("the hosted instructions agree with what the tools return", () => {
   assert.doesNotMatch(src, /It waits until they pick it up/);
   assert.equal((src.match(/receive_messages returns/g) ?? []).length, 1, "the cursor rule, once");
 });
+
+// One style for API errors: each starts with a capital letter, like a sentence. A message about a
+// field names it: "The label must be text", not "label must be a string".
+test("API and room errors start with a capital letter", () => {
+  const files = [
+    ...["documents.ts", "d/[id].ts", "d/[id]/comments.ts", "d/[id]/presence.ts", "d/[id]/links.ts", "d/[id]/expiry.ts", "links/[token].ts"].map((f) => `src/pages/api/${f}`),
+    "lib/request.ts", "lib/commit.ts", "lib/room.ts", "lib/room-api.ts", "lib/hosted-mcp.ts", "lib/authorize.ts",
+  ];
+  const lower: string[] = [];
+  for (const f of files) {
+    const src = read(f);
+    for (const m of src.matchAll(/(?:\berror:\s*|toolError\()\s*["`]([^"`]+)["`]/g)) {
+      // "conflict" is the 409's code word, which clients compare; "mdshare" is always lowercase.
+      if (/^[a-z]/.test(m[1]) && m[1] !== "conflict" && !m[1].startsWith("mdshare")) lower.push(`${f}: ${m[1]}`);
+    }
+  }
+  assert.deepEqual(lower, []);
+});

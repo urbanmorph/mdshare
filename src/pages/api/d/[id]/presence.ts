@@ -19,7 +19,7 @@ export const POST: APIRoute = async ({ request, params }) => {
   const body = await readJson<{ session_id?: unknown; name?: unknown }>(request);
   if (body instanceof Response) return body;
   if (typeof body.session_id !== "string" || !body.session_id) {
-    return Response.json({ error: "session_id required" }, { status: 400 });
+    return Response.json({ error: "Send a session_id." }, { status: 400 });
   }
 
   heartbeat(id, body.session_id.slice(0, 64), authorName(body.name));

@@ -556,7 +556,7 @@ export function parseDocLink(link: unknown): { id: string; key: string; url: str
   if (!m) {
     return typeof link === "string" && /key=adm_/.test(link)
       ? { error: "That is an admin link, which gives full control. Use a view, comment or edit link." }
-      : { error: "doc_url must be an mdshare share link: https://mdshare.live/d/<id>?key=viw_|cmt_|edt_..." };
+      : { error: "The doc_url must be an mdshare share link: https://mdshare.live/d/<id>?key=viw_|cmt_|edt_..." };
   }
   return { id: m[1], key: m[2], url: `https://mdshare.live/d/${m[1]}?key=${m[2]}` };
 }
@@ -575,7 +575,7 @@ export function labelError(name: string): string | null {
 export function parseCreate(body: Record<string, unknown>): { labels: string[]; ttlMs: number; docUrl: string | null } | { error: string } {
   const raw = body.members;
   if (!Array.isArray(raw) || raw.length < ROOM.minMembers || raw.length > ROOM.maxMembers) {
-    return { error: `members must be a list of ${ROOM.minMembers} to ${ROOM.maxMembers} names, you first` };
+    return { error: `The members field must be a list of ${ROOM.minMembers} to ${ROOM.maxMembers} names, you first.` };
   }
   const labels = raw.map((l) => (typeof l === "string" ? l.trim() : ""));
   const bad = labels.map(labelError).find(Boolean);
@@ -587,7 +587,7 @@ export function parseCreate(body: Record<string, unknown>): { labels: string[]; 
     const h = Number(body.message_ttl_hours);
     ttlMs = h * 3_600_000;
     if (!Number.isFinite(h) || ttlMs < ROOM.ttlMinMs || ttlMs > ROOM.ttlMaxMs) {
-      return { error: `message_ttl_hours must be between ${ROOM.ttlMinMs / 3_600_000} and ${ROOM.ttlMaxMs / 3_600_000}` };
+      return { error: `The message_ttl_hours value must be between ${ROOM.ttlMinMs / 3_600_000} and ${ROOM.ttlMaxMs / 3_600_000}.` };
     }
   }
   let docUrl: string | null = null;
