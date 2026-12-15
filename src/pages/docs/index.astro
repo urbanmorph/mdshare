@@ -1,6 +1,7 @@
 ---
 import ContentPage from "../../layouts/ContentPage.astro";
-import { renderDocsHtml } from "../../../lib/docs-content";
+import { docsToc, renderDocsHtml } from "../../../lib/docs-content";
+import PageToc from "../../components/PageToc.astro";
 
 export const prerender = true;
 
@@ -25,13 +26,18 @@ const docsSchema = {
 <ContentPage
   title="API & MCP Documentation — mdshare"
   description="REST API and MCP server for mdshare. Use with Claude, ChatGPT, Codex, Cursor, Antigravity, Gemini or curl."
-  canonical="https://mdshare.live/docs" current="docs"
+  canonical="https://mdshare.live/docs" current="docs" width="wide"
 >
   <script type="application/ld+json" set:html={JSON.stringify(docsSchema)} />
-  <div class="prose-docs docs-md" set:html={renderDocsHtml()} />
-  <div class="flex flex-wrap gap-3 mt-8 pt-8 border-t border-line">
-    <a href="/" class="inline-block px-5 py-2.5 bg-accent-fill hover:bg-accent-fill-hover text-on-accent text-sm font-medium rounded-lg transition-colors no-underline">Try mdshare &rarr;</a>
-    <a href="/share-markdown-with-ai" class="inline-block px-5 py-2.5 bg-surface hover:bg-raised border border-line text-fg-soft text-sm font-medium rounded-lg transition-colors no-underline">Use with Claude / MCP</a>
-    <a href="/about" class="inline-block px-5 py-2.5 bg-transparent hover:bg-surface text-muted hover:text-fg text-sm font-medium rounded-lg transition-colors no-underline">What is mdshare?</a>
+  <div class="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-12">
+    <aside><PageToc items={docsToc()} /></aside>
+    <div class="min-w-0">
+      <div class="prose-docs docs-md docs-wide" set:html={renderDocsHtml()} />
+      <div class="flex flex-wrap gap-3 mt-8 pt-8 border-t border-line">
+        <a href="/" class="inline-block px-5 py-2.5 bg-accent-fill hover:bg-accent-fill-hover text-on-accent text-sm font-medium rounded-lg transition-colors no-underline">Try mdshare &rarr;</a>
+        <a href="/share-markdown-with-ai" class="inline-block px-5 py-2.5 bg-surface hover:bg-raised border border-line text-fg-soft text-sm font-medium rounded-lg transition-colors no-underline">Use with Claude / MCP</a>
+        <a href="/about" class="inline-block px-5 py-2.5 bg-transparent hover:bg-surface text-muted hover:text-fg text-sm font-medium rounded-lg transition-colors no-underline">What is mdshare?</a>
+      </div>
+    </div>
   </div>
 </ContentPage>

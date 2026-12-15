@@ -9,8 +9,8 @@ const LINKS = [
 const LINK = "min-h-6 inline-flex items-center text-sm text-muted hover:text-fg transition-colors";
 ---
 
-<footer class="mt-auto border-t border-line px-4 sm:px-8">
-  <nav aria-label="More pages" class="max-w-5xl mx-auto py-6">
+<footer class="mt-auto border-t border-line">
+  <nav aria-label="More pages" class="max-w-[1360px] mx-auto px-4 sm:px-10 py-6">
     <ul class="flex flex-wrap justify-center sm:justify-start gap-x-5 gap-y-1">
       {LINKS.map((l) => (
         <li><a href={l.href} class={LINK}>{l.label}</a></li>

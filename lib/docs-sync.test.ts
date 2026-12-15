@@ -96,7 +96,7 @@ test("/docs and /docs/raw come from the same source", () => {
   assert.ok(!existsSync(new URL("../src/components/DocsContent.tsx", import.meta.url)), "the hand-written JSX copy is gone");
   assert.match(read("src/pages/docs/raw.ts"), /import \{ DOCS_MARKDOWN \} from "..\/..\/..\/lib\/docs-content"/);
   const astro = read("src/pages/docs/index.astro");
-  assert.match(astro, /import \{ renderDocsHtml \} from "..\/..\/..\/lib\/docs-content"/);
+  assert.match(astro, /import \{[^}]*\brenderDocsHtml\b[^}]*\} from "..\/..\/..\/lib\/docs-content"/);
   assert.match(astro, /set:html=\{renderDocsHtml\(\)\}/);
 });
 

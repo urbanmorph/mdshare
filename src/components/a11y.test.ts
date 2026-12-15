@@ -31,6 +31,19 @@ test("small text on the home and document pages does not use the subtle or faint
   }
 });
 
+test("small text on the content pages does not use the subtle or faint tokens", () => {
+  const pages = [
+    "about", "agent-rooms", "convert-and-share-markdown", "install-mdshare-plugin", "privacy",
+    "share-markdown-with-ai", "docs/index", "404", "r/[id]",
+  ].map((p) => `src/pages/${p}.astro`);
+  const chrome = ["src/components/SiteHeader.astro", "src/components/SiteFooter.astro", "src/components/PageToc.astro"];
+  const dim = /(?<![\w:-])text-(subtle|faint)(?![\w-])/;
+  for (const file of [...pages, ...chrome]) {
+    const hits = read(file).split("\n").flatMap((l, i) => (dim.test(l) ? [`${file}:${i + 1}: ${l.trim()}`] : []));
+    assert.deepEqual(hits, [], "fails 4.5:1 on the dark background; use text-muted");
+  }
+});
+
 test("hover states stay lighter than the muted base", () => {
   // The base (on the element or inherited from its parent) is muted at the darkest,
   // so a hover of muted or darker would show no change.

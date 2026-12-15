@@ -54,7 +54,7 @@ mdshare is deliberately minimal. The core value is: upload markdown, get a link,
 - `src/components/DocumentView.tsx` — document page island; sync logic in `lib/use-document-sync.ts`, header/status bar in `DocumentParts.tsx`. The editor is lazy-loaded so view-only readers never download Tiptap (tested)
 - `src/worker.ts` — custom worker entry with WebSocket bypass + DO export + cron
 - `src/layouts/Layout.astro` — HTML shell, meta tags, JSON-LD, fonts
-- `src/layouts/ContentPage.astro` — content pages (about, docs, install, …): `SiteHeader` + `<main>` + `SiteFooter` (`src/components/`). Add a page to the header or footer there, not on the page (tested in `site-chrome.test.ts`)
+- `src/layouts/ContentPage.astro` — content pages (about, docs, install, …): `SiteHeader` + `<main>` + `SiteFooter` (`src/components/`). `width="wide"` uses the screen up to 1360 px; `PageToc` gives section links (docs, privacy). Add a page to the header or footer there, not on the page (tested in `site-chrome.test.ts`)
 - `src/styles/globals.css` — the colour tokens (`@theme`). Use token classes (`bg-surface`, `text-muted`, `border-line`, `bg-accent-fill`), never palette classes (`bg-neutral-900`); `colour-tokens.test.ts` fails on a palette class or an undefined token. A theme changes only the token values
 - `worker/document-ws.ts` — Durable Object: pushes server-sanitized content to open documents (clients never relay content)
 - `components/editor/` — Tiptap editor, toolbar, comments, highlights
