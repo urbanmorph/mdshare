@@ -116,6 +116,93 @@
   --color-perm-view: oklch(43.9% 0 0); /* (neutral-600) */
 }
 
+
+/* Option 3, orange ("agent terminal"): switched on with ?theme=orange, off with ?theme=default
+   (the script in Layout.astro). Only token values change; orange-theme.test.ts checks every
+   text pair for 4.5:1. */
+[data-theme="orange"] {
+  --color-canvas: #0C0C0A;
+  --color-surface: #13130F;
+  --color-raised: #1A1A16;
+  --color-raised-hover: #24231E;
+  --color-raised-active: #2E2D27;
+  --color-inverse: #E8E6DF;
+  --color-inverse-hover: #D6D3CA;
+  --color-on-inverse: #0C0C0A;
+  --color-line-subtle: #1F1E1A;
+  --color-line: #2A2925;
+  --color-line-strong: #3A3933;
+  --color-line-hover: #4A4840;
+  --color-line-active: #5E5B52;
+  --color-fg-strong: #F7F5EF;
+  --color-fg: #E8E6DF;
+  --color-fg-soft: #D6D3CA;
+  --color-muted: #9C988C;
+  --color-subtle: #75716A;
+  --color-faint: #5E5B52;
+  --color-ghost: #3A3933;
+  --color-accent: #FF8A3D;
+  --color-accent-hover: #FFA566;
+  --color-accent-soft: #FFC299;
+  --color-accent-ink: #FDE7D8;
+  --color-accent-line: #FF8A3D;
+  --color-accent-fill: #FF8A3D;
+  --color-accent-fill-hover: #FF9E5C;
+  --color-accent-tint: #2E1A0E;
+  --color-accent-tint-strong: #3D2210;
+  --color-accent-tint-line: #5A3216;
+  --color-on-accent: #0C0C0A;
+}
+[data-theme="orange"] body { background: var(--color-canvas); color: var(--color-fg); }
+/* Headings in the site's own pages are monospace. Not in documents: most are in other scripts. */
+[data-theme="orange"] :is(h1, h2, h3):not(.tiptap *, .prose-viewer *) { font-family: var(--font-mono), var(--font-sans); letter-spacing: -0.01em; }
+[data-theme="orange"] .prose-docs h1 { color: var(--color-fg-strong); }
+[data-theme="orange"] .prose-docs code { background: var(--color-raised); color: var(--color-accent-hover); }
+[data-theme="orange"] .prose-docs pre { background: #121210; border-color: var(--color-line); }
+[data-theme="orange"] .docs-md blockquote { background: var(--color-accent-tint); border-color: var(--color-accent-tint-line); }
+[data-theme="orange"] .docs-md blockquote p { color: var(--color-accent-soft); }
+[data-theme="orange"] .editor-area {
+  --ed-text: #E8E6DF;
+  --ed-h1: #F7F5EF;
+  --ed-h2: #EFEDE6;
+  --ed-h3: #E3E0D8;
+  --ed-strong: #F7F5EF;
+  --ed-quote: #B5B1A6;
+  --ed-link: #FF8A3D;
+  --ed-code-bg: #1A1A16;
+  --ed-code-text: #FFA566;
+  --ed-pre-bg: #121210;
+  --ed-pre-border: #2A2925;
+  --ed-pre-text: #E8E6DF;
+  --ed-hr: #2A2925;
+  --ed-td-border: #2A2925;
+  --ed-td-text: #E8E6DF;
+  --ed-th-bg: #1A1A16;
+  --ed-th-text: #F7F5EF;
+  --ed-th-border: #3A3933;
+  --ed-placeholder: #5E5B52;
+}
+[data-theme="orange"] .editor-area.editor-light {
+  --ed-bg: #F6F5EF;
+  --ed-text: #1A1A17;
+  --ed-h1: #1A1A17;
+  --ed-h2: #26251F;
+  --ed-h3: #33322B;
+  --ed-strong: #1A1A17;
+  --ed-quote: #5E5B52;
+  --ed-link: #B4470C;
+  --ed-code-bg: #EFEDE4;
+  --ed-code-text: #9A3A08;
+  --ed-pre-border: #E4E1D6;
+  --ed-hr: #E4E1D6;
+  --ed-td-border: #E4E1D6;
+  --ed-td-text: #1A1A17;
+  --ed-th-bg: #EFEDE4;
+  --ed-th-text: #1A1A17;
+  --ed-th-border: #D6D3CA;
+  --ed-placeholder: #75716A;
+}
+
 body {
   background: var(--background);
   color: var(--foreground);
@@ -134,7 +221,7 @@ button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  outline: 2px solid #6366f1 !important;
+  outline: 2px solid var(--color-accent-line) !important;
   outline-offset: 2px !important;
   border-radius: 4px;
 }
@@ -164,8 +251,8 @@ select:focus-visible {
 .docs-md ul { list-style: disc; }
 .docs-md ol { list-style: decimal; }
 .docs-md li { margin-bottom: 0.25rem; }
-.docs-md a { color: #818cf8; text-decoration: underline; text-underline-offset: 2px; }
-.docs-md a:hover { color: #a5b4fc; }
+.docs-md a { color: var(--color-accent); text-decoration: underline; text-underline-offset: 2px; }
+.docs-md a:hover { color: var(--color-accent-hover); }
 .docs-md blockquote { background: rgba(30, 27, 75, 0.3); border: 1px solid rgba(49, 46, 129, 0.6); border-radius: 4px; padding: 0.5rem 0.75rem; margin-bottom: 0.75rem; }
 .docs-md blockquote p { color: #a5b4fc; font-size: 0.875rem; margin: 0; }
 
@@ -269,7 +356,7 @@ select:focus-visible {
 .tiptap ol, .prose-viewer ol { list-style: decimal; }
 .tiptap li, .prose-viewer li { margin-bottom: 0.25rem; }
 .prose-viewer li > ul, .prose-viewer li > ol { margin-top: 0.25rem; }
-.tiptap blockquote, .prose-viewer blockquote { border-left: 3px solid #6366f1; padding-left: 1rem; color: var(--ed-quote); margin: 0.75rem 0; }
+.tiptap blockquote, .prose-viewer blockquote { border-left: 3px solid var(--color-accent-line); padding-left: 1rem; color: var(--ed-quote); margin: 0.75rem 0; }
 .tiptap code, .prose-viewer code { background: var(--ed-code-bg); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.85em; color: var(--ed-code-text); font-family: 'Menlo', 'Cascadia Code', 'Fira Code', var(--font-mono), monospace; }
 .tiptap pre, .prose-viewer pre { background: var(--ed-pre-bg); border: 1px solid var(--ed-pre-border); border-radius: 0.5rem; padding: 1rem; margin: 0.75rem 0; overflow-x: auto; }
 .tiptap pre code, .prose-viewer pre code { background: none; padding: 0; color: var(--ed-pre-text); font-size: 0.8rem; line-height: 1.45; font-family: 'Menlo', 'Cascadia Code', 'Fira Code', var(--font-mono), monospace; }
@@ -278,7 +365,7 @@ select:focus-visible {
 .tiptap hr, .prose-viewer hr { border: none; border-top: 1px solid var(--ed-hr); margin: 1.5rem 0; }
 .tiptap img, .prose-viewer img { max-width: 100%; height: auto; border-radius: 0.5rem; }
 .tiptap img.ProseMirror-selectednode,
-.tiptap .image-node.ProseMirror-selectednode > * { outline: 2px solid #6366f1; }
+.tiptap .image-node.ProseMirror-selectednode > * { outline: 2px solid var(--color-accent-line); }
 /* an image that can't show: what it was and why, instead of the broken-image icon */
 .image-missing {
   display: inline-block; max-width: 100%; padding: 0.375rem 0.625rem; border: 1px dashed #a3a3a3;

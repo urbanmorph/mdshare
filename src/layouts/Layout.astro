@@ -102,6 +102,19 @@ const ogImage = Astro.props.ogImage ?? `${siteUrl}/og.png`;
         }
       ]
     })} />
+    <!-- The theme: ?theme=orange switches option 3 on, ?theme=default off; remembered in this
+         browser. Runs before the page paints, so there is no flash of the other colours. -->
+    <script is:inline>
+      (() => {
+        try {
+          const asked = new URLSearchParams(location.search).get("theme");
+          if (asked === "orange" || asked === "default") localStorage.setItem("mdshare-theme", asked);
+          if (localStorage.getItem("mdshare-theme") === "orange") document.documentElement.dataset.theme = "orange";
+        } catch {
+          // No localStorage (some private modes): the default theme.
+        }
+      })();
+    </script>
   </head>
   <body class="min-h-full flex flex-col bg-canvas text-fg">
     <slot />

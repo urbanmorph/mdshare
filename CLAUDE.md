@@ -55,7 +55,7 @@ mdshare is deliberately minimal. The core value is: upload markdown, get a link,
 - `src/worker.ts` — custom worker entry with WebSocket bypass + DO export + cron
 - `src/layouts/Layout.astro` — HTML shell, meta tags, JSON-LD, fonts
 - `src/layouts/ContentPage.astro` — content pages (about, docs, install, …): `SiteHeader` + `<main>` + `SiteFooter` (`src/components/`). `width="wide"` uses the screen up to 1360 px; `PageToc` gives section links (docs, privacy). Add a page to the header or footer there, not on the page (tested in `site-chrome.test.ts`)
-- `src/styles/globals.css` — the colour tokens (`@theme`). Use token classes (`bg-surface`, `text-muted`, `border-line`, `bg-accent-fill`), never palette classes (`bg-neutral-900`); `colour-tokens.test.ts` fails on a palette class or an undefined token. A theme changes only the token values
+- `src/styles/globals.css` — the colour tokens (`@theme`). Use token classes (`bg-surface`, `text-muted`, `border-line`, `bg-accent-fill`), never palette classes (`bg-neutral-900`); `colour-tokens.test.ts` fails on a palette class or an undefined token. A theme changes only the token values: the orange theme (option 3) is `[data-theme="orange"]` in `globals.css`, switched with `?theme=orange` / `?theme=default` (script in `Layout.astro`); `orange-theme.test.ts` checks its contrast
 - `worker/document-ws.ts` — Durable Object: pushes server-sanitized content to open documents (clients never relay content)
 - `components/editor/` — Tiptap editor, toolbar, comments, highlights
 - `public/.assetsignore` — prevents wrangler from uploading `_worker.js` as an asset

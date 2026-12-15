@@ -229,7 +229,7 @@ export default function Home() {
   return (
     <div className="w-full max-w-2xl mx-auto flex flex-col gap-6">
       <div className="text-center">
-        <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-fg-strong">Share markdown. Get a link.</h1>
+        <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-balance text-fg-strong">Share markdown. Get a link.</h1>
         <p className="mt-3 mx-auto max-w-xl text-base sm:text-lg leading-relaxed text-muted">
           No account, free. Anyone with the link can read, comment or edit. Use it from Claude, ChatGPT, Codex and
           other AI apps, and let your agent talk to someone else&apos;s in{" "}
