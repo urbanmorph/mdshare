@@ -3,6 +3,7 @@
 import Layout from "./Layout.astro";
 import SiteHeader from "../components/SiteHeader.astro";
 import SiteFooter from "../components/SiteFooter.astro";
+import CodeCopy from "../components/CodeCopy.astro";
 
 interface Props {
   /** Layout.astro's defaults when left out (the home page). */
@@ -32,5 +33,6 @@ const { current, width = "reading", mainClass = WIDTH[width], ...page } = Astro.
       <slot />
     </main>
     <SiteFooter />
+    <CodeCopy />
   </div>
 </Layout>

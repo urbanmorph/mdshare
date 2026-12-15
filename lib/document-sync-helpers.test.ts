@@ -120,3 +120,12 @@ test("the Comments button says how many comments, and how many are new", async (
   assert.equal(commentsLabel(3, 0), "Comments, 3");
   assert.equal(commentsLabel(3, 2), "Comments, 2 new");
 });
+
+test("an age in words, shared by comments and recent documents", async () => {
+  const { ageText, timeAgo } = await import("./sqlite-date.ts");
+  assert.equal(ageText(30_000), "just now");
+  assert.equal(ageText(5 * 60_000), "5m ago");
+  assert.equal(ageText(3 * 3_600_000), "3h ago");
+  assert.equal(ageText(2 * 86_400_000), "2d ago");
+  assert.equal(timeAgo("2026-01-02 03:04:05", Date.parse("2026-01-02T06:04:05Z")), "3h ago");
+});

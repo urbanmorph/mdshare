@@ -18,9 +18,9 @@ export type BadgeTone = keyof typeof TONES;
 
 const SHAPES = {
   /** A word: a permission, "Resolved". */
-  label: "rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+  label: "rounded px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide",
   /** A number on a button: the comment count. */
-  count: "min-w-[18px] h-[18px] justify-center rounded-full px-1 text-[10px] font-bold",
+  count: "min-w-[18px] h-[18px] justify-center rounded-full px-1 text-[11px] font-bold",
 } as const;
 
 interface BadgeProps {

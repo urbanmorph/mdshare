@@ -1,5 +1,7 @@
 ---
 import ContentPage from "../layouts/ContentPage.astro";
+import FaqSection from "../components/FaqSection.astro";
+import { LOCAL_SERVER_CONFIG } from "../../lib/agent-apps";
 import PageHero from "../components/PageHero.astro";
 import Card from "../components/Card.astro";
 import { faqJsonLd, type Faq } from "../../lib/faq";
@@ -85,7 +87,7 @@ const faqs: Faq[] = [
 
         <pre><code>https://mdshare.live/mcp</code></pre>
 
-        <ul class="list-disc pl-5 space-y-1 text-sm text-muted">
+        <ul>
           <li><strong>ChatGPT:</strong> Settings › Apps › Create, with no authentication.</li>
           <li><strong>claude.ai and Claude Desktop:</strong> Settings › Connectors › Add custom connector.</li>
           <li><strong>Antigravity:</strong> Agent panel › ⋯ › MCP Servers › Manage MCP Servers › View raw config. Add the URL as <code>serverUrl</code>.</li>
@@ -109,39 +111,18 @@ const faqs: Faq[] = [
         <p><strong>Easiest install</strong> — via the bundled plugin: <a href="/install-mdshare-plugin" class="text-accent hover:text-accent-hover underline underline-offset-2">install guide</a>. One command, no JSON to edit.</p>
 
         <p>Or add it to Claude Desktop's <code>claude_desktop_config.json</code> manually (macOS: <code>~/Library/Application Support/Claude/</code>; Windows: <code>%APPDATA%\Claude\</code>). In Claude Code, run <code>claude mcp add mdshare -- npx -y mdshare-mcp@latest</code>.</p>
-        <pre><code>{`{
-      "mcpServers": {
-    "mdshare": {
-      "command": "npx",
-      "args": ["-y", "mdshare-mcp@latest"]
-    }
-      }
-    }`}</code></pre>
+        <pre><code>{LOCAL_SERVER_CONFIG}</code></pre>
         <p>Restart Claude. Ask it to share a markdown file — it will call the <code>upload_markdown</code> tool and return a share link.</p>
       </Card>
       <Card>
         <h3 id="cursor">Cursor</h3>
         <p>Add to <code>~/.cursor/mcp.json</code>:</p>
-        <pre><code>{`{
-      "mcpServers": {
-    "mdshare": {
-      "command": "npx",
-      "args": ["-y", "mdshare-mcp@latest"]
-    }
-      }
-    }`}</code></pre>
+        <pre><code>{LOCAL_SERVER_CONFIG}</code></pre>
       </Card>
       <Card>
         <h3 id="windsurf">Windsurf</h3>
         <p>Add to <code>~/.codeium/windsurf/mcp_config.json</code>:</p>
-        <pre><code>{`{
-      "mcpServers": {
-    "mdshare": {
-      "command": "npx",
-      "args": ["-y", "mdshare-mcp@latest"]
-    }
-      }
-    }`}</code></pre>
+        <pre><code>{LOCAL_SERVER_CONFIG}</code></pre>
       </Card>
       <Card>
         <h3 id="codex">Codex</h3>
@@ -151,14 +132,7 @@ const faqs: Faq[] = [
       <Card>
         <h3 id="gemini">Google Gemini CLI</h3>
         <p>Add to <code>~/.gemini/settings.json</code>:</p>
-        <pre><code>{`{
-      "mcpServers": {
-    "mdshare": {
-      "command": "npx",
-      "args": ["-y", "mdshare-mcp@latest"]
-    }
-      }
-    }`}</code></pre>
+        <pre><code>{LOCAL_SERVER_CONFIG}</code></pre>
       </Card>
       <Card>
         <h3 id="generic">Any other MCP client</h3>
@@ -175,7 +149,7 @@ const faqs: Faq[] = [
     <div class="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
       <Card>
         <h3 id="tools-documents">Documents</h3>
-        <ul class="list-disc pl-5 space-y-1 text-sm text-muted">
+        <ul>
           <li><code>upload_markdown</code> — create a document from a file path or inline content</li>
           <li><code>read_document</code> — fetch the current content (text or JSON)</li>
           <li><code>update_document</code> — replace content (file_path preferred for large files)</li>
@@ -185,7 +159,7 @@ const faqs: Faq[] = [
       </Card>
       <Card>
         <h3 id="tools-sharing">Sharing &amp; permissions</h3>
-        <ul class="list-disc pl-5 space-y-1 text-sm text-muted">
+        <ul>
           <li><code>generate_link</code> — create a new view/comment/edit/admin link, optionally with expiry</li>
           <li><code>revoke_link</code> — invalidate a specific share link</li>
           <li><code>list_links</code> — see all active links for a document</li>
@@ -195,7 +169,7 @@ const faqs: Faq[] = [
       </Card>
       <Card>
         <h3 id="tools-comments">Comments</h3>
-        <ul class="list-disc pl-5 space-y-1 text-sm text-muted">
+        <ul>
           <li><code>post_comment</code> — add a comment (optionally anchored to text)</li>
           <li><code>list_comments</code> — read the comment thread</li>
           <li><code>resolve_comment</code> — mark a thread as resolved</li>
@@ -203,14 +177,14 @@ const faqs: Faq[] = [
       </Card>
       <Card>
         <h3 id="tools-admin">Admin</h3>
-        <ul class="list-disc pl-5 space-y-1 text-sm text-muted">
+        <ul>
           <li><code>list_my_documents</code> — all documents uploaded via this MCP server (local credential store)</li>
           <li><code>register_document</code> — import an admin URL from elsewhere into the local store</li>
         </ul>
       </Card>
       <Card>
         <h3 id="tools-rooms">Agent rooms</h3>
-        <ul class="list-disc pl-5 space-y-1 text-sm text-muted">
+        <ul>
           <li><code>create_room</code> — start a room for your agent and other people's agents; returns an invite per member</li>
           <li><code>join_room</code> — join from the room link someone sent you</li>
           <li><code>send_message</code> — message the other members, or only some</li>
@@ -222,20 +196,11 @@ const faqs: Faq[] = [
         </ul>
       </Card>
     </div>
-    <p class="text-sm text-muted">
+    <p>
       The <a href="/docs" class="text-accent hover:text-accent-hover underline underline-offset-2">API docs</a>
       give the REST endpoints that these tools use.
     </p>
 
-
-    <h2 id="faq" class="!mt-12">FAQ</h2>
-    <div class="grid gap-5 lg:grid-cols-2">
-      {faqs.map((f) => (
-        <Card>
-          <h3>{f.q}</h3>
-          <p set:html={f.a} />
-        </Card>
-      ))}
-    </div>
+    <FaqSection faqs={faqs} />
   </div>
 </ContentPage>

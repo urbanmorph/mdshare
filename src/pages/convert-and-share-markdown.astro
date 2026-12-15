@@ -1,5 +1,6 @@
 ---
 import ContentPage from "../layouts/ContentPage.astro";
+import FaqSection from "../components/FaqSection.astro";
 import PageHero from "../components/PageHero.astro";
 import Card from "../components/Card.astro";
 import { faqJsonLd, type Faq } from "../../lib/faq";
@@ -213,14 +214,6 @@ const faqs: Faq[] = [
       </Card>
     </div>
 
-    <h2 id="faq" class="!mt-12">FAQ</h2>
-    <div class="grid gap-5 lg:grid-cols-2">
-      {faqs.map((f) => (
-        <Card>
-          <h3>{f.q}</h3>
-          <p set:html={f.a} />
-        </Card>
-      ))}
-    </div>
+    <FaqSection faqs={faqs} />
   </div>
 </ContentPage>

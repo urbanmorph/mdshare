@@ -150,8 +150,8 @@ test("the home page: the file picker is a button, the paste box has a name, the 
 
 test("Copy buttons are solid buttons, easy to see (agent rooms, the invite, the app picker)", () => {
   const src = read("components/ui/copy-button.tsx");
-  assert.match(src, /BUTTON_TONE\.primary/, "the solid orange of every main button");
-  assert.match(src, /bg-success-fill text-success-ink/, "a green Copied state");
+  assert.match(src, /copyTone\(state\)/, "solid orange, green once copied (lib/copy-text.ts)");
+  assert.match(read("lib/copy-text.ts"), /bg-success-fill text-success-ink/, "a green Copied state");
 });
 
 test("Copy buttons announce the result to screen readers", () => {

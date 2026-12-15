@@ -1,0 +1,15 @@
+---
+// The section links of PageToc, written once for its phone menu and its desktop column.
+interface Props {
+  items: { id: string; text: string }[];
+}
+const { items } = Astro.props;
+---
+
+<ul class="flex flex-col gap-0.5">
+  {items.map((i) => (
+    <li>
+      <a href={`#${i.id}`} class="tap flex items-center rounded-md px-3 py-1.5 text-sm text-muted hover:text-fg hover:bg-surface transition-colors">{i.text}</a>
+    </li>
+  ))}
+</ul>

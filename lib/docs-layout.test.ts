@@ -64,12 +64,13 @@ test("the privacy page is wide and its section links match its h2 ids", () => {
   assert.deepEqual(toc, ids);
 });
 
-test("the section links are a labelled nav, hidden on small screens, with 24 px targets", () => {
+test("the section links are a labelled nav: a column from 1024 px, a tap-to-open menu below, 24 px targets", () => {
   const toc = read("src/components/PageToc.astro");
-  assert.match(toc, /<nav aria-label="On this page"/);
-  assert.match(toc, /hidden lg:block/);
-  assert.match(toc, /min-h-(6|7|8|9)/);
+  assert.match(toc, /<nav aria-label="On this page" class="hidden lg:block/);
+  assert.match(toc, /<details class="lg:hidden/);
   assert.doesNotMatch(toc, /<script[\s>]/);
+  // tap: 24 px for a mouse, 44 px for a finger
+  assert.match(read("src/components/TocLinks.astro"), /class="tap /);
 });
 
 test("a short label such as Response: moves with the code block it introduces", () => {

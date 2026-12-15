@@ -16,7 +16,7 @@ test("one utility gives a finger 44 × 44 px; a mouse keeps the compact size", (
 });
 
 test("no control has both tap and a min-h class (the min-h class would win and undo tap)", () => {
-  const files = ["src/components/SiteHeader.astro", "src/components/SiteFooter.astro", "src/components/DocumentParts.tsx", "components/ui/document-menu.tsx", "src/components/DocumentView.tsx", "src/components/Home.tsx", "src/components/RecentSync.tsx", "src/components/LinkButton.astro"];
+  const files = ["src/components/SiteHeader.astro", "src/components/SiteFooter.astro", "src/components/DocumentParts.tsx", "components/ui/document-menu.tsx", "src/components/DocumentView.tsx", "src/components/Home.tsx", "src/components/RecentSync.tsx", "src/components/LinkButton.astro", "src/components/TocLinks.astro", "src/components/PageToc.astro", "src/components/CodeCopy.astro"];
   for (const f of files) assert.doesNotMatch(read(f), /\btap\b[^"`]*\bmin-h-|\bmin-h-[^"`]*\btap\b/, f);
 });
 

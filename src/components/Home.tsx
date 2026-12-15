@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback, useEffect, useSyncExternalStore } from "react";
 import { BUTTON_TONE } from "../../lib/button-tones";
+import { ageText } from "../../lib/sqlite-date";
 import { Spinner } from "../../components/ui/spinner";
 import { getRecentDocsSnapshot, getServerRecentDocs, subscribeRecentDocs } from "../../lib/recent-docs";
 import { RecentSync } from "./RecentSync";
@@ -32,6 +33,9 @@ export default function Home() {
   const { copy, copied, label: copyLabel } = useCopy();
   const [isDragging, setIsDragging] = useState(false);
   const recentDocs = useSyncExternalStore(subscribeRecentDocs, getRecentDocsSnapshot, getServerRecentDocs);
+  // Read once when the page starts: the ages of recent documents. The list comes from this
+  // browser and shows only after the page starts, so the server never renders it.
+  const [now] = useState(Date.now);
   const [showAllRecent, setShowAllRecent] = useState(false);
   const [stats, setStats] = useState<{ documents_created: number; documents_shared: number; comments_posted: number; collaborators: number } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -79,11 +83,8 @@ export default function Home() {
   }, []);
 
   const handleCreate = useCallback(async () => {
+    // The button is disabled while the box is empty, so there is always text here.
     const text = content.trim();
-    if (!text) {
-      setError("Paste or drop some markdown first");
-      return;
-    }
 
     setLoading(true);
     setError("");
@@ -321,8 +322,9 @@ export default function Home() {
                 href={apiUrl(`/d/${encodeURIComponent(doc.id)}`, doc.key)}
                 className="tap flex items-center justify-between px-3 py-2 rounded-lg bg-surface/50 hover:bg-raised/50 transition-colors group"
               >
-                <span className="text-sm text-fg-soft group-hover:text-fg-strong truncate">
-                  {doc.title}
+                <span className="min-w-0 flex flex-col">
+                  <span className="text-sm text-fg-soft group-hover:text-fg-strong truncate">{doc.title}</span>
+                  <span className="text-xs text-muted">opened {ageText(now - doc.visitedAt)}</span>
                 </span>
                 <PermissionBadge permission={doc.permission} className="ml-2" />
               </a>
@@ -332,7 +334,7 @@ export default function Home() {
             <button
               type="button"
               onClick={() => setShowAllRecent((v) => !v)}
-              className="tap mt-2 text-xs text-muted hover:text-fg-soft transition-colors"
+              className="tap text-sm font-medium text-accent hover:text-accent-hover transition-colors"
             >
               {showAllRecent ? "Show fewer" : `Show all ${recentDocs.length}`}
             </button>
