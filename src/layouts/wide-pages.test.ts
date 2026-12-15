@@ -81,3 +81,10 @@ test("every link to a section of a page finds that section", () => {
   assert.ok(checked >= 10, `found ${checked} section links`);
   assert.deepEqual(missing, []);
 });
+
+test("the About story says when each part happened", () => {
+  const about = read("src/pages/about.astro");
+  // From the git history: the first commit was 2026-04-01; agent rooms shipped 2026-12-12.
+  assert.match(about, /<time datetime="2026-04"[^>]*>April 2026<\/time>\s*<h2 id="why"/);
+  assert.match(about, /<time datetime="2026-12"[^>]*>December 2026<\/time>\s*<h2 id="agents"/);
+});
