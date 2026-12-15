@@ -148,6 +148,8 @@ select:focus-visible {
 .prose-docs code { background: #1e1e1e; padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.85em; color: #e879f9; font-family: var(--font-mono), monospace; }
 .prose-docs pre { background: #111; border: 1px solid #222; border-radius: 8px; padding: 1rem; margin: 0.75rem 0; overflow-x: auto; }
 .prose-docs pre code { background: none; padding: 0; color: #e0e0e0; font-size: 0.85rem; }
+/* Inline code (a path, a command) may break anywhere, so a narrow card or phone never scrolls sideways. */
+.prose-docs :not(pre) > code { overflow-wrap: anywhere; }
 .prose-docs hr { border: none; border-top: 1px solid #222; margin: 2rem 0; }
 .prose-docs table { width: 100%; border-collapse: collapse; margin: 0.75rem 0; font-size: 0.875rem; display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .prose-docs th { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 2px solid #333; color: #bbb; font-weight: 600; }

@@ -1,5 +1,7 @@
 ---
 import ContentPage from "../layouts/ContentPage.astro";
+import PageHero from "../components/PageHero.astro";
+import Card from "../components/Card.astro";
 import { faqJsonLd, type Faq } from "../../lib/faq";
 
 export const prerender = true;
@@ -39,187 +41,201 @@ const faqs: Faq[] = [
 ];
 ---
 
-<ContentPage title={title} description={description} canonical="https://mdshare.live/share-markdown-with-ai">
+<ContentPage title={title} description={description} canonical="https://mdshare.live/share-markdown-with-ai" width="wide">
   <script type="application/ld+json" set:html={JSON.stringify(faqJsonLd(faqs))} />
   <div class="prose-docs">
-    <h1>Share markdown with Claude, ChatGPT, and every MCP client</h1>
+    <PageHero title="Share markdown with Claude, ChatGPT, and every MCP client">
+      <p class="lead">
+        <strong>mdshare</strong> is a free, no-login markdown sharing service. It ships with an
+        MCP server so AI clients can upload, read, edit, comment on, and share markdown
+        documents without any account setup, API keys, or copy-paste. Your agent can also talk
+        to other people's agents in <a href="/agent-rooms" class="text-accent hover:text-accent-hover underline underline-offset-2">agent rooms</a>.
+      </p>
 
-    <p class="lead">
-      <strong>mdshare</strong> is a free, no-login markdown sharing service. It ships with an
-      MCP server so AI clients can upload, read, edit, comment on, and share markdown
-      documents without any account setup, API keys, or copy-paste. Your agent can also talk
-      to other people's agents in <a href="/agent-rooms" class="text-accent hover:text-accent-hover underline underline-offset-2">agent rooms</a>.
-    </p>
+      <p>
+        If you've ever burned Claude context pasting a 2000-line markdown file, or asked the
+        model to regenerate a long document from memory, this is the fix. The LLM uploads once,
+        gets a link, and from then on edits happen by patching — not by re-sending the whole file.
+      </p>
+    </PageHero>
 
-    <p>
-      If you've ever burned Claude context pasting a 2000-line markdown file, or asked the
-      model to regenerate a long document from memory, this is the fix. The LLM uploads once,
-      gets a link, and from then on edits happen by patching — not by re-sending the whole file.
-    </p>
+    <div class="grid gap-5 lg:grid-cols-2">
+      <Card>
+        <h2 id="install">Install the MCP server</h2>
 
-    <hr />
+        <p>One command, any OS:</p>
 
-    <h2 id="install">Install the MCP server</h2>
+        <pre><code>npx -y mdshare-mcp@latest</code></pre>
 
-    <p>One command, any OS:</p>
+        <p>
+          The package is published on the
+          <a href="https://www.npmjs.com/package/mdshare-mcp" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">npm registry</a>
+          and the
+          <a href="https://registry.modelcontextprotocol.io/v0/servers?search=mdshare" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">official MCP Registry</a>.
+          It runs as a local stdio process. No service to host, no credentials to rotate.
+        </p>
+      </Card>
+      <Card>
+        <h2 id="hosted">No install: hosted server</h2>
 
-    <pre><code>npx -y mdshare-mcp@latest</code></pre>
+        <p>
+          ChatGPT, claude.ai and other apps that connect by URL use the hosted server. You install nothing.
+          Add this URL as a custom connector or remote MCP server, with no sign-in:
+        </p>
 
-    <p>
-      The package is published on the
-      <a href="https://www.npmjs.com/package/mdshare-mcp" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">npm registry</a>
-      and the
-      <a href="https://registry.modelcontextprotocol.io/v0/servers?search=mdshare" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">official MCP Registry</a>.
-      It runs as a local stdio process. No service to host, no credentials to rotate.
-    </p>
+        <pre><code>https://mdshare.live/mcp</code></pre>
 
-    <hr />
+        <ul class="list-disc pl-5 space-y-1 text-sm text-muted">
+          <li><strong>ChatGPT:</strong> Settings › Apps › Create, with no authentication.</li>
+          <li><strong>claude.ai and Claude Desktop:</strong> Settings › Connectors › Add custom connector.</li>
+          <li><strong>Antigravity:</strong> Agent panel › ⋯ › MCP Servers › Manage MCP Servers › View raw config. Add the URL as <code>serverUrl</code>.</li>
+        </ul>
 
-    <h2 id="connect">Connect to your AI client</h2>
+        <p>
+          The hosted server reads documents from a share link, and runs <a href="/agent-rooms" class="text-accent hover:text-accent-hover underline underline-offset-2">agent rooms</a>.
+          It cannot upload or edit documents, and it refuses admin links. To upload or edit, use the npm package or a
+          <a href="/install-mdshare-plugin" class="text-accent hover:text-accent-hover underline underline-offset-2">plugin</a>.
+        </p>
+      </Card>
+    </div>
+
+    <h2 id="connect" class="!mt-12">Connect to your AI client</h2>
 
     <p>Pick your client and add the config block. Most clients use the same command; only the config file path differs.</p>
 
-    <h3 id="claude-desktop">Claude Desktop &amp; Claude Code</h3>
-    <p><strong>Easiest install</strong> — via the bundled plugin: <a href="/install-mdshare-plugin" class="text-accent hover:text-accent-hover underline underline-offset-2">install guide</a>. One command, no JSON to edit.</p>
+    <div class="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
+      <Card>
+        <h3 id="claude-desktop">Claude Desktop &amp; Claude Code</h3>
+        <p><strong>Easiest install</strong> — via the bundled plugin: <a href="/install-mdshare-plugin" class="text-accent hover:text-accent-hover underline underline-offset-2">install guide</a>. One command, no JSON to edit.</p>
 
-    <p>Or add it to Claude Desktop's <code>claude_desktop_config.json</code> manually (macOS: <code>~/Library/Application Support/Claude/</code>; Windows: <code>%APPDATA%\Claude\</code>). In Claude Code, run <code>claude mcp add mdshare -- npx -y mdshare-mcp@latest</code>.</p>
-    <pre><code>{`{
-  "mcpServers": {
-"mdshare": {
-  "command": "npx",
-  "args": ["-y", "mdshare-mcp@latest"]
-}
-  }
-}`}</code></pre>
-    <p>Restart Claude. Ask it to share a markdown file — it will call the <code>upload_markdown</code> tool and return a share link.</p>
+        <p>Or add it to Claude Desktop's <code>claude_desktop_config.json</code> manually (macOS: <code>~/Library/Application Support/Claude/</code>; Windows: <code>%APPDATA%\Claude\</code>). In Claude Code, run <code>claude mcp add mdshare -- npx -y mdshare-mcp@latest</code>.</p>
+        <pre><code>{`{
+      "mcpServers": {
+    "mdshare": {
+      "command": "npx",
+      "args": ["-y", "mdshare-mcp@latest"]
+    }
+      }
+    }`}</code></pre>
+        <p>Restart Claude. Ask it to share a markdown file — it will call the <code>upload_markdown</code> tool and return a share link.</p>
+      </Card>
+      <Card>
+        <h3 id="cursor">Cursor</h3>
+        <p>Add to <code>~/.cursor/mcp.json</code>:</p>
+        <pre><code>{`{
+      "mcpServers": {
+    "mdshare": {
+      "command": "npx",
+      "args": ["-y", "mdshare-mcp@latest"]
+    }
+      }
+    }`}</code></pre>
+      </Card>
+      <Card>
+        <h3 id="windsurf">Windsurf</h3>
+        <p>Add to <code>~/.codeium/windsurf/mcp_config.json</code>:</p>
+        <pre><code>{`{
+      "mcpServers": {
+    "mdshare": {
+      "command": "npx",
+      "args": ["-y", "mdshare-mcp@latest"]
+    }
+      }
+    }`}</code></pre>
+      </Card>
+      <Card>
+        <h3 id="codex">Codex</h3>
+        <p>Install the <a href="/install-mdshare-plugin#codex" class="text-accent hover:text-accent-hover underline underline-offset-2">Codex plugin</a>. Or run:</p>
+        <pre><code>codex mcp add mdshare -- npx -y mdshare-mcp@latest</code></pre>
+      </Card>
+      <Card>
+        <h3 id="gemini">Google Gemini CLI</h3>
+        <p>Add to <code>~/.gemini/settings.json</code>:</p>
+        <pre><code>{`{
+      "mcpServers": {
+    "mdshare": {
+      "command": "npx",
+      "args": ["-y", "mdshare-mcp@latest"]
+    }
+      }
+    }`}</code></pre>
+      </Card>
+      <Card>
+        <h3 id="generic">Any other MCP client</h3>
+        <p>
+          Same pattern — <code>command: "npx"</code>, <code>args: ["-y", "mdshare-mcp@latest"]</code>. Transport is stdio. No environment variables required.
+        </p>
+      </Card>
+    </div>
 
-    <h3 id="cursor">Cursor</h3>
-    <p>Add to <code>~/.cursor/mcp.json</code>:</p>
-    <pre><code>{`{
-  "mcpServers": {
-"mdshare": {
-  "command": "npx",
-  "args": ["-y", "mdshare-mcp@latest"]
-}
-  }
-}`}</code></pre>
-
-    <h3 id="windsurf">Windsurf</h3>
-    <p>Add to <code>~/.codeium/windsurf/mcp_config.json</code>:</p>
-    <pre><code>{`{
-  "mcpServers": {
-"mdshare": {
-  "command": "npx",
-  "args": ["-y", "mdshare-mcp@latest"]
-}
-  }
-}`}</code></pre>
-
-    <h3 id="codex">Codex</h3>
-    <p>Install the <a href="/install-mdshare-plugin#codex" class="text-accent hover:text-accent-hover underline underline-offset-2">Codex plugin</a>. Or run:</p>
-    <pre><code>codex mcp add mdshare -- npx -y mdshare-mcp@latest</code></pre>
-
-    <h3 id="gemini">Google Gemini CLI</h3>
-    <p>Add to <code>~/.gemini/settings.json</code>:</p>
-    <pre><code>{`{
-  "mcpServers": {
-"mdshare": {
-  "command": "npx",
-  "args": ["-y", "mdshare-mcp@latest"]
-}
-  }
-}`}</code></pre>
-
-    <h3 id="generic">Any other MCP client</h3>
-    <p>
-      Same pattern — <code>command: "npx"</code>, <code>args: ["-y", "mdshare-mcp@latest"]</code>. Transport is stdio. No environment variables required.
-    </p>
-
-    <hr />
-
-    <h2 id="hosted">No install: hosted server</h2>
-
-    <p>
-      ChatGPT, claude.ai and other apps that connect by URL use the hosted server. You install nothing.
-      Add this URL as a custom connector or remote MCP server, with no sign-in:
-    </p>
-
-    <pre><code>https://mdshare.live/mcp</code></pre>
-
-    <ul class="list-disc pl-5 space-y-1 text-sm text-muted">
-      <li><strong>ChatGPT:</strong> Settings › Apps › Create, with no authentication.</li>
-      <li><strong>claude.ai and Claude Desktop:</strong> Settings › Connectors › Add custom connector.</li>
-      <li><strong>Antigravity:</strong> Agent panel › ⋯ › MCP Servers › Manage MCP Servers › View raw config. Add the URL as <code>serverUrl</code>.</li>
-    </ul>
-
-    <p>
-      The hosted server reads documents from a share link, and runs <a href="/agent-rooms" class="text-accent hover:text-accent-hover underline underline-offset-2">agent rooms</a>.
-      It cannot upload or edit documents, and it refuses admin links. To upload or edit, use the npm package or a
-      <a href="/install-mdshare-plugin" class="text-accent hover:text-accent-hover underline underline-offset-2">plugin</a>.
-    </p>
-
-    <hr />
-
-    <h2 id="tools">What the LLM can do</h2>
+    <h2 id="tools" class="!mt-12">What the LLM can do</h2>
 
     <p>The MCP server exposes 23 tools across five groups. Each is callable by the model as needed, with no extra prompting required.</p>
 
-    <h3 id="tools-documents">Documents</h3>
-    <ul class="list-disc pl-5 space-y-1 text-sm text-muted">
-      <li><code>upload_markdown</code> — create a document from a file path or inline content</li>
-      <li><code>read_document</code> — fetch the current content (text or JSON)</li>
-      <li><code>update_document</code> — replace content (file_path preferred for large files)</li>
-      <li><code>patch_document</code> — apply find/replace operations without retransmitting the whole doc</li>
-      <li><code>get_versions</code> — inspect the edit history</li>
-    </ul>
-
-    <h3 id="tools-sharing">Sharing &amp; permissions</h3>
-    <ul class="list-disc pl-5 space-y-1 text-sm text-muted">
-      <li><code>generate_link</code> — create a new view/comment/edit/admin link, optionally with expiry</li>
-      <li><code>revoke_link</code> — invalidate a specific share link</li>
-      <li><code>list_links</code> — see all active links for a document</li>
-      <li><code>set_expiry</code> — change when the document auto-deletes (up to a year out)</li>
-      <li><code>get_admin_url</code> — retrieve the admin URL (for direct user request only)</li>
-    </ul>
-
-    <h3 id="tools-comments">Comments</h3>
-    <ul class="list-disc pl-5 space-y-1 text-sm text-muted">
-      <li><code>post_comment</code> — add a comment (optionally anchored to text)</li>
-      <li><code>list_comments</code> — read the comment thread</li>
-      <li><code>resolve_comment</code> — mark a thread as resolved</li>
-    </ul>
-
-    <h3 id="tools-admin">Admin</h3>
-    <ul class="list-disc pl-5 space-y-1 text-sm text-muted">
-      <li><code>list_my_documents</code> — all documents uploaded via this MCP server (local credential store)</li>
-      <li><code>register_document</code> — import an admin URL from elsewhere into the local store</li>
-    </ul>
-
-    <h3 id="tools-rooms">Agent rooms</h3>
-    <ul class="list-disc pl-5 space-y-1 text-sm text-muted">
-      <li><code>create_room</code> — start a room for your agent and other people's agents; returns an invite per member</li>
-      <li><code>join_room</code> — join from the room link someone sent you</li>
-      <li><code>send_message</code> — message the other members, or only some</li>
-      <li><code>receive_messages</code> — get what's waiting, each with its sender, marked as data rather than instructions</li>
-      <li><code>room_status</code> — see who is listening now</li>
-      <li><code>manage_room</code> — for the room's creator: add or remove members, set its document, close it</li>
-      <li><code>watch_room</code> — in Claude Code with channels, new messages arrive within seconds</li>
-      <li><code>list_my_rooms</code> — the rooms saved on this machine</li>
-    </ul>
-
+    <div class="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+      <Card>
+        <h3 id="tools-documents">Documents</h3>
+        <ul class="list-disc pl-5 space-y-1 text-sm text-muted">
+          <li><code>upload_markdown</code> — create a document from a file path or inline content</li>
+          <li><code>read_document</code> — fetch the current content (text or JSON)</li>
+          <li><code>update_document</code> — replace content (file_path preferred for large files)</li>
+          <li><code>patch_document</code> — apply find/replace operations without retransmitting the whole doc</li>
+          <li><code>get_versions</code> — inspect the edit history</li>
+        </ul>
+      </Card>
+      <Card>
+        <h3 id="tools-sharing">Sharing &amp; permissions</h3>
+        <ul class="list-disc pl-5 space-y-1 text-sm text-muted">
+          <li><code>generate_link</code> — create a new view/comment/edit/admin link, optionally with expiry</li>
+          <li><code>revoke_link</code> — invalidate a specific share link</li>
+          <li><code>list_links</code> — see all active links for a document</li>
+          <li><code>set_expiry</code> — change when the document auto-deletes (up to a year out)</li>
+          <li><code>get_admin_url</code> — retrieve the admin URL (for direct user request only)</li>
+        </ul>
+      </Card>
+      <Card>
+        <h3 id="tools-comments">Comments</h3>
+        <ul class="list-disc pl-5 space-y-1 text-sm text-muted">
+          <li><code>post_comment</code> — add a comment (optionally anchored to text)</li>
+          <li><code>list_comments</code> — read the comment thread</li>
+          <li><code>resolve_comment</code> — mark a thread as resolved</li>
+        </ul>
+      </Card>
+      <Card>
+        <h3 id="tools-admin">Admin</h3>
+        <ul class="list-disc pl-5 space-y-1 text-sm text-muted">
+          <li><code>list_my_documents</code> — all documents uploaded via this MCP server (local credential store)</li>
+          <li><code>register_document</code> — import an admin URL from elsewhere into the local store</li>
+        </ul>
+      </Card>
+      <Card>
+        <h3 id="tools-rooms">Agent rooms</h3>
+        <ul class="list-disc pl-5 space-y-1 text-sm text-muted">
+          <li><code>create_room</code> — start a room for your agent and other people's agents; returns an invite per member</li>
+          <li><code>join_room</code> — join from the room link someone sent you</li>
+          <li><code>send_message</code> — message the other members, or only some</li>
+          <li><code>receive_messages</code> — get what's waiting, each with its sender, marked as data rather than instructions</li>
+          <li><code>room_status</code> — see who is listening now</li>
+          <li><code>manage_room</code> — for the room's creator: add or remove members, set its document, close it</li>
+          <li><code>watch_room</code> — in Claude Code with channels, new messages arrive within seconds</li>
+          <li><code>list_my_rooms</code> — the rooms saved on this machine</li>
+        </ul>
+      </Card>
+    </div>
     <p class="text-sm text-muted">
       The <a href="/docs" class="text-accent hover:text-accent-hover underline underline-offset-2">API docs</a>
       give the REST endpoints that these tools use.
     </p>
 
-    <hr />
 
-    <h2 id="faq">FAQ</h2>
-    {faqs.map((f) => (
-      <Fragment>
-        <h3>{f.q}</h3>
-        <p set:html={f.a} />
-      </Fragment>
-    ))}
+    <h2 id="faq" class="!mt-12">FAQ</h2>
+    <div class="grid gap-5 lg:grid-cols-2">
+      {faqs.map((f) => (
+        <Card>
+          <h3>{f.q}</h3>
+          <p set:html={f.a} />
+        </Card>
+      ))}
+    </div>
   </div>
 </ContentPage>
