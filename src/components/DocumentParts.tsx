@@ -78,7 +78,7 @@ export function DocumentHeader({
             <span className="hidden sm:inline">Links</span>
           </button>
         )}
-        <DocumentMenu content={content} title={title} />
+        <DocumentMenu content={content} title={title} permission={permission} onOpenLinks={() => openPanel !== "links" && onTogglePanel("links")} />
       </div>
     </header>
   );

@@ -37,7 +37,12 @@ test("download, share, theme and About are in one More menu", () => {
   assert.match(PARTS, /<DocumentMenu\b/);
   assert.doesNotMatch(PARTS, /href="\/about"/, "About is a menu item");
   const menu = read(MENU);
-  for (const label of ["Download markdown", "Share this page", "About mdshare"]) assert.ok(menu.includes(label), label);
+  for (const label of ["Download markdown", "About mdshare"]) assert.ok(menu.includes(label), label);
+  // Share never hands out the reader's own admin key (lib/share-link.ts decides what is shared).
+  assert.match(menu, /shareLinkFor\(window\.location\.href, permission\)/);
+  assert.match(menu, /if \(url === null\) onOpenLinks\(\)/);
+  assert.doesNotMatch(menu, /url: window\.location\.href|writeText\(window\.location\.href/);
+  assert.match(menu, /\{shareLabelFor\(permission\)\}/);
   assert.match(menu, /"Match system"/, "the theme choice (System, Light, Dark)");
 });
 
