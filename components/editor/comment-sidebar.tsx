@@ -167,7 +167,7 @@ export function CommentSidebar({
         {resolvedComments.length > 0 && (
           <button
             onClick={() => setShowResolved(!showResolved)}
-            className="text-[11px] text-muted hover:text-fg-soft transition-colors"
+            className="tap inline-flex items-center text-[11px] text-muted hover:text-fg-soft transition-colors"
           >
             {showResolved ? "Hide" : "Show"} resolved ({resolvedComments.length})
           </button>
@@ -185,7 +185,7 @@ export function CommentSidebar({
               </div>
               <button
                 onClick={onClearSelection}
-                className="text-muted hover:text-fg-soft text-xs shrink-0 px-1"
+                className="tap inline-flex items-center justify-center text-muted hover:text-fg-soft text-xs shrink-0 px-1"
                 title="Remove selection"
               >
                 &times;
@@ -328,7 +328,7 @@ export function CommentSidebar({
                     {canResolve && (
                       <button
                         onClick={(e) => { e.stopPropagation(); toggleResolve(comment.id, isResolved); }}
-                        className="text-[11px] text-muted hover:text-fg-soft transition-colors"
+                        className="tap inline-flex items-center text-[11px] text-muted hover:text-fg-soft transition-colors"
                       >
                         {isResolved ? "Reopen" : "Resolve"}
                       </button>
@@ -336,7 +336,7 @@ export function CommentSidebar({
                     {canComment && !isResolved && (
                       <button
                         onClick={(e) => { e.stopPropagation(); setReplyingTo(replyingTo === comment.id ? null : comment.id); setReplyText(""); }}
-                        className="text-[11px] text-muted hover:text-fg-soft transition-colors"
+                        className="tap inline-flex items-center text-[11px] text-muted hover:text-fg-soft transition-colors"
                       >
                         Reply
                       </button>

@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { getDB, commentsQuery } from "../../../../../lib/db";
 import { authorize } from "../../../../../lib/authorize";
-import { heartbeat, getPresence } from "../../../../../lib/presence";
+import { heartbeat, getPresence, othersPresent } from "../../../../../lib/presence";
 import { readJson, rateLimit, authorName } from "../../../../../lib/request";
 
 export const prerender = false;
@@ -18,9 +18,8 @@ export const POST: APIRoute = async ({ request, params }) => {
   const body = await readJson<{ session_id?: unknown; name?: unknown; content_hash?: unknown }>(request);
   if (body instanceof Response) return body;
 
-  if (typeof body.session_id === "string" && body.session_id) {
-    heartbeat(id, body.session_id.slice(0, 64), authorName(body.name));
-  }
+  const sessionId = typeof body.session_id === "string" && body.session_id ? body.session_id.slice(0, 64) : "";
+  if (sessionId) heartbeat(id, sessionId, authorName(body.name));
 
   // The content only when the client has an older hash: most polls find nothing new.
   const known = typeof body.content_hash === "string" && body.content_hash ? body.content_hash : null;
@@ -45,5 +44,7 @@ export const POST: APIRoute = async ({ request, params }) => {
     comments: comments.results,
     viewers,
     viewer_count: viewers.length,
+    // for this reader's presence chip: everyone but their own session
+    others: othersPresent(id, sessionId),
   });
 };

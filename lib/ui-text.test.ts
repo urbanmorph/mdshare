@@ -50,9 +50,10 @@ test("save and error messages say what to do next", () => {
 });
 
 test("not-found pages say a link may be revoked and who to ask", () => {
+  assert.match(read("lib/link-gone.ts"), /revoked/, "the shared sentence");
   for (const file of ["src/pages/404.astro", "src/pages/d/[id].astro"]) {
     const src = read(file);
-    assert.match(src, /revoked/, file);
+    assert.match(src, /LINK_GONE/, file);
     assert.match(src, /person who shared it/, file);
   }
 });

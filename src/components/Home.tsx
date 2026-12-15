@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect, useSyncExternalStore } from "react";
 import { BUTTON_TONE } from "../../lib/button-tones";
 import { ageText } from "../../lib/sqlite-date";
+import { copyTone } from "../../lib/copy-text";
 import { Spinner } from "../../components/ui/spinner";
 import { getRecentDocsSnapshot, getServerRecentDocs, subscribeRecentDocs } from "../../lib/recent-docs";
 import { RecentSync } from "./RecentSync";
@@ -161,11 +162,7 @@ export default function Home() {
                 />
                 <button
                   onClick={() => copy(result.admin_url, "url")}
-                  className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors min-w-[72px] ${
-                    copied("url")
-                      ? "bg-success-fill text-success-ink"
-                      : BUTTON_TONE.primary
-                  }`}
+                  className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors min-w-[72px] ${copyTone(copied("url") ? "copied" : "idle")}`}
                 >
                   {copyLabel("url", "Copy")}
                 </button>
@@ -185,11 +182,7 @@ export default function Home() {
                 />
                 <button
                   onClick={() => copy(result.admin_key, "key")}
-                  className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors min-w-[72px] ${
-                    copied("key")
-                      ? "bg-success-fill text-success-ink"
-                      : "bg-raised-hover hover:bg-raised-active text-fg-soft"
-                  }`}
+                  className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors min-w-[72px] ${copyTone(copied("key") ? "copied" : "idle", "bg-raised-hover hover:bg-raised-active text-fg-soft")}`}
                 >
                   {copyLabel("key", "Copy")}
                 </button>
@@ -269,7 +262,7 @@ export default function Home() {
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="min-h-11 px-4 rounded-xl border border-line text-sm text-fg-soft hover:border-line-hover hover:bg-raised transition-colors"
+            className={`min-h-11 px-4 rounded-xl text-sm transition-colors ${BUTTON_TONE.secondary}`}
           >
             Choose a .md file
           </button>
@@ -278,7 +271,7 @@ export default function Home() {
             type="button"
             onClick={handleBlank}
             disabled={loading}
-            className="min-h-11 px-4 rounded-xl border border-line text-sm text-fg-soft hover:border-line-hover hover:bg-raised disabled:opacity-50 transition-colors"
+            className={`min-h-11 px-4 rounded-xl text-sm disabled:opacity-50 transition-colors ${BUTTON_TONE.secondary}`}
           >
             Start with a blank page
           </button>

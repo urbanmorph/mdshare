@@ -70,7 +70,7 @@ test("the More menu follows the menu button pattern", () => {
 });
 
 test("the presence chip says who else is here; viewers aren't offered Set name", () => {
-  assert.match(PARTS, /const here = presenceText\(viewers, myName\);/);
+  assert.match(PARTS, /const here = presenceText\(others\);/);
   assert.doesNotMatch(PARTS, /viewers\.length === 1 \? viewers\[0\]\.name/);
   // Set name shows only where a name is used: comments and edits
   assert.match(PARTS, /\{onChangeName && <DisplayNameEditor/);

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { writeClipboard } from "../../lib/copy-text";
 import { downloadMarkdown } from "../../lib/download-markdown";
 import { menuIndex } from "../../lib/focus-keys";
 import { useModeChoice, type ModeChoice } from "../../lib/color-mode";
@@ -30,7 +31,7 @@ async function shareLink(url: string, title: string): Promise<boolean> {
       // The share sheet was dismissed: copy the link instead.
     }
   }
-  return navigator.clipboard?.writeText(url).then(() => true, () => false) ?? false;
+  return writeClipboard(url);
 }
 
 const ITEM =

@@ -167,8 +167,7 @@ export function DocumentView({ document: doc, permission, tokenKey, initialHtml 
         content={liveContent}
         permission={permission}
         canComment={canComment}
-        viewers={sync.viewers}
-        myName={displayName}
+        others={sync.others}
         commentCount={comments.length}
         unreadCount={unreadCount}
         openPanel={openPanel}

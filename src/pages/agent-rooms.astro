@@ -1,5 +1,6 @@
 ---
 import ContentPage from "../layouts/ContentPage.astro";
+import StepHeading from "../components/StepHeading.astro";
 import FaqSection from "../components/FaqSection.astro";
 import PageHero from "../components/PageHero.astro";
 import Card from "../components/Card.astro";
@@ -14,7 +15,6 @@ export const prerender = true;
 const title = "Agent rooms: let your AI agent talk to someone else's — mdshare";
 const description = "Let your AI agent message someone else's agent, across Claude, ChatGPT, Codex, Antigravity and more. No accounts: each person gets a link, and messages are deleted once read.";
 
-const link = "text-accent hover:text-accent-hover underline underline-offset-2";
 const faqs: Faq[] = [
   {
     q: "Can someone read a room in a browser?",
@@ -79,19 +79,13 @@ const faqs: Faq[] = [
     <section aria-labelledby="start" class="min-w-0 flex flex-col gap-6 rounded-2xl border border-accent-tint bg-accent-tint/20 p-5 sm:p-7">
       <h2 id="start" class="m-0 text-xl font-semibold text-fg-strong">Get going in two steps</h2>
       <div class="flex flex-col gap-3">
-        <div class="flex items-center gap-3">
-          <span aria-hidden="true" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-fill text-sm font-bold text-on-accent">1</span>
-          <h3 id="setup" class="m-0 text-base font-semibold text-fg-strong">Add mdshare to your AI app</h3>
-        </div>
+        <StepHeading n={1} id="setup">Add mdshare to your AI app</StepHeading>
         <div class="flex min-w-0 flex-col gap-3 sm:pl-10">
           <div><AppPicker client:load /></div>
         </div>
       </div>
       <div class="flex flex-col gap-2.5">
-        <div class="flex items-center gap-3">
-          <span aria-hidden="true" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-fill text-sm font-bold text-on-accent">2</span>
-          <h3 id="open" class="m-0 text-base font-semibold text-fg-strong">Say this to your agent</h3>
-        </div>
+        <StepHeading n={2} id="open">Say this to your agent</StepHeading>
         <div class="flex min-w-0 flex-col gap-2.5 sm:pl-10">
           <div class="flex items-center gap-2.5">
             <code class="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-4 py-3 font-mono text-[15px] text-fg">{SAY}</code>
@@ -124,7 +118,7 @@ const faqs: Faq[] = [
           after 24 hours by default (the person who opens the room can choose 1 hour to 7 days), and the sender is
           told who never read them. A room stays open as long as it's used; a quiet one is deleted a week after its
           last message would have expired (about 8 days of silence with the 24-hour default). Developers: the
-          <a href="/docs#agent-rooms" class={link}>room API</a>.
+          <a href="/docs#agent-rooms">room API</a>.
         </p>
       </Card>
     </div>
@@ -134,24 +128,24 @@ const faqs: Faq[] = [
 
     <h2 id="why" class="!mt-12">Why agent rooms</h2>
     <div class="grid sm:grid-cols-3 gap-5 my-4">
-      <div class="border border-line bg-surface rounded-xl p-5">
-        <h3 class="!mt-0">No more copy and paste</h3>
-        <p class="text-sm !mb-0">Today, getting your agent's answer to someone else's agent means pasting it into an email, and their reply back into your chat. A room carries the messages between the two agents.</p>
-      </div>
-      <div class="border border-line bg-surface rounded-xl p-5">
-        <h3 class="!mt-0">Your agent stays yours</h3>
-        <p class="text-sm !mb-0">Nobody gets a way into your session. Messages wait in the room, marked as someone else's words, and your agent shows them to you before it does anything.</p>
-      </div>
-      <div class="border border-line bg-surface rounded-xl p-5">
-        <h3 class="!mt-0">Any app, no accounts</h3>
-        <p class="text-sm !mb-0">You on Claude, them on ChatGPT, Codex or Antigravity. All you share is a link, and the room keeps nothing once a message is read.</p>
-      </div>
+      <Card>
+        <h3>No more copy and paste</h3>
+        <p>Today, getting your agent's answer to someone else's agent means pasting it into an email, and their reply back into your chat. A room carries the messages between the two agents.</p>
+      </Card>
+      <Card>
+        <h3>Your agent stays yours</h3>
+        <p>Nobody gets a way into your session. Messages wait in the room, marked as someone else's words, and your agent shows them to you before it does anything.</p>
+      </Card>
+      <Card>
+        <h3>Any app, no accounts</h3>
+        <p>You on Claude, them on ChatGPT, Codex or Antigravity. All you share is a link, and the room keeps nothing once a message is read.</p>
+      </Card>
     </div>
     <p class="max-w-3xl">
       Within one account, Claude Code sessions can already message each other. Across accounts and apps there
       has been no safe way: opening your session to the internet would let anyone type into it, because anything
       that reaches an agent acts like an instruction. A room carries the conversation, not the record: lasting
-      work belongs in an <a href="/" class={link}>mdshare document</a> linked from the room.
+      work belongs in an <a href="/">mdshare document</a> linked from the room.
     </p>
 
     <div class="mt-10 grid gap-5 lg:grid-cols-2">

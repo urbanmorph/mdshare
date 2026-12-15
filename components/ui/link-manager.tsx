@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from "react";
 import { BUTTON_TONE } from "../../lib/button-tones";
+import { copyTone } from "../../lib/copy-text";
 import { Spinner } from "@/components/ui/spinner";
 import { apiUrl } from "@/lib/api-url";
 import { PermissionBadge } from "@/components/ui/badge";
@@ -193,10 +194,10 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
     }
   };
 
-  const smallButton = "px-2 py-1.5 text-xs rounded transition-colors disabled:opacity-50";
+  const smallButton = "tap inline-flex items-center justify-center px-2 py-1.5 text-xs rounded transition-colors disabled:opacity-50";
   const plainButton = `${smallButton} bg-raised hover:bg-raised-hover text-fg-soft`;
   const copyButton = (id: string) =>
-    `${smallButton} ${copied(id) ? "bg-success-line text-success-soft" : "bg-raised hover:bg-raised-hover text-fg-soft"}`;
+    `${smallButton} ${copyTone(copied(id) ? "copied" : "idle", "bg-raised hover:bg-raised-hover text-fg-soft")}`;
   const dangerButton = `${smallButton} bg-danger-tint-strong/50 hover:bg-danger-tint-hover/60 text-danger-soft`;
 
   return (
@@ -222,7 +223,7 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
           max={expiryLimits.max}
           onChange={(e) => setNewDocExpiry(e.target.value)}
           aria-label="New document expiry date"
-          className="w-full bg-canvas border border-line rounded-lg px-3 py-2.5 text-sm text-fg-soft touch-manipulation [color-scheme:dark] mb-2"
+          className="w-full bg-canvas border border-line rounded-lg px-3 py-2.5 text-sm text-fg-soft touch-manipulation mb-2"
         />
         <button
           onClick={updateExpiry}
@@ -356,7 +357,7 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
             type="datetime-local"
             value={newExpiry}
             onChange={(e) => setNewExpiry(e.target.value)}
-            className="w-full bg-surface border border-line rounded-lg px-3 py-2.5 text-sm text-fg-soft touch-manipulation [color-scheme:dark]"
+            className="w-full bg-surface border border-line rounded-lg px-3 py-2.5 text-sm text-fg-soft touch-manipulation"
           />
         </label>
         <button
@@ -401,7 +402,7 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
           </div>
           <p className="text-[11px] text-muted leading-relaxed mt-2">
             Use this key with the mdshare npm package (npx -y mdshare-mcp). Never paste it into a chat.{" "}
-            <span className="text-warn-strong/80">Full control</span> — anyone with this key can edit or delete the document. Don&apos;t paste it into public chats.{" "}
+            <span className="text-warn-strong/80">Full control</span> — anyone with this key can edit or delete the document.{" "}
             <a
               href="/share-markdown-with-ai"
               target="_blank"
