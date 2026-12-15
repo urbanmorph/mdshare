@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { BUTTON_TONE } from "../../lib/button-tones";
 
 /**
  * Copies text and says "Copied"; with appendPageUrl, the text is followed by this page's own
@@ -22,7 +23,7 @@ export function CopyButton({ text, label, appendPageUrl = false }: { text: strin
       onClick={copy}
       aria-label={label}
       className={`shrink-0 inline-flex items-center justify-center gap-1.5 min-h-11 min-w-[88px] px-4 rounded-lg text-sm font-semibold transition-colors ${
-        state === "copied" ? "bg-success-fill text-success-ink" : "bg-accent-fill hover:bg-accent-fill-hover text-on-accent"
+        state === "copied" ? "bg-success-fill text-success-ink" : BUTTON_TONE.primary
       }`}
     >
       {state === "idle" && (
