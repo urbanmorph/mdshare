@@ -48,8 +48,8 @@ test("parseFutureDate: a future ISO date is stored as toISOString()", () => {
 
 test("parseFutureDate: missing, not a date, past or beyond the horizon is an error", () => {
   const now = Date.parse("2026-11-18T12:00:00Z");
-  assert.match(parseFutureDate(undefined, { now }).error!, /required/);
-  assert.match(parseFutureDate(42, { now }).error!, /required/);
+  assert.match(parseFutureDate(undefined, { now }).error!, /Send expires_at/);
+  assert.match(parseFutureDate(42, { now }).error!, /Send expires_at/);
   assert.match(parseFutureDate("next tuesday", { now }).error!, /not a valid date/);
   assert.match(parseFutureDate("2026-11-18T11:00:00Z", { now }).error!, /future/);
   assert.match(parseFutureDate("2028-01-01", { now, maxAheadMs: 365 * 864e5 }).error!, /1 year/);

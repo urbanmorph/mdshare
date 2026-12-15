@@ -257,12 +257,12 @@ async function callRoomTool(name: string, args: Record<string, unknown>, deps: D
   if (name === "receive_messages" || name === "join_room" || name === "wait_for_messages") {
     const since = name === "join_room" ? undefined : args.since; // joining confirms nothing
     if (since !== undefined && !(Number.isSafeInteger(since) && (since as number) >= 0)) {
-      return toolError("since must be the cursor from your previous receive_messages (a whole number).");
+      return toolError("The since value must be the cursor from your previous receive_messages (a whole number).");
     }
     const waiting = name === "wait_for_messages";
     const seconds = args.seconds ?? 40;
     if (waiting && !(Number.isSafeInteger(seconds) && (seconds as number) >= 1 && (seconds as number) <= 40)) {
-      return toolError("seconds must be a whole number from 1 to 40.");
+      return toolError("The seconds value must be a whole number from 1 to 40.");
     }
     const query = `${key}${since === undefined ? "" : `&since=${since}`}${waiting ? `&seconds=${seconds}` : ""}`;
     const res = await apiCall(deps, name, `${base}/${waiting ? "wait" : "receive"}${query}`, undefined, ROOM_NOT_FOUND);

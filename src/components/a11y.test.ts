@@ -148,6 +148,12 @@ test("the home page: the file picker is a button, the paste box has a name, the 
   assert.match(read("src/components/SiteHeader.astro"), /<nav aria-label="Main"/);
 });
 
+test("Copy buttons are solid buttons, easy to see (agent rooms, the invite, the app picker)", () => {
+  const src = read("components/ui/copy-button.tsx");
+  assert.match(src, /bg-accent-fill hover:bg-accent-fill-hover text-on-accent/);
+  assert.match(src, /bg-success-fill text-success-ink/, "a green Copied state");
+});
+
 test("Copy buttons announce the result to screen readers", () => {
   assert.match(read("components/ui/copy-button.tsx"), /aria-live="polite"/);
 });

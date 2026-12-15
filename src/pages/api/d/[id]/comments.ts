@@ -41,7 +41,7 @@ export const POST: APIRoute = async ({ request, params }) => {
   ]);
   if (tooBig) return tooBig;
   if (!optionalInt(body.anchor_start) || !optionalInt(body.anchor_end)) {
-    return Response.json({ error: "anchor_start and anchor_end must be integers" }, { status: 400 });
+    return Response.json({ error: "The anchor_start and anchor_end values must be whole numbers." }, { status: 400 });
   }
 
   let parentId = typeof body.parent_id === "string" && body.parent_id ? body.parent_id : null;

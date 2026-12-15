@@ -100,7 +100,7 @@ export function applyOperations(
   operations: unknown
 ): { content: string; results: OperationResult[]; applied: number } | Response {
   if (!Array.isArray(operations) || operations.length === 0) {
-    return Response.json({ error: "operations array is required" }, { status: 400 });
+    return Response.json({ error: "Send an operations array." }, { status: 400 });
   }
   const results: OperationResult[] = [];
   operations.forEach((op: unknown, index) => {
