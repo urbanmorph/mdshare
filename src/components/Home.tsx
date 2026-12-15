@@ -21,7 +21,7 @@ const failureText = (err: unknown) =>
     ? "Couldn't reach mdshare. Check your connection and try again."
     : err instanceof Error && !(err instanceof SyntaxError)
       ? err.message
-      : "Something went wrong";
+      : "Couldn't create the document. Try again.";
 
 export default function Home() {
   const [content, setContent] = useState("");
@@ -68,7 +68,7 @@ export default function Home() {
         },
         body: "# Untitled\n\n",
       });
-      if (!res.ok) throw new Error(await responseError(res, "Failed to create document"));
+      if (!res.ok) throw new Error(await responseError(res, "Couldn't create the document"));
       const data: CreateResult = await res.json();
       window.location.href = `${data.admin_url}&new=1`;
     } catch (err) {
@@ -94,7 +94,7 @@ export default function Home() {
         body: text,
       });
 
-      if (!res.ok) throw new Error(await responseError(res, "Failed to create document"));
+      if (!res.ok) throw new Error(await responseError(res, "Couldn't create the document"));
 
       const data: CreateResult = await res.json();
       setResult(data);
@@ -153,7 +153,7 @@ export default function Home() {
           <div className="bg-neutral-900 rounded-xl border border-neutral-800 p-4 sm:p-6 space-y-4">
             <div>
               <label className="block text-xs font-semibold text-neutral-400 uppercase tracking-wide mb-2">
-                Admin URL — your master key
+                Admin link: your master key
               </label>
               <div className="flex gap-2">
                 <input
@@ -177,7 +177,7 @@ export default function Home() {
 
             <div>
               <label className="block text-xs font-semibold text-neutral-400 uppercase tracking-wide mb-2">
-                Admin Key
+                Admin key
               </label>
               <div className="flex gap-2">
                 <input
@@ -200,7 +200,7 @@ export default function Home() {
             </div>
 
             <p className="text-[11px] text-neutral-400 text-center">
-              Also available any time from the Share links panel inside your document.
+              You can find these again under Share links in your document.
             </p>
 
             {result.expires_at && (
@@ -213,7 +213,7 @@ export default function Home() {
               href={result.admin_url}
               className="block w-full text-center py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-medium rounded-lg transition-colors"
             >
-              Open Document
+              Open document
             </a>
           </div>
 
@@ -242,10 +242,10 @@ export default function Home() {
             Share markdown as a link anyone can comment on and edit. No account, free.
           </h1>
           <p className="mt-1 text-sm text-neutral-400">
-            Share markdown files with Claude, ChatGPT, Cursor, and Windsurf via MCP.
+            Use mdshare from Claude, ChatGPT, Codex, Cursor and other AI apps.
           </p>
           <p className="mt-1 text-sm text-neutral-400">
-            Let your AI agent message someone else&apos;s: <a href="/agent-rooms" className="text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">agent rooms</a>.
+            Let your AI agent talk to someone else&apos;s: <a href="/agent-rooms" className="text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">agent rooms</a>.
           </p>
           {stats && (stats.documents_created >= 10 || stats.comments_posted >= 10 || stats.collaborators >= 10) && (
             <p className="mt-4 text-sm text-neutral-400 tracking-wide">
@@ -253,75 +253,69 @@ export default function Home() {
                 <><span className="text-neutral-300 font-semibold">{Intl.NumberFormat("en", { notation: "compact" }).format(stats.documents_created)}</span> documents</>
               )}
               {stats.comments_posted >= 10 && (
-                <>{stats.documents_created >= 10 && <span className="text-neutral-700 mx-1">&middot;</span>}<span className="text-neutral-300 font-semibold">{Intl.NumberFormat("en", { notation: "compact" }).format(stats.comments_posted)}</span> comments</>
+                <>{stats.documents_created >= 10 && <span className="text-neutral-700 mx-1" aria-hidden="true">&middot;</span>}<span className="text-neutral-300 font-semibold">{Intl.NumberFormat("en", { notation: "compact" }).format(stats.comments_posted)}</span> comments</>
               )}
               {stats.collaborators >= 10 && (
-                <>{(stats.documents_created >= 10 || stats.comments_posted >= 10) && <span className="text-neutral-700 mx-1">&middot;</span>}<span className="text-neutral-300 font-semibold">{Intl.NumberFormat("en", { notation: "compact" }).format(stats.collaborators)}</span> collaborators</>
+                <>{(stats.documents_created >= 10 || stats.comments_posted >= 10) && <span className="text-neutral-700 mx-1" aria-hidden="true">&middot;</span>}<span className="text-neutral-300 font-semibold">{Intl.NumberFormat("en", { notation: "compact" }).format(stats.collaborators)}</span> collaborators</>
               )}
             </p>
           )}
-          <div className="mt-3 flex items-center justify-center flex-wrap gap-x-3 gap-y-1">
+          <nav aria-label="mdshare pages" className="mt-3 flex items-center justify-center flex-wrap gap-x-4 gap-y-1 max-w-xl mx-auto">
             <a
               href="/about"
-              className="text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors touch-manipulation"
+              className="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors touch-manipulation"
             >
               What is mdshare?
             </a>
-            <span className="text-neutral-700">|</span>
             <a
               href="/docs"
-              className="text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors"
+              className="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors"
             >
               API Docs
             </a>
-            <span className="text-neutral-700">|</span>
             <a
               href="/share-markdown-with-ai"
-              className="text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors"
+              className="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors"
             >
               Use with AI
             </a>
-            <span className="text-neutral-700">|</span>
             <a
               href="/convert-and-share-markdown"
-              className="text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors"
+              className="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors"
             >
               Convert PDF/DOCX
             </a>
-          </div>
-          <div className="mt-1 flex items-center justify-center flex-wrap gap-x-3 gap-y-1">
+
             <a
               href="/install-mdshare-plugin"
-              className="text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors"
+              className="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors"
             >
-              LLM plugin
+              Plugins
             </a>
-            <span className="text-neutral-700">|</span>
             <a
               href="/docs#vscode"
-              className="text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors"
+              className="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors"
             >
               VS Code plugin
             </a>
-            <span className="text-neutral-700">|</span>
             <a
               href="/docs#obsidian"
-              className="text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors"
+              className="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors"
             >
               Obsidian plugin
             </a>
-            <span className="text-neutral-700">|</span>
             <a
               href="/agent-rooms"
-              className="text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors"
+              className="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors"
             >
               Agent rooms
             </a>
-          </div>
+          </nav>
         </div>
 
         {/* Drop zone */}
-        <div
+        <button
+          type="button"
           onDragOver={(e) => {
             e.preventDefault();
             setIsDragging(true);
@@ -329,27 +323,30 @@ export default function Home() {
           onDragLeave={() => setIsDragging(false)}
           onDrop={handleDrop}
           onClick={() => fileInputRef.current?.click()}
-          className={`border-2 border-dashed rounded-xl p-8 sm:p-12 text-center cursor-pointer transition-colors ${
+          className={`block w-full border-2 border-dashed rounded-xl p-8 sm:p-12 text-center cursor-pointer transition-colors ${
             isDragging
               ? "border-indigo-500 bg-indigo-500/5"
               : "border-neutral-700 hover:border-neutral-500"
           }`}
         >
-          <div className="text-3xl mb-3 text-neutral-400">+</div>
-          <p className="text-neutral-300">
+          <span aria-hidden="true" className="block text-3xl mb-3 text-neutral-400">+</span>
+          <span className="block text-neutral-300">
             Drop a .md file here, or click to browse
-          </p>
-          <p className="text-xs text-neutral-400 mt-1">
+          </span>
+          <span className="block text-xs text-neutral-400 mt-1">
             Max 10MB &middot; Markdown only
-          </p>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".md,.mdx"
-            onChange={handleFileInput}
-            className="hidden"
-          />
-        </div>
+          </span>
+        </button>
+        {/* Outside the button: a button can't hold a form control. */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".md,.mdx"
+          onChange={handleFileInput}
+          className="hidden"
+          tabIndex={-1}
+          aria-hidden="true"
+        />
 
         <div className="text-center text-xs text-neutral-400">
           or paste your markdown below
@@ -362,7 +359,8 @@ export default function Home() {
             setContent(e.target.value);
             setError("");
           }}
-          placeholder={"# My Document\n\nPaste your markdown here..."}
+          placeholder={"# My Document\n\nPaste your markdown here…"}
+          aria-label="Markdown to share"
           rows={8}
           className="w-full bg-neutral-900 border border-neutral-800 rounded-xl p-4 text-sm font-mono text-neutral-300 placeholder-neutral-600 resize-y focus:outline-none focus:border-indigo-500 transition-colors"
         />
@@ -374,9 +372,9 @@ export default function Home() {
         <button
           onClick={handleCreate}
           disabled={loading || !content.trim()}
-          className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 disabled:bg-neutral-800 disabled:text-neutral-600 text-white font-medium rounded-xl transition-colors"
+          className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 disabled:bg-neutral-800 disabled:text-neutral-400 text-white font-medium rounded-xl transition-colors"
         >
-          {loading ? <Spinner context="upload" /> : "Create & Get Share Links"}
+          {loading ? <Spinner context="upload" /> : "Create share links"}
         </button>
 
         <div className="flex items-center gap-3 text-[11px] text-neutral-400">
@@ -420,7 +418,7 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => setShowAllRecent((v) => !v)}
-                className="mt-2 text-xs text-neutral-400 hover:text-neutral-300 transition-colors"
+                className="mt-2 min-h-6 text-xs text-neutral-400 hover:text-neutral-300 transition-colors"
               >
                 {showAllRecent ? "Show fewer" : `Show all ${recentDocs.length}`}
               </button>

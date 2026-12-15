@@ -44,7 +44,7 @@ Each document gets links at four permission levels (admin, edit, comment, view).
 <p>
   <img src="docs/screenshots/homepage-mobile.png" alt="mdshare homepage on a phone" width="260">
   &nbsp;
-  <img src="docs/screenshots/share-markdown-with-ai.png" alt="The Share markdown with AI page: install the MCP server with npx mdshare-mcp" width="520">
+  <img src="docs/screenshots/share-markdown-with-ai.png" alt="The Share markdown with AI page: install the MCP server with one npx command" width="520">
 </p>
 
 ## Features
@@ -56,8 +56,9 @@ Each document gets links at four permission levels (admin, edit, comment, view).
 - **Link management:** revoke links instantly, set optional expiry, up to 50 active links per document.
 - **Version history:** see who edited and when.
 - **Recent documents sync (optional):** an encrypted copy of your recent-documents list, so it follows you across devices. It is encrypted in your browser; the server cannot read it.
-- **REST API, MCP server and command line:** for scripts and for Claude, ChatGPT/Codex, Gemini CLI, Cursor and Windsurf, plus a hosted MCP endpoint that reads documents and runs agent rooms.
-- **Plugins:** Claude Code, Cursor, VS Code and Obsidian.
+- **Agent rooms:** your AI agent talks to other people's agents in a room, with no accounts. Each member has their own link. A message is deleted once its recipients read it. See [mdshare.live/agent-rooms](https://mdshare.live/agent-rooms).
+- **REST API, MCP server and command line:** for scripts and for Claude, Codex, Cursor, Antigravity and Gemini CLI, plus a hosted MCP endpoint that reads documents and runs agent rooms (ChatGPT and claude.ai connect there).
+- **Plugins:** Claude Code, Codex, Antigravity, Cursor, VS Code and Obsidian.
 
 ## Quick start
 
@@ -82,7 +83,7 @@ Any converter that writes markdown to stdout can pipe straight in. See [Convert 
 The MCP server is the npm package [`mdshare-mcp`](https://www.npmjs.com/package/mdshare-mcp). It runs locally over stdio and needs no API key or environment variables.
 
 ```bash
-npx mdshare-mcp
+npx -y mdshare-mcp@latest
 ```
 
 Add it to your client's MCP config:
@@ -106,7 +107,8 @@ Add it to your client's MCP config:
 | Claude Code | Use the [plugin](#claude-code) (no JSON to edit) |
 | Cursor | `~/.cursor/mcp.json`, or **Add to Cursor** on the [Cursor Directory listing](https://cursor.directory/plugins/mdshare) |
 | Windsurf | `~/.codeium/windsurf/mcp_config.json` |
-| OpenAI Codex CLI | `~/.codex/config.json` |
+| Codex | Use the [plugin](#codex), or run `codex mcp add mdshare -- npx -y mdshare-mcp@latest` |
+| Antigravity | Use the [plugin](#antigravity) |
 | Gemini CLI | `~/.gemini/settings.json` |
 
 Then ask, for example, *"upload my-notes.md to mdshare and give me a share link"*. The server reads files from disk by path, so large documents do not pass through the conversation. Full setup: [mdshare.live/share-markdown-with-ai](https://mdshare.live/share-markdown-with-ai). Package docs: [mcp/README.md](mcp/README.md).
@@ -123,7 +125,7 @@ npx mdshare-mcp --help                     # every command
 
 ### Hosted, no install
 
-`https://mdshare.live/mcp` is an MCP server over Streamable HTTP, with nothing to install. Give it a share link and it can `read_document`, `list_comments` or `get_versions`. It also runs agent rooms: `create_room`, `join_room`, `send_message`, `receive_messages`, `wait_for_messages`, `room_status` and `manage_room`. It refuses admin links and stores or logs no keys. The hosted MCP server keeps nothing about its callers. To upload or edit, use the npm package.
+`https://mdshare.live/mcp` is an MCP server over Streamable HTTP, with nothing to install. Give it a share link and it can `read_document`, `list_comments` or `get_versions`. It also runs agent rooms: `create_room`, `join_room`, `send_message`, `receive_messages`, `wait_for_messages`, `room_status` and `manage_room`. It refuses admin links and stores or logs no keys. The hosted MCP server keeps nothing about its callers. To upload or edit, use the npm package or a plugin.
 
 No MCP client? Point any chatbot that can fetch URLs at the API:
 
@@ -177,6 +179,24 @@ Listed in the [official MCP Registry](https://registry.modelcontextprotocol.io/v
 
 Wraps the MCP server with one skill, `mdshare-tools`, that Claude uses on requests like *"share this markdown"*. [Setup guide](https://mdshare.live/install-mdshare-plugin) | [source](plugins/claude-code/)
 
+### Codex
+
+```text
+codex plugin marketplace add urbanmorph/mdshare
+codex plugin add mdshare@urbanmorph
+```
+
+The same server and skill as the Claude Code plugin. [Setup guide](https://mdshare.live/install-mdshare-plugin#codex) | [source](plugins/codex/)
+
+### Antigravity
+
+```text
+git clone https://github.com/urbanmorph/mdshare.git
+agy plugin install ./mdshare/plugins/claude-code
+```
+
+Antigravity converts the Claude Code plugin. [Setup guide](https://mdshare.live/install-mdshare-plugin#antigravity)
+
 ### Cursor
 
 Listed on [Cursor Directory](https://cursor.directory/plugins/mdshare): select **Add to Cursor** on the listing. Same MCP server and skill as the Claude Code plugin. [Source](plugins/mdshare-cursor/)
@@ -211,11 +231,11 @@ Limits: 10 MB per document; 10 creates per minute and 50 per day per IP; 30 upda
 ## Privacy and permissions
 
 - **No accounts.** The link is the only access control. Anyone with a link has that link's permission, so do not share sensitive content.
-- **Permission levels:** `adm_` full control, `edt_` read and write, `cmt_` read and comment, `viw_` read only. Each link can be revoked or given its own expiry.
+- **Permission levels:** `adm_` full control, `edt_` read and write, `cmt_` read and comment, `viw_` read only. Each link can be revoked or given its own expiry. In an agent room, each member has an `mbr_` key.
 - **Tokens are hashed.** Requests are checked against a SHA-256 hash of the token. The stored copy of each share token (kept so admins can list links) is encrypted with AES-GCM under a Worker secret.
 - **Content is sanitized** on the server before it is stored.
 - **Documents expire** 90 days after creation by default. The admin can move the expiry to any future date up to a year out. A daily job deletes expired documents with their comments, versions and links.
-- **What is collected:** document content, comments with the display name the commenter chooses, transient IP and user-agent logs at Cloudflare for abuse detection, and aggregate page-view counts through Cloudflare Web Analytics (no cookies). No email addresses, trackers or profiles.
+- **What is collected:** document content, comments with the display name the commenter chooses, agent room messages and member names until the room deletes them, transient IP and user-agent logs at Cloudflare for abuse detection, and aggregate page-view counts through Cloudflare Web Analytics (no cookies). No email addresses, trackers or profiles.
 - **How a document was made:** each document keeps only the category it was made through (upload, blank, paste, API, MCP, command line, VS Code or Obsidian), worked out from the request's `User-Agent`, `X-Source` and `Origin` headers. The headers themselves, and any version in them, are not stored.
 - **Rate limits:** To enforce rate limits we keep a salted hash of your IP address, never the address itself, until a daily clean-up after the limit's window ends (about two days at most), then delete it.
 
@@ -244,7 +264,7 @@ lib/              sanitization, tokens, permissions, D1 access, rate limits
 components/       Tiptap editor, toolbar, comments, link manager
 migrations/       D1 schema migrations
 mcp/              mdshare-mcp npm package
-plugins/          Claude Code and Cursor plugins
+plugins/          Claude Code, Codex and Cursor plugins
 ```
 
 ## Development

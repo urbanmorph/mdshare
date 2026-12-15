@@ -11,7 +11,7 @@ interface Props {
 
 const {
   title = "mdshare — Share markdown with AI, free",
-  description = "Share markdown as a link anyone can comment on and edit, no account needed. Free. Upload in the browser, or from Claude, ChatGPT, Cursor and Windsurf via MCP.",
+  description = "Share markdown as a link anyone can comment on and edit, with no account. Upload from the browser, Claude, Codex or Cursor. Agent rooms let AI agents talk.",
   ogType = "website",
   canonical,
   lang = "en",
@@ -93,12 +93,12 @@ const ogImage = Astro.props.ogImage ?? `${siteUrl}/og.png`;
           "@type": "WebApplication",
           "name": "mdshare",
           "url": siteUrl,
-          "description": "Free markdown sharing with MCP integration. Upload, get a link, collaborate. Works with Claude, ChatGPT, Gemini, Cursor, Windsurf.",
+          "description": "Free markdown sharing with MCP integration and agent rooms. Upload, get a link, collaborate. Works with Claude, ChatGPT, Codex, Cursor, Antigravity and Gemini CLI.",
           "applicationCategory": "Productivity",
           "operatingSystem": "Any",
           "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
           "publisher": { "@id": `${siteUrl}/#organization` },
-          "keywords": "markdown, sharing, MCP, model context protocol, collaboration, free, VS Code, Obsidian, link revocation, real-time, WebSocket"
+          "keywords": "markdown, sharing, MCP, model context protocol, collaboration, free, VS Code, Obsidian, link revocation, real-time, WebSocket, agent rooms"
         }
       ]
     })} />

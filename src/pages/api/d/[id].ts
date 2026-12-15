@@ -93,7 +93,10 @@ export const PATCH: APIRoute = async ({ request, params }) => {
   if (patched instanceof Response) return patched;
   const { applied, results } = patched;
   if (applied === 0) {
-    return Response.json({ applied: 0, operations: results }, { status: 422 });
+    return Response.json(
+      { applied: 0, error: "No change applied. Each find must match the text exactly once, or set replace_all.", operations: results },
+      { status: 422 }
+    );
   }
 
   return commitContent(db, id, {

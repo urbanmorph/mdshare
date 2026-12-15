@@ -42,3 +42,13 @@ test("how new messages reach you: Claude Code watches; Antigravity watches with 
   assert.match(newsFor(AGENT_APPS.find((a) => a.id === "antigravity")!), /background/i);
   assert.match(newsFor(AGENT_APPS.find((a) => a.id === "codex")!), /wait for (their|the) reply/i);
 });
+
+test("Codex: the picker's no-install command and the plugin page agree", () => {
+  const codex = AGENT_APPS.find((a) => a.id === "codex")!;
+  assert.equal(codex.snippet, `codex mcp add mdshare --url ${MCP_URL}`);
+  // the picker offers the plugin first; the plugin page says to keep one of the two, not that the URL is wrong
+  assert.match(codex.where, /plugin/i);
+  const page = readFileSync(new URL("../src/pages/install-mdshare-plugin.astro", import.meta.url), "utf8");
+  assert.match(page, /codex mcp add mdshare --url/);
+  assert.doesNotMatch(page, /does everything it does/);
+});

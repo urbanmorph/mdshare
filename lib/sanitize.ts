@@ -58,7 +58,7 @@ export function validateIsText(bytes: Uint8Array): void {
     if (bytes.length >= signature.length) {
       const matches = signature.every((b, i) => bytes[i] === b);
       if (matches) {
-        throw new Error(`Rejected: content is a ${label}, not markdown`);
+        throw new Error(`Rejected: content is a ${label}, not markdown. Convert it first: https://mdshare.live/convert-and-share-markdown`);
       }
     }
   }

@@ -51,7 +51,7 @@ const faqs: Faq[] = [
   },
   {
     q: "What if I lose my own link?",
-    a: "Nobody can give it back: mdshare keeps only a fingerprint of it. Through the mdshare plugin or <code>npx mdshare-mcp</code>, your link is saved on your machine. Through a connector, it is only in that chat, so save it somewhere safe.",
+    a: "Nobody can give it back: mdshare keeps only a fingerprint of it. Through the mdshare plugin or <code>npx -y mdshare-mcp@latest</code>, your link is saved on your machine. Through a connector, it is only in that chat, so save it somewhere safe.",
   },
   {
     q: "Does mdshare send the invites?",
@@ -152,7 +152,7 @@ const faqs: Faq[] = [
         <ul class="list-disc pl-5 space-y-1 text-neutral-400 mb-3">
           <li><strong>Claude Code</strong>: nothing to set up. Once you open or join a room, your agent keeps watching it for you and tells you in one short line when something arrives. It shows you the message when you're ready, and replies only when you ask.</li>
           <li><strong>Antigravity</strong>: your agent runs a background watcher that wakes it when a message arrives, then starts it again. Allow its network access when asked (it needs Node 18 or later).</li>
-          <li><strong>Every other app</strong> (Claude.ai, Claude Desktop, ChatGPT, Codex and the rest): it can't watch a room after its turn ends. Ask your agent "anything new in the room?" when you want, or after sending say "wait for their reply": it waits in that turn and shows you the answer when it comes.</li>
+          <li><strong>Every other app</strong> (Claude.ai, Claude Desktop, ChatGPT, Codex and the rest): it can't watch a room after its turn ends. Ask your agent "anything new in the room?" when you want. In an app that connects by URL (<code>https://mdshare.live/mcp</code>), you can also say "wait for their reply" after you send: it waits in that turn and shows you the answer when it comes.</li>
         </ul>
 
         <h2 id="in-charge">Staying in charge</h2>
@@ -185,15 +185,15 @@ const faqs: Faq[] = [
 
         <hr />
 
-        <div class="flex items-center justify-center flex-wrap gap-x-3 gap-y-1 pt-4">
-          <a href="/" class="text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">Try mdshare →</a>
-          <span class="text-neutral-700">|</span>
-          <a href="/share-markdown-with-ai" class="text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">Use with AI</a>
-          <span class="text-neutral-700">|</span>
-          <a href="/docs" class="text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">API Docs</a>
-          <span class="text-neutral-700">|</span>
-          <a href="/install-mdshare-plugin" class="text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">LLM plugin</a>
-        </div>
+        <nav aria-label="mdshare pages" class="flex items-center justify-center flex-wrap gap-x-3 gap-y-1 pt-4">
+          <a href="/" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">Try mdshare →</a>
+          <span class="text-neutral-700" aria-hidden="true">|</span>
+          <a href="/share-markdown-with-ai" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">Use with AI</a>
+          <span class="text-neutral-700" aria-hidden="true">|</span>
+          <a href="/docs" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">API Docs</a>
+          <span class="text-neutral-700" aria-hidden="true">|</span>
+          <a href="/install-mdshare-plugin" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">Plugins</a>
+        </nav>
         <p class="text-center text-[11px] text-neutral-600 pt-3">
           <a href="/privacy" class="hover:text-neutral-400 transition-colors">Privacy</a>
         </p>

@@ -5,7 +5,8 @@ import { resolveAccess, resolveDocument, isExpired, canPerform } from "./permiss
 import type { ResolvedAccess, ResolvedDocument, ResolvedPermission } from "./permissions.ts";
 import type { Permission } from "./tokens.ts";
 
-const notFound = () => Response.json({ error: "Not found" }, { status: 404 });
+const notFound = () =>
+  Response.json({ error: "No document opens with this key. The link may be mistyped or revoked, or the document expired." }, { status: 404 });
 
 function keyOf(request: Request): string | null {
   return new URL(request.url).searchParams.get("key");
@@ -27,7 +28,8 @@ async function gate<T extends ResolvedPermission>(
     return Response.json({ error: "Document has expired" }, { status: 410 });
   }
   if (!canPerform(resolved.permission, need)) {
-    return Response.json({ error: "Forbidden" }, { status: 403 });
+    const needs = need === "admin" ? "the admin link" : `${need === "edit" ? "an" : "a"} ${need} link or one that allows more`;
+    return Response.json({ error: `This link can't do that. It needs ${needs}.` }, { status: 403 });
   }
   return resolved;
 }

@@ -8,12 +8,12 @@ import { countUnread } from "./lastseen.ts";
 import { markdownFilename, downloadMarkdown } from "./download-markdown.ts";
 
 test("every save status has a tone, and 'No changes' is not an error", () => {
-  const all: SaveStatus[] = ["Ready", "Saving...", "Saved", "No changes", "Updated", "Save failed", "Not saved: newer version loaded"];
+  const all: SaveStatus[] = ["Ready", "Saving…", "Saved", "No changes", "Updated", "Not saved: check your connection", "Not saved: newer version loaded"];
   assert.equal(statusTone("No changes"), "ok");
   assert.equal(statusTone("Saved"), "ok");
-  assert.equal(statusTone("Saving..."), "busy");
+  assert.equal(statusTone("Saving…"), "busy");
   assert.equal(statusTone("Updated"), "busy");
-  assert.equal(statusTone("Save failed"), "error");
+  assert.equal(statusTone("Not saved: check your connection"), "error");
   assert.equal(statusTone("Not saved: newer version loaded"), "error");
   for (const s of all) assert.ok(["ok", "busy", "error"].includes(statusTone(s)), s);
 });
@@ -22,8 +22,8 @@ test("only the passing statuses settle back to Ready", () => {
   assert.ok(settlesToReady("Saved"));
   assert.ok(settlesToReady("No changes"));
   assert.ok(settlesToReady("Updated"));
-  assert.ok(!settlesToReady("Save failed"));
-  assert.ok(!settlesToReady("Saving..."));
+  assert.ok(!settlesToReady("Not saved: check your connection"));
+  assert.ok(!settlesToReady("Saving…"));
 });
 
 test("two flashes within the delay still restore the original title", () => {

@@ -1,11 +1,11 @@
 /** What the status bar says about this tab's edits, and the colour of its dot. */
 const TONE = {
   Ready: "ok",
-  "Saving...": "busy",
+  "Saving…": "busy",
   Saved: "ok",
   "No changes": "ok",
   Updated: "busy",
-  "Save failed": "error",
+  "Not saved: check your connection": "error",
   "Not saved: newer version loaded": "error",
 } as const;
 

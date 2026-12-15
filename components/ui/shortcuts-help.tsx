@@ -1,8 +1,9 @@
 
-import { useState } from "react";
+import { useId, useState } from "react";
+import { useDialog } from "../../lib/use-dialog";
 
 const isMac = typeof navigator !== "undefined" && navigator.platform?.includes("Mac");
-const mod = isMac ? "Cmd" : "Ctrl";
+export const mod = isMac ? "Cmd" : "Ctrl";
 
 const SHORTCUTS = [
   { keys: `${mod}+B`, action: "Bold" },
@@ -16,16 +17,18 @@ const SHORTCUTS = [
   { keys: `${mod}+Z`, action: "Undo" },
   { keys: `${mod}+Shift+Z`, action: "Redo" },
   { keys: `${mod}+Shift+J`, action: "Toggle light/dark editor" },
-  { keys: `${mod}+\\`, action: "Toggle comments" },
+  { keys: `${mod}+\\`, action: "Show or hide comments" },
   { keys: `${mod}+D`, action: "Download .md" },
 ];
 
 const ADMIN_SHORTCUTS = [
-  { keys: `${mod}+L`, action: "Toggle links panel" },
+  { keys: `${mod}+L`, action: "Show or hide share links" },
 ];
 
 export function ShortcutsHelp({ isAdmin = false }: { isAdmin?: boolean }) {
   const [open, setOpen] = useState(false);
+  const titleId = useId();
+  const dialog = useDialog<HTMLDivElement>(open, () => setOpen(false));
 
   const allShortcuts = isAdmin
     ? [...SHORTCUTS, ...ADMIN_SHORTCUTS]
@@ -37,6 +40,8 @@ export function ShortcutsHelp({ isAdmin = false }: { isAdmin?: boolean }) {
         onClick={() => setOpen(true)}
         className="min-w-[44px] h-11 sm:min-w-[32px] sm:h-8 flex items-center justify-center rounded text-sm font-semibold text-neutral-400 hover:bg-neutral-800 hover:text-white transition-colors touch-manipulation"
         title="Keyboard shortcuts"
+        aria-label="Keyboard shortcuts"
+        aria-haspopup="dialog"
       >
         <span className="font-mono">?</span>
       </button>
@@ -48,12 +53,17 @@ export function ShortcutsHelp({ isAdmin = false }: { isAdmin?: boolean }) {
         >
           <div className="fixed inset-0 bg-black/50" />
           <div
-            className="relative bg-neutral-950 border border-neutral-800 rounded-xl max-w-sm w-full p-5 shadow-2xl"
+            ref={dialog}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            tabIndex={-1}
+            className="relative bg-neutral-950 border border-neutral-800 rounded-xl max-w-sm w-full p-5 shadow-2xl focus:outline-none"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-sm font-semibold text-neutral-200">
-                Keyboard Shortcuts
+              <h2 id={titleId} className="text-sm font-semibold text-neutral-200">
+                Keyboard shortcuts
               </h2>
               <button
                 onClick={() => setOpen(false)}

@@ -9,7 +9,7 @@
   "plugins": [
     {
       "name": "mdshare",
-      "description": "Free markdown sharing via MCP. Upload markdown files to mdshare.live and get shareable URLs with four permission tiers (admin/edit/comment/view), inline-anchored comments, real-time sync, and 90-day expiry — no login required. The MCP server uses file_path so large markdown files don't burn conversation tokens.",
+      "description": "Share markdown as a link anyone can comment on and edit, with no login. Your agent can also chat with other people's agents in agent rooms.",
       "category": "productivity",
       "source": "./plugins/claude-code",
       "homepage": "https://mdshare.live",

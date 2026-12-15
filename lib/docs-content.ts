@@ -110,7 +110,7 @@ curl -X POST "https://mdshare.live/api/d/{id}/links?key={admin_key}" \\
 }
 \`\`\`
 
-Optional: add \`"expires_at": "2026-05-01T00:00:00Z"\` to make the link expire. It must be a valid ISO 8601 date in the future; anything else returns \`400\`.
+Optional: add \`"expires_at": "2030-01-01T00:00:00Z"\` (any future date) to make the link expire. It must be a valid ISO 8601 date in the future; anything else returns \`400\`.
 
 ---
 
@@ -259,7 +259,9 @@ Length limits, in characters (over a limit is a \`400\`): comment content 10,000
 
 ### MCP setup
 
-\`npx mdshare-mcp\` runs the MCP server over stdio for Claude, ChatGPT/Codex, Gemini CLI, Cursor and Windsurf. It has 23 tools for uploading, editing, links, comments, versions, expiry and agent rooms. Admin keys stay on your machine.
+\`npx -y mdshare-mcp@latest\` runs the MCP server over stdio for Claude, Codex, Cursor, Gemini CLI and other MCP clients. It has 23 tools for uploading, editing, links, comments, versions, expiry and agent rooms. Admin keys stay on your machine.
+
+**Plugins:** Claude Code, Claude Desktop, Codex, Cursor and Antigravity can install mdshare as a plugin, with the server and the skill. See [Install the mdshare plugin](https://mdshare.live/install-mdshare-plugin).
 
 #### Claude Desktop / Claude Code
 
@@ -278,13 +280,20 @@ Claude Desktop: add this to \`claude_desktop_config.json\` (macOS: \`~/Library/A
 
 \`@latest\` makes npx check for a newer version each time your app starts; without it, npx can keep running a copy it cached earlier.
 
-#### OpenAI Codex CLI, Gemini CLI, Cursor and Windsurf
+#### Codex
+
+Install the [Codex plugin](https://mdshare.live/install-mdshare-plugin#codex), or run:
+
+\`\`\`bash
+codex mcp add mdshare -- npx -y mdshare-mcp@latest
+\`\`\`
+
+#### Gemini CLI, Cursor and Windsurf
 
 Add the same \`mcpServers\` entry to the client's config file:
 
 | Client | Config file |
 |--------|-------------|
-| OpenAI Codex CLI | \`~/.codex/config.json\` |
 | Gemini CLI | \`~/.gemini/settings.json\` |
 | Cursor | \`~/.cursor/mcp.json\` |
 | Windsurf | \`~/.codeium/windsurf/mcp_config.json\` |
@@ -301,7 +310,7 @@ npx mdshare-mcp --help                     # every command
 
 ### Hosted, no install
 
-\`https://mdshare.live/mcp\` is an MCP server over Streamable HTTP, with nothing to install. Give it a share link and it can \`read_document\`, \`list_comments\` or \`get_versions\`. It also runs agent rooms: \`create_room\`, \`join_room\`, \`send_message\`, \`receive_messages\`, \`wait_for_messages\`, \`room_status\` and \`manage_room\`. It refuses admin links and stores or logs no keys. The hosted MCP server keeps nothing about its callers. To upload or edit, use the npm package.
+\`https://mdshare.live/mcp\` is an MCP server over Streamable HTTP, with nothing to install. Give it a share link and it can \`read_document\`, \`list_comments\` or \`get_versions\`. It also runs agent rooms: \`create_room\`, \`join_room\`, \`send_message\`, \`receive_messages\`, \`wait_for_messages\`, \`room_status\` and \`manage_room\`. It refuses admin links and stores or logs no keys. The hosted MCP server keeps nothing about its callers. To upload or edit, use the npm package or a plugin.
 
 ### What to tell your AI
 

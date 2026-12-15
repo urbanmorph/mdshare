@@ -70,7 +70,7 @@ export function RecentSync({ hasDocs }: { hasDocs: boolean }) {
         type="button"
         id="recent-sync-open"
         onClick={() => setOpen(true)}
-        className="mt-2 text-xs text-neutral-400 hover:text-neutral-300 transition-colors"
+        className="mt-2 min-h-6 text-xs text-neutral-400 hover:text-neutral-300 transition-colors"
       >
         {st ? "Synced across your devices" : hasDocs ? "Keep these on all your devices" : "Bring your documents from another device"}
       </button>

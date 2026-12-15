@@ -4,7 +4,7 @@ import { faqJsonLd, type Faq } from "../../lib/faq";
 
 export const prerender = true;
 
-const title = "Convert PDF, DOCX, or web pages to markdown and share — markitdown, pandoc, Docling, Marker, Firecrawl + mdshare";
+const title = "Convert PDF, DOCX or web pages to markdown and share: mdshare";
 const description = "Pipe markitdown, pandoc, Docling, Marker, Firecrawl, or Jina Reader output straight into a shareable link. PDF, DOCX, HTML, URL → markdown → mdshare.live. One command, no login.";
 
 const faqs: Faq[] = [
@@ -22,11 +22,11 @@ const faqs: Faq[] = [
   },
   {
     q: "Can my AI agent do the convert-and-share in one step?",
-    a: "Yes. Install <code>npx mdshare-mcp</code> once and your agent can call <code>upload_markdown</code> with a <code>file_path</code> argument — the markdown never enters the conversation context. <a href=\"#ai\" class=\"text-indigo-400 hover:text-indigo-300 underline underline-offset-2\">Full setup above</a>.",
+    a: "Yes. Install <code>npx -y mdshare-mcp@latest</code> once and your agent can call <code>upload_markdown</code> with a <code>file_path</code> argument — the markdown never enters the conversation context. <a href=\"#ai\" class=\"text-indigo-400 hover:text-indigo-300 underline underline-offset-2\">Full setup above</a>.",
   },
   {
     q: "What about images and other binaries?",
-    a: "mdshare stores markdown text only. If your converter extracts images, they'll appear as local file references in the markdown — those won't render in the shared view. Either host the images elsewhere (GitHub, S3, Imgur) and rewrite the markdown to point at them, or strip the images before uploading.",
+    a: "mdshare stores markdown text only. An image shows only if it is online at an <code>https</code> address. Local, <code>data:</code> and <code>http:</code> images show a box that says \"Image not shown\", and the API response includes an <code>image_note</code>. If your converter extracts images, put them online (for example on GitHub or S3) and link to their <code>https</code> addresses. Or remove the images before you upload.",
   },
   {
     q: "How long does the link last?",
@@ -114,8 +114,9 @@ const faqs: Faq[] = [
   --data-binary @- \\
   https://mdshare.live/api/documents`}</code></pre>
 
-        <p>For DOCX with embedded images, extract media to a folder first (mdshare doesn't host
-          binaries — only markdown):</p>
+        <p>For DOCX with images, <code>--extract-media</code> saves the images in a local folder.
+          Local images do not show in mdshare. Put the images online, and change their links in
+          <code>spec.md</code> to <code>https</code> addresses before you upload:</p>
 
         <pre><code>{`pandoc spec.docx -t gfm --extract-media=./media -o spec.md
 # review spec.md, then:
@@ -190,11 +191,11 @@ curl -X POST -H "Content-Type: text/markdown" \\
         <h2 id="ai">From an AI agent (MCP)</h2>
 
         <p>
-          If you're driving this from Claude, Cursor, Windsurf, or another MCP client, install the
+          If you're driving this from Claude, Codex, Cursor, Antigravity or another MCP client, install the
           mdshare MCP server once:
         </p>
 
-        <pre><code>npx mdshare-mcp</code></pre>
+        <pre><code>npx -y mdshare-mcp@latest</code></pre>
 
         <p>
           Then ask the agent to convert and share. It runs <code>markitdown</code>,
@@ -238,17 +239,17 @@ curl -X POST -H "Content-Type: text/markdown" \\
 
         <hr />
 
-        <div class="flex items-center justify-center flex-wrap gap-x-3 gap-y-1 pt-4">
-          <a href="/" class="text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">Try mdshare →</a>
-          <span class="text-neutral-700">|</span>
-          <a href="/about" class="text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">What is mdshare?</a>
-          <span class="text-neutral-700">|</span>
-          <a href="/docs" class="text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">API Docs</a>
-          <span class="text-neutral-700">|</span>
-          <a href="/share-markdown-with-ai" class="text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">Use with AI</a>
-          <span class="text-neutral-700">|</span>
-          <a href="/install-mdshare-plugin" class="text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">LLM plugin</a>
-        </div>
+        <nav aria-label="mdshare pages" class="flex items-center justify-center flex-wrap gap-x-3 gap-y-1 pt-4">
+          <a href="/" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">Try mdshare →</a>
+          <span class="text-neutral-700" aria-hidden="true">|</span>
+          <a href="/about" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">What is mdshare?</a>
+          <span class="text-neutral-700" aria-hidden="true">|</span>
+          <a href="/docs" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">API Docs</a>
+          <span class="text-neutral-700" aria-hidden="true">|</span>
+          <a href="/share-markdown-with-ai" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">Use with AI</a>
+          <span class="text-neutral-700" aria-hidden="true">|</span>
+          <a href="/install-mdshare-plugin" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">Plugins</a>
+        </nav>
         <p class="text-center text-[11px] text-neutral-600 pt-3">
           <a href="/privacy" class="hover:text-neutral-400 transition-colors">Privacy</a>
         </p>

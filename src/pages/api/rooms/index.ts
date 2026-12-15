@@ -61,7 +61,7 @@ export const POST: APIRoute = async ({ request }) => {
       doc_url: parsed.docUrl,
       members: parsed.labels.map((label, i) => {
         const url = roomUrl(roomId, keys[i]);
-        return i === 0 ? { label, url, you: true } : { label, url, invite: roomInvite(label, host, url, parsed.docUrl) };
+        return i === 0 ? { label, url, you: true } : { label, url, invite: roomInvite(label, host, url, parsed.docUrl, parsed.ttlMs / 3_600_000) };
       }),
       note: "The first link is yours: keep it. Send every other member their own link or invite. A link lets anyone read and send as that member, so share each one only with its member.",
     },
