@@ -50,7 +50,7 @@ mdshare is deliberately minimal. The core value is: upload markdown, get a link,
 - `lib/faq.ts` — SEO pages render their FAQ and its JSON-LD from one list
 - `src/pages/` — Astro pages (file-based routing)
 - `src/pages/api/` — all REST API routes (Astro endpoints)
-- `src/pages/d/[id].astro` — document page: one D1 query, dynamic OG tags; the island renders client-side
+- `src/pages/d/[id].astro` — document page: one D1 query, dynamic OG tags. It renders the document's HTML on the server (`markdownToHtml`, up to 256 KB) as the island's fallback and passes it in, so readers never download the parser; `scripts/reader-size.mjs --max-kb 85` (CI) keeps the reader download small
 - `src/components/DocumentView.tsx` — document page island; sync logic in `lib/use-document-sync.ts`, header/status bar in `DocumentParts.tsx`. The editor is lazy-loaded so view-only readers never download Tiptap (tested)
 - `src/worker.ts` — custom worker entry with WebSocket bypass + DO export + cron
 - `src/layouts/Layout.astro` — HTML shell, meta tags, JSON-LD, fonts
