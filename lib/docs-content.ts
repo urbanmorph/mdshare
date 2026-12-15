@@ -1,6 +1,7 @@
 // The API reference, written once. /docs/raw serves DOCS_MARKDOWN as is (LLMs read it);
 // /docs renders it with renderDocsHtml() when the site is built, so the page ships no JS.
 import { unified } from "unified";
+import { LOCAL_SERVER_CONFIG } from "./agent-apps.ts";
 import remarkParse from "remark-parse";
 import remarkGfm from "remark-gfm";
 import remarkRehype from "remark-rehype";
@@ -268,14 +269,7 @@ Length limits, in characters (over a limit is a \`400\`): comment content 10,000
 Claude Desktop: add this to \`claude_desktop_config.json\` (macOS: \`~/Library/Application Support/Claude/\`; Windows: \`%APPDATA%\\Claude\\\`). Claude Code: \`claude mcp add mdshare -- npx -y mdshare-mcp@latest\`, or the same JSON.
 
 \`\`\`json
-{
-  "mcpServers": {
-    "mdshare": {
-      "command": "npx",
-      "args": ["-y", "mdshare-mcp@latest"]
-    }
-  }
-}
+${LOCAL_SERVER_CONFIG}
 \`\`\`
 
 \`@latest\` makes npx check for a newer version each time your app starts; without it, npx can keep running a copy it cached earlier.

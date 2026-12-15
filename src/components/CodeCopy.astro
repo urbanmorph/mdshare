@@ -1,0 +1,39 @@
+---
+// A Copy button on every code block of a content page, added by one small script, so the pages
+// keep shipping no framework code. The button looks and speaks like CopyButton (lib/copy-text.ts).
+// A block whose container has data-own-copy (the agent rooms app picker) keeps its own button.
+---
+
+<script>
+  import { COPY_ANNOUNCE, COPY_LABEL, copyText, copyTone, type CopyState } from "../../lib/copy-text";
+
+  const BUTTON = "tap absolute right-2 top-2 inline-flex items-center justify-center rounded-md px-3 py-1 text-xs font-semibold transition-colors";
+
+  for (const pre of document.querySelectorAll<HTMLPreElement>("main pre")) {
+    if (pre.closest("[data-own-copy]")) continue;
+    const box = document.createElement("div");
+    box.className = "relative";
+    // The block's margin moves to the box, so the button sits inside the block's border.
+    box.style.margin = getComputedStyle(pre).margin;
+    pre.replaceWith(box);
+    pre.style.setProperty("margin", "0", "important"); // cards set it with !important
+    pre.classList.add("pr-20"); // room for the button, so it never covers the first line
+    const button = document.createElement("button");
+    button.type = "button";
+    const live = document.createElement("span");
+    live.className = "sr-only";
+    live.setAttribute("aria-live", "polite");
+    const show = (state: CopyState) => {
+      button.textContent = COPY_LABEL[state];
+      button.className = `${BUTTON} ${copyTone(state)}`;
+      live.textContent = COPY_ANNOUNCE[state];
+    };
+    show("idle");
+    button.addEventListener("click", async () => {
+      const state = await copyText(pre.innerText);
+      show(state);
+      if (state === "copied") setTimeout(() => show("idle"), 2000);
+    });
+    box.append(pre, button, live);
+  }
+</script>

@@ -1,0 +1,22 @@
+---
+// The FAQ at the end of a content page: one column at reading width, a line between questions.
+// The page also passes the same list to faqJsonLd (lib/faq.ts) for search engines.
+import type { Faq } from "../../lib/faq";
+
+interface Props {
+  faqs: Faq[];
+}
+const { faqs } = Astro.props;
+---
+
+<section aria-labelledby="faq" class="max-w-3xl">
+  <h2 id="faq" class="!mt-12">FAQ</h2>
+  <div class="divide-y divide-line border-y border-line">
+    {faqs.map((f) => (
+      <div class="py-5">
+        <h3 class="!mt-0">{f.q}</h3>
+        <p class="!mb-0" set:html={f.a} />
+      </div>
+    ))}
+  </div>
+</section>

@@ -1,0 +1,97 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { LOCAL_SERVER_CONFIG } from "../../lib/agent-apps.ts";
+
+// Batch 3 of the 15 December 2026 review: the content pages.
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const read = (file: string) => readFileSync(resolve(ROOT, file), "utf8");
+
+test("the local server's JSON config is written once, and is valid, indented JSON", () => {
+  assert.deepEqual(JSON.parse(LOCAL_SERVER_CONFIG), { mcpServers: { mdshare: { command: "npx", args: ["-y", "mdshare-mcp@latest"] } } });
+  assert.equal(LOCAL_SERVER_CONFIG, JSON.stringify(JSON.parse(LOCAL_SERVER_CONFIG), null, 2));
+});
+
+test("no page or doc types the config out by hand", () => {
+  for (const f of ["src/pages/install-mdshare-plugin.astro", "src/pages/share-markdown-with-ai.astro", "lib/docs-content.ts"]) {
+    const s = read(f);
+    assert.doesNotMatch(s, /"mcpServers": \{\s*"mdshare": \{\s*"command"/, `${f} copies the config`);
+    assert.match(s, /LOCAL_SERVER_CONFIG/, f);
+  }
+});
+
+test("every code block on a content page gets a Copy button, from one script", () => {
+  const layout = read("src/layouts/ContentPage.astro");
+  assert.match(layout, /<CodeCopy \/>/);
+  const script = read("src/components/CodeCopy.astro");
+  assert.match(script, /querySelectorAll(<\w+>)?\("main pre"\)/);
+  assert.match(script, /await copyText\(pre\.innerText\)/, "the shared clipboard call");
+  assert.match(script, /copyTone\(state\)/, "the same button as CopyButton (lib/copy-text.ts)");
+  assert.match(script, /aria-live/);
+  assert.match(read("components/ui/copy-button.tsx"), /copyTone\(state\)/, "CopyButton shares the same code");
+});
+
+test("page titles line up with the top of their introduction", () => {
+  const hero = read("src/components/PageHero.astro");
+  assert.match(hero, /lg:items-start/);
+  assert.doesNotMatch(hero, /lg:items-end/);
+});
+
+const PAGES = ["about", "agent-rooms", "install-mdshare-plugin", "share-markdown-with-ai", "convert-and-share-markdown", "privacy"].map((p) => `src/pages/${p}.astro`);
+
+test("the FAQ is one component: a single column at reading width", () => {
+  const faq = read("src/components/FaqSection.astro");
+  assert.match(faq, /max-w-3xl/);
+  assert.doesNotMatch(faq, /grid-cols/);
+  for (const p of ["agent-rooms", "install-mdshare-plugin", "share-markdown-with-ai", "convert-and-share-markdown"]) {
+    const s = read(`src/pages/${p}.astro`);
+    assert.match(s, /<FaqSection faqs=\{faqs\} \/>/, p);
+    assert.doesNotMatch(s, /faqs\.map/, `${p} renders the FAQ itself`);
+  }
+});
+
+test("lists on content pages have bullets and read like the paragraphs around them", () => {
+  const css = read("src/styles/globals.css");
+  assert.match(css, /:where\(\.prose-docs\) :is\(ul, ol\) \{[^}]*color: var\(--color-muted\)/);
+  assert.match(css, /:where\(\.prose-docs\) ul \{ list-style: disc; \}/);
+  assert.doesNotMatch(css, /\.docs-md ul, \.docs-md ol \{/, "one list rule, not one per page");
+  for (const p of PAGES) {
+    const s = read(p);
+    assert.doesNotMatch(s, /<ul class="list-disc/, `${p} styles a list by hand`);
+    assert.doesNotMatch(s, /<Card[\s\S]*?<p class="text-sm text-muted">[\s\S]*?<\/Card>/, `${p} shrinks text inside a card`);
+  }
+});
+
+test("the chosen app shows as selected, not as an orange action button", () => {
+  const src = read("components/ui/app-picker.tsx");
+  assert.doesNotMatch(src, /\? "bg-accent-fill border-accent-fill text-on-accent"/);
+  assert.match(src, /\? "border-accent-line bg-accent-tint text-fg-strong"/);
+});
+
+test("badges are at least 11 px", () => {
+  const src = read("components/ui/badge.tsx");
+  assert.doesNotMatch(src, /text-\[10px\]/);
+});
+
+test("on a phone, long pages have their section links in a menu at the top", () => {
+  const toc = read("src/components/PageToc.astro");
+  assert.match(toc, /<details class="lg:hidden/);
+  assert.match(toc, /<summary[^>]*>On this page<\/summary>/);
+  assert.equal(toc.match(/<TocLinks items=\{items\} \/>/g)?.length, 2, "one list of links, used twice");
+});
+
+test("an HTTP method never wraps in the docs tables", () => {
+  assert.match(read("src/styles/globals.css"), /\.docs-md td:first-child \{ white-space: nowrap; \}/);
+});
+
+test("recent documents say when you opened them, and Show all looks like a control", () => {
+  const home = read("src/components/Home.tsx");
+  assert.match(home, /opened \{ageText\(now - doc\.visitedAt\)\}/);
+  assert.match(home, /onClick=\{\(\) => setShowAllRecent\(\(v\) => !v\)\}\s*className="tap [^"]*text-accent/);
+  assert.match(read("src/components/RecentSync.tsx"), /id="recent-sync-open"\s*onClick=\{\(\) => setOpen\(true\)\}\s*className="tap [^"]*text-accent/);
+  // the Create button is disabled while the box is empty, so handleCreate never sees empty text
+  assert.doesNotMatch(home, /Paste or drop some markdown first/);
+});

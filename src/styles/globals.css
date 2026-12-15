@@ -246,14 +246,17 @@ select:focus-visible {
 .prose-docs td { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--color-line-subtle); color: var(--color-fg-soft); }
 .prose-docs strong { color: var(--color-fg); }
 
-/* /docs: the API reference rendered from markdown (lib/docs-content.ts). Scoped to
-   .docs-md so the lists on other .prose-docs pages keep their Tailwind classes. */
+/* Lists on every .prose-docs page: bullets, and the same size and colour as the paragraphs.
+   :where() keeps them at zero specificity, so a list's own classes still win. */
+:where(.prose-docs) :is(ul, ol) { padding-left: 1.25rem; margin-bottom: 0.75rem; color: var(--color-muted); line-height: 1.7; }
+:where(.prose-docs) ul { list-style: disc; }
+:where(.prose-docs) ol { list-style: decimal; }
+:where(.prose-docs) li { margin-bottom: 0.25rem; }
+
+/* /docs: the API reference rendered from markdown (lib/docs-content.ts). */
 .docs-md h1 + p { color: var(--color-fg); font-size: 1.05rem; }
 .docs-md h4 { font-weight: 600; color: var(--color-fg-soft); margin-top: 1.25rem; margin-bottom: 0.5rem; }
-.docs-md ul, .docs-md ol { padding-left: 1.25rem; margin-bottom: 0.75rem; font-size: 0.875rem; color: var(--color-fg-soft); }
-.docs-md ul { list-style: disc; }
-.docs-md ol { list-style: decimal; }
-.docs-md li { margin-bottom: 0.25rem; }
+.docs-md td:first-child { white-space: nowrap; } /* the HTTP method: "DELETE" never wraps */
 .docs-md a { color: var(--color-accent); text-decoration: underline; text-underline-offset: 2px; }
 .docs-md a:hover { color: var(--color-accent-hover); }
 .docs-md blockquote { background: var(--color-accent-tint); border: 1px solid var(--color-accent-tint-line); border-radius: 4px; padding: 0.5rem 0.75rem; margin-bottom: 0.75rem; }

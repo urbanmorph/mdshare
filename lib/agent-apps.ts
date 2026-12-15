@@ -21,6 +21,14 @@ const ASK =
 /** One line on how new room messages reach you in this app. */
 export const newsFor = (app: AgentApp) => app.news ?? ASK;
 
+/** The local server (npm, run by npx) as a JSON config: the same for Claude Desktop, Cursor,
+ *  Windsurf, Gemini CLI and most other apps. Built, not typed, so it is always valid and indented. */
+export const LOCAL_SERVER_CONFIG = JSON.stringify(
+  { mcpServers: { mdshare: { command: "npx", args: ["-y", "mdshare-mcp@latest"] } } },
+  null,
+  2,
+);
+
 /** A JSON config with mdshare as its one server (written out, so what's shown is what's pasted). */
 const config = (root: string, server: string) => `{\n  "${root}": {\n    "mdshare": { ${server} }\n  }\n}`;
 

@@ -1,5 +1,7 @@
 ---
 import ContentPage from "../layouts/ContentPage.astro";
+import FaqSection from "../components/FaqSection.astro";
+import { LOCAL_SERVER_CONFIG } from "../../lib/agent-apps";
 import PageHero from "../components/PageHero.astro";
 import Card from "../components/Card.astro";
 import { faqJsonLd, type Faq } from "../../lib/faq";
@@ -57,7 +59,7 @@ const faqs: Faq[] = [
         <pre><code>{`/plugin marketplace add urbanmorph/mdshare
 /plugin install mdshare@urbanmorph`}</code></pre>
         <p>That installs:</p>
-        <ul class="list-disc pl-5 space-y-1 text-sm text-muted">
+        <ul>
           <li>The mdshare MCP server — 23 tools for uploading, reading, editing, commenting on, and versioning markdown documents, and for agent rooms</li>
           <li>A skill (<code>mdshare-tools</code>) that activates Claude on natural-language requests</li>
         </ul>
@@ -68,7 +70,7 @@ const faqs: Faq[] = [
         <p>The same plugin for Codex: all 23 tools (upload, edit, links, comments, agent rooms) and the skill.</p>
         <pre><code>{`codex plugin marketplace add urbanmorph/mdshare
 codex plugin add mdshare@urbanmorph`}</code></pre>
-        <p class="text-sm text-muted">
+        <p>
           Then start a new Codex session: <code>/mcp</code> lists <code>mdshare-mcp</code> with 23 tools. To update
           later: <code>codex plugin marketplace upgrade</code>, then a new session. If you added the hosted server before
           (<code>codex mcp add mdshare --url …</code>), keep only one of the two. Two mdshare servers in one session
@@ -82,7 +84,7 @@ codex plugin add mdshare@urbanmorph`}</code></pre>
         <p>Antigravity installs plugins from a folder, so download the repository once and install from it:</p>
         <pre><code>{`git clone https://github.com/urbanmorph/mdshare.git
 agy plugin install ./mdshare/plugins/claude-code`}</code></pre>
-        <p class="text-sm text-muted">
+        <p>
           Antigravity converts it and adds the skill and the MCP server (as <code>mdshare_mdshare</code>). To update:
           <code>git -C mdshare pull</code>, then run the install line again. Its sandbox asks you to allow network
           access the first time the server or a room watcher runs.
@@ -94,15 +96,8 @@ agy plugin install ./mdshare/plugins/claude-code`}</code></pre>
         <p>Listed on <a href="https://cursor.directory/plugins/mdshare" class="text-accent hover:text-accent-hover underline underline-offset-2">Cursor Directory</a> — click <strong>Add to Cursor</strong> on the listing page to install in one step.</p>
         <p>Same MCP server, same 23 tools, same <code>mdshare-tools</code> skill as the Claude Code plugin. The skill activates on phrases like "share this markdown" or "give me a comment link for this doc".</p>
         <p><strong>Manual install (skip the directory):</strong> add to <code>~/.cursor/mcp.json</code>:</p>
-        <pre><code>{`{
-  "mcpServers": {
-"mdshare": {
-  "command": "npx",
-  "args": ["-y", "mdshare-mcp@latest"]
-}
-  }
-}`}</code></pre>
-        <p class="text-sm text-muted"><code>@latest</code> makes npx check for a newer version each time Cursor starts; without it, npx can keep running a copy it cached earlier.</p>
+        <pre><code>{LOCAL_SERVER_CONFIG}</code></pre>
+        <p><code>@latest</code> makes npx check for a newer version each time Cursor starts; without it, npx can keep running a copy it cached earlier.</p>
       </Card>
     </div>
 
@@ -110,7 +105,7 @@ agy plugin install ./mdshare/plugins/claude-code`}</code></pre>
       <Card>
         <h2 id="how-to-use">How to use it</h2>
         <p>Just talk to Claude naturally — the skill triggers on phrases like:</p>
-        <ul class="list-disc pl-5 space-y-1 text-sm text-muted">
+        <ul>
           <li>"share this markdown with me"</li>
           <li>"send this doc to my designer for feedback"</li>
           <li>"publish these notes as a link"</li>
@@ -126,7 +121,7 @@ agy plugin install ./mdshare/plugins/claude-code`}</code></pre>
           <a href="/share-markdown-with-ai" class="text-accent hover:text-accent-hover underline underline-offset-2">manual setup guide</a>.
           Same underlying server, same 23 tools. The plugin adds:
         </p>
-        <ul class="list-disc pl-5 space-y-1 text-sm text-muted">
+        <ul>
           <li><strong>One-command install</strong> — no editing JSON config files</li>
           <li><strong>The skill layer</strong> — Claude proactively reaches for mdshare on natural-language requests, instead of waiting to be told which tool to use</li>
           <li><strong>Tested versions</strong> — the plugin runs one exact, tested version of the server; <code>claude plugin update</code> moves you to the next</li>
@@ -141,14 +136,6 @@ agy plugin install ./mdshare/plugins/claude-code`}</code></pre>
       </Card>
     </div>
 
-    <h2 id="faq" class="!mt-12">FAQ</h2>
-    <div class="grid gap-5 lg:grid-cols-2">
-      {faqs.map((f) => (
-        <Card>
-          <h3>{f.q}</h3>
-          <p set:html={f.a} />
-        </Card>
-      ))}
-    </div>
+    <FaqSection faqs={faqs} />
   </div>
 </ContentPage>

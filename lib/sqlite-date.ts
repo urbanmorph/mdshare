@@ -5,7 +5,12 @@ export function parseSqliteDate(value: string): number {
 
 /** "just now", "5m ago", "3h ago" or "2d ago": the age of a D1 timestamp at the time `now`. */
 export function timeAgo(value: string, now: number): string {
-  const seconds = Math.floor((now - parseSqliteDate(value)) / 1000);
+  return ageText(now - parseSqliteDate(value));
+}
+
+/** "just now", "5m ago", "3h ago" or "2d ago" for an age in milliseconds. */
+export function ageText(ms: number): string {
+  const seconds = Math.floor(ms / 1000);
   if (seconds < 60) return "just now";
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return `${minutes}m ago`;

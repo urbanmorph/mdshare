@@ -18,7 +18,7 @@ export function AppPicker() {
             onClick={() => setPicked(a.id)}
             className={`min-h-11 px-3.5 rounded-full border text-sm font-medium transition-colors ${
               a.id === app.id
-                ? "bg-accent-fill border-accent-fill text-on-accent"
+                ? "border-accent-line bg-accent-tint text-fg-strong"
                 : "border-line-strong text-fg-soft hover:border-line-active hover:text-fg-strong"
             }`}
           >
@@ -27,8 +27,9 @@ export function AppPicker() {
         ))}
       </div>
       <p className="m-0 text-[15px] leading-relaxed text-fg-soft">{app.where}</p>
-      <div className="relative">
-        <pre className="m-0 overflow-x-auto rounded-lg border border-line bg-canvas py-3 pl-4 pr-24 font-mono text-[13.5px] leading-relaxed text-fg whitespace-pre [scrollbar-color:#404040_transparent]">
+      {/* data-own-copy: this block has its own Copy button, so CodeCopy.astro skips it */}
+      <div className="relative" data-own-copy>
+        <pre className="m-0 overflow-x-auto rounded-lg border border-line bg-canvas py-3 pl-4 pr-24 font-mono text-[13.5px] leading-relaxed text-fg whitespace-pre [scrollbar-color:var(--color-line-active)_transparent]">
           {app.snippet}
         </pre>
         <div className="absolute right-1.5 top-1.5">

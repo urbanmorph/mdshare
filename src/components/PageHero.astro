@@ -7,7 +7,7 @@ interface Props {
 const { title } = Astro.props;
 ---
 
-<div class="grid gap-4 border-b border-line pb-8 mb-10 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-end lg:gap-14">
+<div class="grid gap-4 border-b border-line pb-8 mb-10 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-start lg:gap-14">
   <h1 class="!m-0">{title}</h1>
   <div class="flex flex-col gap-4 [&>p]:!m-0">
     <slot />
