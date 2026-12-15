@@ -23,11 +23,12 @@ const ogImage = Astro.props.ogImage ?? `${siteUrl}/og.png`;
 ---
 
 <!doctype html>
-<html lang={lang} class="h-full antialiased dark">
+<html lang={lang} class="h-full antialiased">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0a0a0a" />
+    <meta name="theme-color" content="#0C0C0A" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#F6F5EF" media="(prefers-color-scheme: light)" />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png" />
@@ -102,17 +103,47 @@ const ogImage = Astro.props.ogImage ?? `${siteUrl}/og.png`;
         }
       ]
     })} />
-    <!-- The theme: ?theme=orange switches option 3 on, ?theme=default off; remembered in this
-         browser. Runs before the page paints, so there is no flash of the other colours. -->
+    <!-- Light or dark: the saved choice ("light" or "dark"), else the system setting, which it
+         follows while the page is open. Runs before the page paints, so there is no flash.
+         window.mdshareMode lets the More menu read and change the choice (lib/color-mode.ts). -->
     <script is:inline>
       (() => {
+        const KEY = "mdshare-mode";
+        const root = document.documentElement;
+        const media = matchMedia("(prefers-color-scheme: light)");
+        let choice = "system";
         try {
-          const asked = new URLSearchParams(location.search).get("theme");
-          if (asked === "orange" || asked === "default") localStorage.setItem("mdshare-theme", asked);
-          if (localStorage.getItem("mdshare-theme") === "orange") document.documentElement.dataset.theme = "orange";
+          let saved = localStorage.getItem(KEY);
+          // Someone who chose the old editor-only light switch keeps light.
+          if (!saved && localStorage.getItem("editorLight") === "true") {
+            saved = "light";
+            localStorage.setItem(KEY, saved);
+          }
+          localStorage.removeItem("editorLight");
+          localStorage.removeItem("mdshare-theme"); // the orange preview switch, now the default
+          if (saved === "light" || saved === "dark") choice = saved;
         } catch {
-          // No localStorage (some private modes): the default theme.
+          // No localStorage (some private modes): follow the system.
         }
+        const apply = () => {
+          root.dataset.mode = choice === "system" ? (media.matches ? "light" : "dark") : choice;
+        };
+        apply();
+        media.addEventListener("change", () => choice === "system" && apply());
+        window.mdshareMode = {
+          get: () => choice,
+          set: (next) => {
+            choice = next === "light" || next === "dark" ? next : "system";
+            try {
+              if (choice === "system") localStorage.removeItem(KEY);
+              else localStorage.setItem(KEY, choice);
+            } catch {
+              // not remembered, but applied
+            }
+            apply();
+            window.dispatchEvent(new Event("mdshare-mode"));
+          },
+        };
       })();
     </script>
   </head>

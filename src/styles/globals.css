@@ -18,64 +18,57 @@
   src: url("/fonts/GeistMono-Variable.woff2") format("woff2");
 }
 
-:root {
-  --background: #0a0a0a;
-  --foreground: #ededed;
-}
-
 /* The one place the UI font stack is set. Non-Latin document content falls back to the
    Noto families or the reader's system fonts; no third-party web font is requested. */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
   --font-sans: "Geist", "Noto Sans", "Noto Naskh Arabic", "Noto Sans Hebrew", "Noto Sans SC", "Noto Sans JP", "Noto Sans KR", "Noto Sans Devanagari", "Noto Sans Thai", system-ui, sans-serif;
   --font-mono: "Geist Mono";
 }
 
 /* Colour tokens: the only colours the UI classes use (bg-surface, text-muted, border-line…).
-   A theme changes these values and nothing else. Values now equal the Tailwind palette
-   colours they replaced (in brackets), so the site looks the same.
-   colour-tokens.test.ts keeps palette classes out of the source. */
+   These are the dark values of the orange theme (option 3); [data-mode="light"] below gives
+   each a light value. The script in Layout.astro picks the mode. colour-tokens.test.ts keeps
+   palette classes out of the source; theme-modes.test.ts checks every text pair in both modes. */
 @theme {
   /* Backgrounds */
-  --color-canvas: oklch(14.5% 0 0); /* page (neutral-950) */
-  --color-surface: oklch(20.5% 0 0); /* cards, panels, inputs (neutral-900) */
-  --color-raised: oklch(26.9% 0 0); /* buttons, chips (neutral-800) */
-  --color-raised-hover: oklch(37.1% 0 0); /* (neutral-700) */
-  --color-raised-active: oklch(43.9% 0 0); /* (neutral-600) */
+  --color-canvas: #0C0C0A;
+  --color-surface: #13130F;
+  --color-raised: #1A1A16;
+  --color-raised-hover: #24231E;
+  --color-raised-active: #2E2D27;
   --color-scrim: #000; /* behind a drawer, with opacity */
-  --color-inverse: #fff; /* light button on the dark UI */
-  --color-inverse-hover: oklch(92.2% 0 0); /* (neutral-200) */
-  --color-on-inverse: #000;
+  --color-inverse: #E8E6DF;
+  --color-inverse-hover: #D6D3CA;
+  --color-on-inverse: #0C0C0A;
 
   /* Lines */
-  --color-line-subtle: oklch(20.5% 0 0); /* (neutral-900) */
-  --color-line: oklch(26.9% 0 0); /* (neutral-800) */
-  --color-line-strong: oklch(37.1% 0 0); /* (neutral-700) */
-  --color-line-hover: oklch(43.9% 0 0); /* (neutral-600) */
-  --color-line-active: oklch(55.6% 0 0); /* (neutral-500) */
+  --color-line-subtle: #1F1E1A;
+  --color-line: #2A2925;
+  --color-line-strong: #3A3933;
+  --color-line-hover: #4A4840;
+  --color-line-active: #5E5B52;
 
   /* Text, strongest first. Small text uses muted or stronger (4.5:1). */
-  --color-fg-strong: #fff; /* headings */
-  --color-fg: oklch(92.2% 0 0); /* body (neutral-200) */
-  --color-fg-soft: oklch(87% 0 0); /* (neutral-300) */
-  --color-muted: oklch(70.8% 0 0); /* secondary text (neutral-400) */
-  --color-subtle: oklch(55.6% 0 0); /* large text and dots only (neutral-500) */
-  --color-faint: oklch(43.9% 0 0); /* placeholders and dots (neutral-600) */
-  --color-ghost: oklch(37.1% 0 0); /* separators (neutral-700) */
+  --color-fg-strong: #F7F5EF;
+  --color-fg: #E8E6DF;
+  --color-fg-soft: #D6D3CA;
+  --color-muted: #9C988C;
+  --color-subtle: #75716A;
+  --color-faint: #5E5B52;
+  --color-ghost: #3A3933;
 
   /* Accent: links, the main button, focus */
-  --color-accent: oklch(67.3% 0.182 276.935); /* links (indigo-400) */
-  --color-accent-hover: oklch(78.5% 0.115 274.713); /* (indigo-300) */
-  --color-accent-soft: oklch(87% 0.065 274.039); /* (indigo-200) */
-  --color-accent-ink: oklch(93% 0.034 272.788); /* text on an accent tint (indigo-100) */
-  --color-accent-line: oklch(58.5% 0.233 277.117); /* focus border, quote bar (indigo-500) */
-  --color-accent-fill: oklch(51.1% 0.262 276.966); /* main button (indigo-600) */
-  --color-accent-fill-hover: oklch(58.5% 0.233 277.117); /* (indigo-500) */
-  --color-accent-tint: oklch(25.7% 0.09 281.288); /* (indigo-950) */
-  --color-accent-tint-strong: oklch(35.9% 0.144 278.697); /* (indigo-900) */
-  --color-accent-tint-line: oklch(39.8% 0.195 277.366); /* (indigo-800) */
-  --color-on-accent: #fff; /* text on accent-fill */
+  --color-accent: #FF8A3D;
+  --color-accent-hover: #FFA566;
+  --color-accent-soft: #FFC299;
+  --color-accent-ink: #FDE7D8;
+  --color-accent-line: #FF8A3D;
+  --color-accent-fill: #FF8A3D;
+  --color-accent-fill-hover: #FF9E5C;
+  --color-accent-tint: #2E1A0E;
+  --color-accent-tint-strong: #3D2210;
+  --color-accent-tint-line: #5A3216;
+  --color-on-accent: #0C0C0A;
   --color-on-fill: #fff; /* text on the other coloured fills (badges) */
 
   /* Status */
@@ -88,7 +81,7 @@
   --color-success-strong: oklch(72.3% 0.219 149.579); /* (green-500) */
   --color-success-soft: oklch(92.5% 0.084 155.995); /* (green-200) */
   --color-success-ink: oklch(96.2% 0.044 156.743); /* text on success-fill (green-100) */
-  --color-success-fill: oklch(52.7% 0.154 150.069); /* (green-700) */
+  --color-success-fill: oklch(44.8% 0.119 151.328); /* (green-800: the Copied text passes 4.5:1) */
   --color-success-line: oklch(44.8% 0.119 151.328); /* (green-800) */
   --color-success-tint: oklch(39.3% 0.095 152.535); /* (green-900) */
   --color-warn: oklch(82.8% 0.189 84.429); /* (amber-400) */
@@ -110,102 +103,92 @@
   --color-perm-edit: oklch(54.6% 0.245 262.881); /* (blue-600) */
   --color-perm-edit-tint: oklch(37.9% 0.146 265.522); /* (blue-900) */
   --color-perm-edit-soft: oklch(80.9% 0.105 251.813); /* (blue-300) */
-  --color-perm-comment: oklch(66.6% 0.179 58.318); /* (amber-600) */
+  --color-perm-comment: oklch(55.5% 0.163 48.998); /* (amber-700: white text passes 4.5:1) */
   --color-perm-comment-tint: oklch(41.4% 0.112 45.904); /* (amber-900) */
   --color-perm-comment-soft: oklch(87.9% 0.169 91.605); /* (amber-300) */
   --color-perm-view: oklch(43.9% 0 0); /* (neutral-600) */
 }
 
 
-/* Option 3, orange ("agent terminal"): switched on with ?theme=orange, off with ?theme=default
-   (the script in Layout.astro). Only token values change; orange-theme.test.ts checks every
-   text pair for 4.5:1. */
-[data-theme="orange"] {
-  --color-canvas: #0C0C0A;
-  --color-surface: #13130F;
-  --color-raised: #1A1A16;
-  --color-raised-hover: #24231E;
-  --color-raised-active: #2E2D27;
-  --color-inverse: #E8E6DF;
-  --color-inverse-hover: #D6D3CA;
-  --color-on-inverse: #0C0C0A;
-  --color-line-subtle: #1F1E1A;
-  --color-line: #2A2925;
-  --color-line-strong: #3A3933;
-  --color-line-hover: #4A4840;
-  --color-line-active: #5E5B52;
-  --color-fg-strong: #F7F5EF;
-  --color-fg: #E8E6DF;
-  --color-fg-soft: #D6D3CA;
-  --color-muted: #9C988C;
+/* Native controls and scrollbars follow the mode (this rule must come before the light one). */
+:root { color-scheme: dark; }
+
+/* Light mode: the light values of the orange theme (option 3). */
+[data-mode="light"] {
+  color-scheme: light;
+  --color-canvas: #F6F5EF;
+  --color-surface: #FFFFFF;
+  --color-raised: #EFEDE4;
+  --color-raised-hover: #E4E1D6;
+  --color-raised-active: #D6D3CA;
+  --color-inverse: #1A1A17;
+  --color-inverse-hover: #33322B;
+  --color-on-inverse: #F6F5EF;
+  --color-line-subtle: #ECEAE1;
+  --color-line: #E4E1D6;
+  --color-line-strong: #D6D3CA;
+  --color-line-hover: #BDB9AD;
+  --color-line-active: #9C988C;
+  --color-fg-strong: #0C0C0A;
+  --color-fg: #1A1A17;
+  --color-fg-soft: #33322B;
+  --color-muted: #5E5B52;
   --color-subtle: #75716A;
-  --color-faint: #5E5B52;
-  --color-ghost: #3A3933;
-  --color-accent: #FF8A3D;
-  --color-accent-hover: #FFA566;
-  --color-accent-soft: #FFC299;
-  --color-accent-ink: #FDE7D8;
-  --color-accent-line: #FF8A3D;
+  --color-faint: #9C988C;
+  --color-ghost: #BDB9AD;
+  --color-accent: #B4470C;
+  --color-accent-hover: #8F3606;
+  --color-accent-soft: #7A2E05;
+  --color-accent-ink: #5A2204;
+  --color-accent-line: #E0701F;
   --color-accent-fill: #FF8A3D;
   --color-accent-fill-hover: #FF9E5C;
-  --color-accent-tint: #2E1A0E;
-  --color-accent-tint-strong: #3D2210;
-  --color-accent-tint-line: #5A3216;
-  --color-on-accent: #0C0C0A;
-}
-[data-theme="orange"] body { background: var(--color-canvas); color: var(--color-fg); }
-/* Headings in the site's own pages are monospace. Not in documents: most are in other scripts. */
-[data-theme="orange"] :is(h1, h2, h3):not(.tiptap *, .prose-viewer *) { font-family: var(--font-mono), var(--font-sans); letter-spacing: -0.01em; }
-[data-theme="orange"] .prose-docs h1 { color: var(--color-fg-strong); }
-[data-theme="orange"] .prose-docs code { background: var(--color-raised); color: var(--color-accent-hover); }
-[data-theme="orange"] .prose-docs pre { background: #121210; border-color: var(--color-line); }
-[data-theme="orange"] .docs-md blockquote { background: var(--color-accent-tint); border-color: var(--color-accent-tint-line); }
-[data-theme="orange"] .docs-md blockquote p { color: var(--color-accent-soft); }
-[data-theme="orange"] .editor-area {
-  --ed-text: #E8E6DF;
-  --ed-h1: #F7F5EF;
-  --ed-h2: #EFEDE6;
-  --ed-h3: #E3E0D8;
-  --ed-strong: #F7F5EF;
-  --ed-quote: #B5B1A6;
-  --ed-link: #FF8A3D;
-  --ed-code-bg: #1A1A16;
-  --ed-code-text: #FFA566;
-  --ed-pre-bg: #121210;
-  --ed-pre-border: #2A2925;
-  --ed-pre-text: #E8E6DF;
-  --ed-hr: #2A2925;
-  --ed-td-border: #2A2925;
-  --ed-td-text: #E8E6DF;
-  --ed-th-bg: #1A1A16;
-  --ed-th-text: #F7F5EF;
-  --ed-th-border: #3A3933;
-  --ed-placeholder: #5E5B52;
-}
-[data-theme="orange"] .editor-area.editor-light {
-  --ed-bg: #F6F5EF;
-  --ed-text: #1A1A17;
-  --ed-h1: #1A1A17;
-  --ed-h2: #26251F;
-  --ed-h3: #33322B;
-  --ed-strong: #1A1A17;
-  --ed-quote: #5E5B52;
-  --ed-link: #B4470C;
-  --ed-code-bg: #EFEDE4;
-  --ed-code-text: #9A3A08;
-  --ed-pre-border: #E4E1D6;
-  --ed-hr: #E4E1D6;
-  --ed-td-border: #E4E1D6;
-  --ed-td-text: #1A1A17;
-  --ed-th-bg: #EFEDE4;
-  --ed-th-text: #1A1A17;
-  --ed-th-border: #D6D3CA;
-  --ed-placeholder: #75716A;
+  --color-accent-tint: #FDE7D8;
+  --color-accent-tint-strong: #FAD2B5;
+  --color-accent-tint-line: #F2B48A;
+  --color-on-accent: #1A1A17;
+  --color-on-fill: #FFFFFF;
+  --color-danger: #B42318;
+  --color-danger-soft: #991B1B;
+  --color-danger-tint: #FDE8E7;
+  --color-danger-tint-strong: #FAD1CE;
+  --color-danger-tint-hover: #F6B9B4;
+  --color-success: #166534;
+  --color-success-strong: #166534;
+  --color-success-soft: #166534;
+  --color-success-ink: #FFFFFF;
+  --color-success-fill: #166534;
+  --color-success-line: #BBF7D0;
+  --color-success-tint: #DCFCE7;
+  --color-warn: #8A4B05;
+  --color-warn-strong: #9A4508;
+  --color-warn-soft: #92400E;
+  --color-warn-softer: #92400E;
+  --color-warn-ink: #78350F;
+  --color-warn-ink-strong: #78350F;
+  --color-warn-tint: #FEF3C7;
+  --color-warn-tint-strong: #FDE68A;
+  --color-warn-tint-hover: #FCD34D;
+  --color-warn-tint-active: #FBBF24;
+  --color-caution: #CA8A04;
+  --color-perm-admin: #7E22CE;
+  --color-perm-admin-tint: #F3E8FF;
+  --color-perm-admin-soft: #6B21A8;
+  --color-perm-edit: #1D4ED8;
+  --color-perm-edit-tint: #DBEAFE;
+  --color-perm-edit-soft: #1E40AF;
+  --color-perm-comment: #B45309;
+  --color-perm-comment-tint: #FEF3C7;
+  --color-perm-comment-soft: #92400E;
+  --color-perm-view: #57534E;
 }
 
+/* Headings in the site's own pages are monospace. Not in documents: most are in other scripts. */
+:is(h1, h2, h3):not(.tiptap *, .prose-viewer *) { font-family: var(--font-mono), var(--font-sans); letter-spacing: -0.01em; }
+
 body {
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--color-canvas);
+  color: var(--color-fg);
   font-family: var(--font-sans);
 }
 
@@ -227,34 +210,34 @@ select:focus-visible {
 }
 
 /* Docs page prose */
-.prose-docs h1 { font-size: 2rem; font-weight: 700; color: #fff; margin-bottom: 0.5rem; }
-.prose-docs h2 { font-size: 1.4rem; font-weight: 600; color: #eee; margin-top: 2rem; margin-bottom: 0.75rem; }
-.prose-docs h3 { font-size: 1.1rem; font-weight: 600; color: #ddd; margin-top: 1.5rem; margin-bottom: 0.5rem; }
-.prose-docs p { color: #aaa; line-height: 1.7; margin-bottom: 0.75rem; }
-.prose-docs .lead { color: #e0e0e0; font-size: 1.05rem; }
-.prose-docs code { background: #1e1e1e; padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.85em; color: #e879f9; font-family: var(--font-mono), monospace; }
-.prose-docs pre { background: #111; border: 1px solid #222; border-radius: 8px; padding: 1rem; margin: 0.75rem 0; overflow-x: auto; }
-.prose-docs pre code { background: none; padding: 0; color: #e0e0e0; font-size: 0.85rem; }
+.prose-docs h1 { font-size: 2rem; font-weight: 700; color: var(--color-fg-strong); margin-bottom: 0.5rem; }
+.prose-docs h2 { font-size: 1.4rem; font-weight: 600; color: var(--color-fg); margin-top: 2rem; margin-bottom: 0.75rem; }
+.prose-docs h3 { font-size: 1.1rem; font-weight: 600; color: var(--color-fg-soft); margin-top: 1.5rem; margin-bottom: 0.5rem; }
+.prose-docs p { color: var(--color-muted); line-height: 1.7; margin-bottom: 0.75rem; }
+.prose-docs .lead { color: var(--color-fg); font-size: 1.05rem; }
+.prose-docs code { background: var(--color-raised); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.85em; color: var(--color-accent-hover); font-family: var(--font-mono), monospace; }
+.prose-docs pre { background: var(--color-surface); border: 1px solid var(--color-line); border-radius: 8px; padding: 1rem; margin: 0.75rem 0; overflow-x: auto; }
+.prose-docs pre code { background: none; padding: 0; color: var(--color-fg); font-size: 0.85rem; }
 /* Inline code (a path, a command) may break anywhere, so a narrow card or phone never scrolls sideways. */
 .prose-docs :not(pre) > code { overflow-wrap: anywhere; }
-.prose-docs hr { border: none; border-top: 1px solid #222; margin: 2rem 0; }
+.prose-docs hr { border: none; border-top: 1px solid var(--color-line); margin: 2rem 0; }
 .prose-docs table { width: 100%; border-collapse: collapse; margin: 0.75rem 0; font-size: 0.875rem; display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-.prose-docs th { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 2px solid #333; color: #bbb; font-weight: 600; }
-.prose-docs td { padding: 0.5rem 0.75rem; border-bottom: 1px solid #1a1a1a; color: #bbb; }
-.prose-docs strong { color: #eee; }
+.prose-docs th { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 2px solid var(--color-line-strong); color: var(--color-fg-soft); font-weight: 600; }
+.prose-docs td { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--color-line-subtle); color: var(--color-fg-soft); }
+.prose-docs strong { color: var(--color-fg); }
 
 /* /docs: the API reference rendered from markdown (lib/docs-content.ts). Scoped to
    .docs-md so the lists on other .prose-docs pages keep their Tailwind classes. */
-.docs-md h1 + p { color: #e0e0e0; font-size: 1.05rem; }
-.docs-md h4 { font-weight: 600; color: #ddd; margin-top: 1.25rem; margin-bottom: 0.5rem; }
-.docs-md ul, .docs-md ol { padding-left: 1.25rem; margin-bottom: 0.75rem; font-size: 0.875rem; color: #bbb; }
+.docs-md h1 + p { color: var(--color-fg); font-size: 1.05rem; }
+.docs-md h4 { font-weight: 600; color: var(--color-fg-soft); margin-top: 1.25rem; margin-bottom: 0.5rem; }
+.docs-md ul, .docs-md ol { padding-left: 1.25rem; margin-bottom: 0.75rem; font-size: 0.875rem; color: var(--color-fg-soft); }
 .docs-md ul { list-style: disc; }
 .docs-md ol { list-style: decimal; }
 .docs-md li { margin-bottom: 0.25rem; }
 .docs-md a { color: var(--color-accent); text-decoration: underline; text-underline-offset: 2px; }
 .docs-md a:hover { color: var(--color-accent-hover); }
-.docs-md blockquote { background: rgba(30, 27, 75, 0.3); border: 1px solid rgba(49, 46, 129, 0.6); border-radius: 4px; padding: 0.5rem 0.75rem; margin-bottom: 0.75rem; }
-.docs-md blockquote p { color: #a5b4fc; font-size: 0.875rem; margin: 0; }
+.docs-md blockquote { background: var(--color-accent-tint); border: 1px solid var(--color-accent-tint-line); border-radius: 4px; padding: 0.5rem 0.75rem; margin-bottom: 0.75rem; }
+.docs-md blockquote p { color: var(--color-accent-soft); font-size: 0.875rem; margin: 0; }
 
 /* /docs on wide screens (docsRows in lib/docs-content.ts): each h2 is a section, each topic a
    row. From 1280 px the examples sit beside the explanation. Text lines stay at most 48rem. */
@@ -273,7 +256,7 @@ select:focus-visible {
 /* Thin scrollbar for toolbar horizontal scroll */
 .scrollbar-thin {
   scrollbar-width: thin;
-  scrollbar-color: #333 transparent;
+  scrollbar-color: var(--color-line-strong) transparent;
 }
 .scrollbar-thin::-webkit-scrollbar {
   height: 3px;
@@ -282,57 +265,56 @@ select:focus-visible {
   background: transparent;
 }
 .scrollbar-thin::-webkit-scrollbar-thumb {
-  background: #333;
+  background: var(--color-line-strong);
   border-radius: 3px;
 }
 
-/* Editor theme variables */
+/* Editor theme variables: dark, then light (the editor follows the page's mode) */
 .editor-area {
   --ed-bg: transparent;
-  --ed-text: #e5e5e5;
-  --ed-h1: #fff;
-  --ed-h2: #eee;
-  --ed-h3: #ddd;
-  --ed-strong: #eee;
-  --ed-quote: #bbb;
-  --ed-link: #818cf8;
-  --ed-code-bg: #1e1e1e;
-  --ed-code-text: #e879f9;
-  --ed-pre-bg: #111;
-  --ed-pre-border: #2a2a2a;
-  --ed-pre-text: #e0e0e0;
-  --ed-hr: #333;
-  --ed-td-border: #2a2a2a;
-  --ed-td-text: #e0e0e0;
-  --ed-th-bg: #1a1a1a;
-  --ed-th-text: #eee;
-  --ed-th-border: #333;
+  --ed-text: #E8E6DF;
+  --ed-h1: #F7F5EF;
+  --ed-h2: #EFEDE6;
+  --ed-h3: #E3E0D8;
+  --ed-strong: #F7F5EF;
+  --ed-quote: #B5B1A6;
+  --ed-link: #FF8A3D;
+  --ed-code-bg: #1A1A16;
+  --ed-code-text: #FFA566;
+  --ed-pre-bg: #121210;
+  --ed-pre-border: #2A2925;
+  --ed-pre-text: #E8E6DF;
+  --ed-hr: #2A2925;
+  --ed-td-border: #2A2925;
+  --ed-td-text: #E8E6DF;
+  --ed-th-bg: #1A1A16;
+  --ed-th-text: #F7F5EF;
+  --ed-th-border: #3A3933;
   --ed-even-row: rgba(255, 255, 255, 0.02);
-  --ed-placeholder: #555;
+  --ed-placeholder: #5E5B52;
 }
 
-.editor-area.editor-light {
-  --ed-bg: #ffffff;
-  --ed-text: #1a1a1a;
-  --ed-h1: #111;
-  --ed-h2: #222;
-  --ed-h3: #333;
-  --ed-strong: #111;
-  --ed-quote: #555;
-  --ed-link: #4f46e5;
-  --ed-code-bg: #f3f4f6;
-  --ed-code-text: #7e22ce;
-  --ed-pre-bg: #f8f8f8;
-  --ed-pre-border: #e0e0e0;
-  --ed-pre-text: #1a1a1a;
-  --ed-hr: #ddd;
-  --ed-td-border: #e0e0e0;
-  --ed-td-text: #1a1a1a;
-  --ed-th-bg: #f3f4f6;
-  --ed-th-text: #111;
-  --ed-th-border: #ccc;
+[data-mode="light"] .editor-area {
+  --ed-text: #1A1A17;
+  --ed-h1: #0C0C0A;
+  --ed-h2: #1A1A17;
+  --ed-h3: #26251F;
+  --ed-strong: #0C0C0A;
+  --ed-quote: #5E5B52;
+  --ed-link: #B4470C;
+  --ed-code-bg: #EFEDE4;
+  --ed-code-text: #9A3A08;
+  --ed-pre-bg: #FAF9F5;
+  --ed-pre-border: #E4E1D6;
+  --ed-pre-text: #1A1A17;
+  --ed-hr: #E4E1D6;
+  --ed-td-border: #E4E1D6;
+  --ed-td-text: #1A1A17;
+  --ed-th-bg: #EFEDE4;
+  --ed-th-text: #0C0C0A;
+  --ed-th-border: #D6D3CA;
   --ed-even-row: rgba(0, 0, 0, 0.02);
-  --ed-placeholder: #aaa;
+  --ed-placeholder: #9C988C;
 }
 
 .editor-area { background: var(--ed-bg); transition: background 0.2s; }
@@ -368,8 +350,8 @@ select:focus-visible {
 .tiptap .image-node.ProseMirror-selectednode > * { outline: 2px solid var(--color-accent-line); }
 /* an image that can't show: what it was and why, instead of the broken-image icon */
 .image-missing {
-  display: inline-block; max-width: 100%; padding: 0.375rem 0.625rem; border: 1px dashed #a3a3a3;
-  border-radius: 0.5rem; font-size: 0.8125rem; line-height: 1.4; color: var(--ed-quote); background: rgba(163, 163, 163, 0.08);
+  display: inline-block; max-width: 100%; padding: 0.375rem 0.625rem; border: 1px dashed var(--color-line-active);
+  border-radius: 0.5rem; font-size: 0.8125rem; line-height: 1.4; color: var(--ed-quote); background: color-mix(in oklab, var(--color-line-active) 8%, transparent);
 }
 .tiptap strong, .prose-viewer strong { color: var(--ed-strong); }
 
@@ -380,15 +362,15 @@ select:focus-visible {
 .tiptap table td p, .tiptap table th p { min-height: 1.25em; }
 .tiptap table th, .prose-viewer th { background: var(--ed-th-bg); font-weight: 600; color: var(--ed-th-text); border-bottom: 2px solid var(--ed-th-border); }
 .tiptap table tr:nth-child(even), .prose-viewer tr:nth-child(even) { background: var(--ed-even-row); }
-.tiptap table td.selectedCell, .tiptap table th.selectedCell { background: rgba(99, 102, 241, 0.15); }
+.tiptap table td.selectedCell, .tiptap table th.selectedCell { background: color-mix(in oklab, var(--color-accent-line) 15%, transparent); }
 
 /* Viewer-only extras */
 .prose-viewer input[type="checkbox"] { margin-right: 0.5rem; }
-.prose-viewer del { color: #888; }
+.prose-viewer del { color: var(--color-subtle); }
 
-/* Syntax highlighting (highlight.js dark theme). Comments use #78909c, not the theme's
-   #546e7a, to reach 4.5:1 contrast on #111. */
-.hljs { background: #111; color: #e0e0e0; }
+/* Syntax highlighting (highlight.js dark colours). Comments use #78909c, not the theme's
+   #546e7a, to reach 4.5:1 on the code background. The code block gives the background. */
+.hljs { background: transparent; }
 .hljs-keyword, .hljs-selector-tag, .hljs-built_in, .hljs-name { color: #c792ea; }
 .hljs-string, .hljs-attr { color: #c3e88d; }
 .hljs-number, .hljs-literal { color: #f78c6c; }
@@ -408,25 +390,24 @@ select:focus-visible {
 .hljs-emphasis { font-style: italic; }
 .hljs-strong { font-weight: bold; }
 
-/* Syntax highlighting light mode */
-.editor-light .hljs { background: #f8f8f8; color: #1a1a1a; }
-/* One light colour for each dark rule above, each 4.5:1 or more on #f8f8f8 (tested). */
-.editor-light .hljs-keyword, .editor-light .hljs-selector-tag, .editor-light .hljs-built_in, .editor-light .hljs-name { color: #6d28d9; }
-.editor-light .hljs-string, .editor-light .hljs-attr { color: #15803d; }
-.editor-light .hljs-number, .editor-light .hljs-literal { color: #c2410c; }
-.editor-light .hljs-comment, .editor-light .hljs-quote { color: #5f6672; font-style: italic; }
-.editor-light .hljs-function .hljs-title, .editor-light .hljs-title.function_ { color: #1d4ed8; }
-.editor-light .hljs-type, .editor-light .hljs-class .hljs-title { color: #a15c07; }
-.editor-light .hljs-variable, .editor-light .hljs-template-variable { color: #b91c1c; }
-.editor-light .hljs-params { color: #0e7490; }
-.editor-light .hljs-regexp { color: #0e7490; }
-.editor-light .hljs-meta { color: #5f6672; }
-.editor-light .hljs-tag { color: #0e7490; }
-.editor-light .hljs-attribute { color: #6d28d9; }
-.editor-light .hljs-symbol, .editor-light .hljs-bullet { color: #15803d; }
-.editor-light .hljs-addition { color: #15803d; }
-.editor-light .hljs-deletion { color: #b91c1c; }
-.editor-light .hljs-section { color: #1d4ed8; }
+/* Syntax highlighting, light mode: one colour for each dark rule above, each 4.5:1 or more on
+   the light code background (tested). */
+[data-mode="light"] .hljs-keyword, [data-mode="light"] .hljs-selector-tag, [data-mode="light"] .hljs-built_in, [data-mode="light"] .hljs-name { color: #6d28d9; }
+[data-mode="light"] .hljs-string, [data-mode="light"] .hljs-attr { color: #15803d; }
+[data-mode="light"] .hljs-number, [data-mode="light"] .hljs-literal { color: #c2410c; }
+[data-mode="light"] .hljs-comment, [data-mode="light"] .hljs-quote { color: #5f6672; font-style: italic; }
+[data-mode="light"] .hljs-function .hljs-title, [data-mode="light"] .hljs-title.function_ { color: #1d4ed8; }
+[data-mode="light"] .hljs-type, [data-mode="light"] .hljs-class .hljs-title { color: #a15c07; }
+[data-mode="light"] .hljs-variable, [data-mode="light"] .hljs-template-variable { color: #b91c1c; }
+[data-mode="light"] .hljs-params { color: #0e7490; }
+[data-mode="light"] .hljs-regexp { color: #0e7490; }
+[data-mode="light"] .hljs-meta { color: #5f6672; }
+[data-mode="light"] .hljs-tag { color: #0e7490; }
+[data-mode="light"] .hljs-attribute { color: #6d28d9; }
+[data-mode="light"] .hljs-symbol, [data-mode="light"] .hljs-bullet { color: #15803d; }
+[data-mode="light"] .hljs-addition { color: #15803d; }
+[data-mode="light"] .hljs-deletion { color: #b91c1c; }
+[data-mode="light"] .hljs-section { color: #1d4ed8; }
 
 /* Comment highlights */
 .comment-highlight {
@@ -444,12 +425,12 @@ select:focus-visible {
 }
 
 .comment-highlight-active {
-  background: rgba(99, 102, 241, 0.2);
-  border-bottom: 2px solid rgba(99, 102, 241, 0.7);
+  background: color-mix(in oklab, var(--color-accent-line) 20%, transparent);
+  border-bottom: 2px solid color-mix(in oklab, var(--color-accent-line) 70%, transparent);
 }
 
 .comment-highlight-active:hover {
-  background: rgba(99, 102, 241, 0.3);
+  background: color-mix(in oklab, var(--color-accent-line) 30%, transparent);
 }
 
 .tiptap .is-editor-empty:first-child::before {

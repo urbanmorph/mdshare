@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { contrast } from "../../lib/test-theme-tokens.ts";
 
 // Static checks for the accessibility failures Lighthouse found on the home and
 // document pages. They read the component source, like DocumentView.test.ts.
@@ -166,41 +165,8 @@ test("the Set name button is at least 24px high", () => {
   assert.match(editor, /min-h-6\b/);
 });
 
-// Editor colours in both themes, read from the stylesheet.
+// Editor and code colours in both modes are checked in src/styles/theme-modes.test.ts.
 const CSS = read("src/styles/globals.css");
-function block(selector: string): Record<string, string> {
-  const start = CSS.indexOf(`\n${selector} {`) + 1; // at the start of a line: not the orange theme's block
-  const body = CSS.slice(start, CSS.indexOf("}", start));
-  return Object.fromEntries([...body.matchAll(/(--ed-[\w-]+):\s*(#[0-9a-f]{3}(?:[0-9a-f]{3})?)\b/gi)].map((m) => [m[1], m[2].toLowerCase()]));
-}
-const expand = (hex: string) => (hex.length === 4 ? "#" + [...hex.slice(1)].map((c) => c + c).join("") : hex);
-
-test("editor text colours pass 4.5:1 on their backgrounds, dark and light", () => {
-  const dark: Record<string, string> = { ...block(".editor-area"), "--ed-bg": "#0a0a0a" };
-  const light = block(".editor-area.editor-light");
-  for (const [name, t] of [["dark", dark], ["light", light]] as const) {
-    const pairs: [string, string][] = [
-      ["--ed-text", "--ed-bg"], ["--ed-quote", "--ed-bg"], ["--ed-link", "--ed-bg"],
-      ["--ed-code-text", "--ed-code-bg"], ["--ed-pre-text", "--ed-pre-bg"], ["--ed-td-text", "--ed-bg"],
-    ];
-    for (const [fg, bg] of pairs) {
-      const ratio = contrast(expand(t[fg]), expand(t[bg]));
-      assert.ok(ratio >= 4.5, `${name}: ${fg} ${t[fg]} on ${bg} ${t[bg]} is ${ratio.toFixed(2)}:1`);
-    }
-  }
-});
-
-test("code highlighting passes 4.5:1 in both themes, and every colour has a light version", () => {
-  const rules = (light: boolean) =>
-    [...CSS.matchAll(/^(\.editor-light )?(\.hljs-[^{]*)\{[^}]*?\bcolor:\s*(#[0-9a-f]{3,6})/gim)]
-      .filter((m) => !!m[1] === light)
-      .map((m) => ({ sel: m[2].replace(/\.editor-light /g, "").trim(), color: expand(m[3].toLowerCase()) }));
-  const dark = rules(false), light = rules(true);
-  for (const { sel, color } of dark) assert.ok(contrast(color, "#111111") >= 4.5, `dark ${sel} ${color}: ${contrast(color, "#111111").toFixed(2)}:1`);
-  for (const { sel, color } of light) assert.ok(contrast(color, "#f8f8f8") >= 4.5, `light ${sel} ${color}: ${contrast(color, "#f8f8f8").toFixed(2)}:1`);
-  const lightSels = new Set(light.map((r) => r.sel));
-  for (const { sel } of dark) assert.ok(lightSels.has(sel), `no light colour for ${sel}`);
-});
 
 test("the Image not shown box text passes 4.5:1, dark and light", () => {
   assert.match(CSS, /\.image-missing \{[^}]*color: var\(--ed-quote\)/, "follows the editor theme");

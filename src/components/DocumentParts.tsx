@@ -37,8 +37,6 @@ export function DocumentHeader({
   unreadCount,
   openPanel,
   onTogglePanel,
-  lightMode,
-  onToggleLight,
 }: {
   title: string;
   content: string;
@@ -49,8 +47,6 @@ export function DocumentHeader({
   unreadCount: number;
   openPanel: Panel | null;
   onTogglePanel: (panel: Panel) => void;
-  lightMode: boolean;
-  onToggleLight: () => void;
 }) {
   return (
     <header className="flex items-center justify-between px-3 sm:px-5 py-2.5 sm:py-3 border-b border-line bg-canvas gap-2">
@@ -81,7 +77,7 @@ export function DocumentHeader({
               <span
                 className={`absolute -top-1 -right-1 min-w-[18px] h-[18px] flex items-center justify-center rounded-full text-[10px] font-bold ${
                   unreadCount > 0
-                    ? "bg-warn-strong text-on-fill"
+                    ? "bg-warn-strong text-on-inverse"
                     : openPanel === "comments"
                       ? "bg-inverse text-accent-fill"
                       : "bg-accent-fill text-on-accent"
@@ -101,7 +97,7 @@ export function DocumentHeader({
             <span className="hidden sm:inline">Links</span>
           </button>
         )}
-        <DocumentMenu content={content} title={title} lightMode={lightMode} onToggleLight={onToggleLight} />
+        <DocumentMenu content={content} title={title} />
       </div>
     </header>
   );
