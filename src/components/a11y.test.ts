@@ -162,7 +162,7 @@ test("the icon-only More button has an aria-label, and its items have visible na
   const src = read("components/ui/document-menu.tsx");
   assert.match(src, /aria-label="More"/);
   assert.match(src, />\s*Download markdown\s*</);
-  assert.match(src, />\s*Share this page\s*</);
+  assert.match(src, /\{shareLabelFor\(permission\)\}/, "a visible name that says what is shared");
 });
 
 test("the Set name button is at least 24px high", () => {

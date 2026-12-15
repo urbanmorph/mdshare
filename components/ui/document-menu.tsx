@@ -2,11 +2,16 @@ import { useEffect, useId, useRef, useState } from "react";
 import { downloadMarkdown } from "../../lib/download-markdown";
 import { menuIndex } from "../../lib/focus-keys";
 import { useModeChoice, type ModeChoice } from "../../lib/color-mode";
+import { shareLabelFor, shareLinkFor } from "../../lib/share-link";
+import type { Permission } from "../../lib/tokens";
 
 interface DocumentMenuProps {
   /** The markdown as this tab shows it. */
   content: string;
   title: string;
+  permission: Permission;
+  /** Admins share by making links in the Share links panel, never by sharing their own key. */
+  onOpenLinks: () => void;
 }
 
 const MODES: { value: ModeChoice; label: string }[] = [
@@ -15,9 +20,8 @@ const MODES: { value: ModeChoice; label: string }[] = [
   { value: "dark", label: "Dark" },
 ];
 
-/** Opens the system share sheet, or copies the page link where there is none. True when copied. */
-async function sharePage(title: string): Promise<boolean> {
-  const url = window.location.href;
+/** Opens the system share sheet with this link, or copies it where there is none. True when copied. */
+async function shareLink(url: string, title: string): Promise<boolean> {
   if (navigator.share) {
     try {
       await navigator.share({ title: `${title} — mdshare`, text: title, url });
@@ -33,7 +37,7 @@ const ITEM =
   "flex w-full min-h-11 sm:min-h-9 items-center rounded-md px-3 text-left text-sm text-fg-soft hover:bg-raised focus:bg-raised focus:outline-none";
 
 /** The "⋯" menu of the document header (menu button pattern): download, share, theme, About. */
-export function DocumentMenu({ content, title }: DocumentMenuProps) {
+export function DocumentMenu({ content, title, permission, onOpenLinks }: DocumentMenuProps) {
   const [choice, setChoice] = useModeChoice();
   const [open, setOpen] = useState(false);
   const [notice, setNotice] = useState("");
@@ -132,11 +136,13 @@ export function DocumentMenu({ content, title }: DocumentMenuProps) {
             className={ITEM}
             onClick={() =>
               choose(() => {
-                sharePage(title).then((copied) => copied && setNotice("Link copied"));
+                const url = shareLinkFor(window.location.href, permission);
+                if (url === null) onOpenLinks();
+                else shareLink(url, title).then((copied) => copied && setNotice("Link copied"));
               })
             }
           >
-            Share this page
+            {shareLabelFor(permission)}
           </button>
           <div role="group" aria-label="Theme" className="my-1 border-y border-line py-1">
             <p aria-hidden="true" className="px-3 pt-1 pb-0.5 text-xs text-muted">Theme</p>
