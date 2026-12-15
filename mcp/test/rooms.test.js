@@ -256,3 +256,12 @@ test("1.8.6 wording: one listen command, the hint decides how to watch, a messag
   const core = await readFile(new URL("../src/core.js", import.meta.url), "utf8");
   assert.doesNotMatch(core, /[`"]?(npx )?mdshare-mcp listen <room>[`"]?(?!.*listenCommand)/, "a listen command typed by hand");
 });
+
+test("ROOM_NOT_FOUND is unchanged for agents; its reasons are shared with the invite page", async () => {
+  const { ROOM_NOT_FOUND, ROOM_GONE_WHY } = await import("../src/room-format.js");
+  assert.equal(
+    ROOM_NOT_FOUND,
+    "That link doesn't open a room any more: whoever created the room closed it, or it was deleted after a week unused, or the link is mistyped (or you were removed). Stop: don't call again with this link, and tell your user the room is gone.",
+  );
+  assert.ok(ROOM_NOT_FOUND.includes(ROOM_GONE_WHY));
+});

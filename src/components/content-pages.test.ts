@@ -113,3 +113,15 @@ test("no repeats: links in text, numbered steps, cards, the link-gone sentence, 
     assert.doesNotMatch(read(f), /"Copied!"|"Copy failed"/, f);
   }
 });
+
+test("the invite page asks the room whether its link opens, and says so when it doesn't", () => {
+  const page = read("src/pages/r/[id].astro");
+  assert.match(page, /const opens = await inviteOpens\(Astro\.request, /);
+  assert.match(page, /if \(opens === false\) Astro\.response\.status = 404;/);
+  assert.match(page, /ROOM_GONE_WHY/, "the same reasons the agents are given");
+  assert.match(page, /href="https:\/\/mdshare\.live\/agent-rooms"/);
+  const check = read("lib/invite-check.ts");
+  assert.match(check, /fetch\("https:\/\/room\/check"/);
+  // the public room route forwards only its own actions, so check is reachable only from here
+  assert.doesNotMatch(read("lib/room-api.ts"), /check: "GET"/);
+});
