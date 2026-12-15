@@ -11,10 +11,16 @@ interface Props {
   ogImage?: string;
   /** The header link to mark: "docs", "agent-rooms", "plugins" or "about". */
   current?: string;
-  /** Classes for the main area. The default is the reading column. */
+  /** "reading" (default): one column for text. "wide": the full width, up to 1360 px. */
+  width?: "reading" | "wide";
+  /** Classes for the main area, in place of the width's. */
   mainClass?: string;
 }
-const { current, mainClass = "w-full max-w-3xl mx-auto px-4 sm:px-8 py-8 sm:py-12", ...page } = Astro.props;
+const WIDTH = {
+  reading: "w-full max-w-3xl mx-auto px-4 sm:px-8 py-8 sm:py-12",
+  wide: "w-full max-w-[1360px] mx-auto px-4 sm:px-10 py-8 sm:py-12",
+};
+const { current, width = "reading", mainClass = WIDTH[width], ...page } = Astro.props;
 ---
 
 <Layout {...page}>

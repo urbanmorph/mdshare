@@ -8,7 +8,7 @@ import rehypeSanitize from "rehype-sanitize";
 import { sanitizeSchema } from "./markdown-schema.ts";
 import rehypeHighlight from "rehype-highlight";
 import rehypeStringify from "rehype-stringify";
-import type { Root, Element } from "hast";
+import type { Root, Element, ElementContent } from "hast";
 
 export const DOCS_MARKDOWN = `# mdshare API
 
@@ -410,6 +410,9 @@ const DOWNLOAD_AS: Record<string, string> = {
   "/obsidian-mdshare-manifest.json": "manifest.json",
 };
 
+/** The id of an h2: its ANCHORS name, or a slug of its text. */
+const sectionId = (text: string) => ANCHORS[text] ?? text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
 const textOf = (node: Element): string =>
   node.children.map((c) => (c.type === "text" ? c.value : c.type === "element" ? textOf(c) : "")).join("");
 
@@ -422,7 +425,7 @@ function docsPage() {
       walk(node);
       if (node.tagName === "h2") {
         const text = textOf(node);
-        node.properties.id = ANCHORS[text] ?? text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+        node.properties.id = sectionId(text);
       } else if (node.tagName === "h3" && ANCHORS[textOf(node)]) {
         node.properties.id = ANCHORS[textOf(node)];
       } else if (node.tagName === "a" && typeof node.properties.href === "string") {
@@ -441,6 +444,69 @@ function docsPage() {
   return walk;
 }
 
+const el = (tagName: string, properties: Element["properties"], children: ElementContent[]): Element => ({
+  type: "element",
+  tagName,
+  properties,
+  children,
+});
+
+const isElement = (n: ElementContent | undefined, tag: string): n is Element => n?.type === "element" && n.tagName === tag;
+
+/** A short paragraph that ends with ":" right before a code block (such as "Response:") labels it. */
+const isLabelFor = (nodes: ElementContent[], i: number) => {
+  if (!isElement(nodes[i], "p")) return false;
+  const next = nodes.slice(i + 1).find((n) => n.type === "element");
+  const text = textOf(nodes[i] as Element).trim();
+  return isElement(next, "pre") && text.endsWith(":") && text.length <= 80;
+};
+
+/** One row: the explanation, and the code examples (with their labels) beside it on wide screens. */
+function row(nodes: ElementContent[]): Element {
+  const examples = nodes.filter((n, i) => isElement(n, "pre") || isLabelFor(nodes, i));
+  const prose = nodes.filter((n) => !examples.includes(n));
+  const columns = [el("div", { className: ["docs-prose"] }, prose)];
+  const hasCode = examples.some((n) => isElement(n, "pre"));
+  if (hasCode) columns.push(el("div", { className: ["docs-example"] }, examples));
+  return el("div", { className: hasCode ? ["docs-row", "has-example"] : ["docs-row"] }, columns);
+}
+
+// Groups the page for the wide layout: each h2 starts a <section>, and each h3 (or the text
+// right after an h2) starts a row. The rules between sections go: a section has its own line.
+function docsRows() {
+  return (tree: Root) => {
+    const out: Root["children"] = [];
+    let section: Element | null = null;
+    let current: ElementContent[] = [];
+    const closeRow = () => {
+      if (section && current.some((n) => n.type === "element")) section.children.push(row(current));
+      current = [];
+    };
+    for (const node of tree.children) {
+      if (node.type === "element" && node.tagName === "hr") continue;
+      if (node.type === "element" && node.tagName === "h2") {
+        closeRow();
+        section = el("section", { className: ["docs-section"], ariaLabelledBy: String(node.properties.id) }, [node]);
+        out.push(section);
+      } else if (!section) {
+        out.push(node);
+      } else if (node.type === "element" && node.tagName === "h3") {
+        closeRow();
+        current.push(node);
+      } else if (node.type !== "doctype" && node.type !== "comment") {
+        current.push(node);
+      }
+    }
+    closeRow();
+    tree.children = out;
+  };
+}
+
+/** The section links for /docs: each h2 with its id, in order. */
+export function docsToc(markdown: string = DOCS_MARKDOWN): { id: string; text: string }[] {
+  return [...markdown.matchAll(/^## (.+)$/gm)].map((m) => ({ id: sectionId(m[1].trim()), text: m[1].trim() }));
+}
+
 // Rendered like documents are (components/editor/markdown-html.ts), with the same sanitizer.
 
 export function renderDocsHtml(markdown: string = DOCS_MARKDOWN): string {
@@ -452,6 +518,7 @@ export function renderDocsHtml(markdown: string = DOCS_MARKDOWN): string {
       .use(rehypeHighlight, { detect: true, ignoreMissing: true })
       .use(rehypeSanitize, sanitizeSchema)
       .use(docsPage)
+      .use(docsRows)
       .use(rehypeStringify)
       .processSync(markdown),
   );

@@ -1,0 +1,19 @@
+---
+// "On this page": the section links beside a long page, on screens 1024 px and wider.
+// Static (no script), so it does not mark the section you are reading.
+interface Props {
+  items: { id: string; text: string }[];
+}
+const { items } = Astro.props;
+---
+
+<nav aria-label="On this page" class="hidden lg:block sticky top-6 max-h-[calc(100vh-3rem)] overflow-y-auto">
+  <p class="px-3 pb-2 text-xs font-semibold text-muted">On this page</p>
+  <ul class="flex flex-col gap-0.5">
+    {items.map((i) => (
+      <li>
+        <a href={`#${i.id}`} class="min-h-8 flex items-center rounded-md px-3 text-sm text-muted hover:text-fg hover:bg-surface transition-colors">{i.text}</a>
+      </li>
+    ))}
+  </ul>
+</nav>
