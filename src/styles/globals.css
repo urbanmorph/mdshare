@@ -167,7 +167,7 @@
 }
 
 /* Headings in the site's own pages are monospace. Not in documents: most are in other scripts. */
-:is(h1, h2, h3):not(.tiptap *, .prose-viewer *) { font-family: var(--font-mono), var(--font-sans); letter-spacing: -0.01em; }
+:is(h1, h2, h3):not(.doc-prose *) { font-family: var(--font-mono), var(--font-sans); letter-spacing: -0.01em; }
 
 body {
   background: var(--color-canvas);
@@ -302,54 +302,56 @@ select:focus-visible {
 
 .editor-area { background: var(--ed-bg); transition: background 0.2s; }
 
-/* Shared prose styles for editor and viewer */
-.tiptap, .prose-viewer { color: var(--ed-text); line-height: 1.7; overflow-wrap: break-word; word-break: break-word; }
-/* The reading column: about 860 px, centred; the page around it still scrolls. */
-.tiptap, .prose-viewer { max-width: 54rem; margin-inline: auto; }
-.tiptap .ProseMirror { overflow-x: hidden; width: 100%; max-width: 100%; }
-.prose-viewer { overflow-x: hidden; }
-.prose-viewer { font-size: 0.9375rem; }
-.tiptap { outline: none; }
+/* Document text: one style for the editor (.tiptap) and the reader. Both carry .doc-prose,
+   so a document looks the same when you open it to read and to edit. */
+.doc-prose {
+  /* the reading column: about 75 characters a line in Geist at 16 px, centred; tables and code scroll inside it */
+  max-width: 40rem; margin-inline: auto;
+  font-size: 1rem; line-height: 1.7; color: var(--ed-text);
+  overflow-wrap: break-word; word-break: break-word; overflow-x: hidden;
+}
+.doc-prose h1 { font-size: 1.75rem; font-weight: 700; color: var(--ed-h1); margin-bottom: 0.75rem; line-height: 1.3; }
+.doc-prose h2 { font-size: 1.35rem; font-weight: 600; color: var(--ed-h2); margin-top: 1.5rem; margin-bottom: 0.5rem; }
+.doc-prose h3 { font-size: 1.1rem; font-weight: 600; color: var(--ed-h3); margin-top: 1.25rem; margin-bottom: 0.5rem; }
+.doc-prose :is(h4, h5, h6) { font-size: 1rem; font-weight: 600; color: var(--ed-h3); margin: 1rem 0 0.4rem; }
+.doc-prose p { margin-bottom: 0.75rem; }
+.doc-prose :is(ul, ol) { margin: 0.5rem 0 0.75rem 1.25rem; }
+.doc-prose ul { list-style: disc; }
+.doc-prose ol { list-style: decimal; }
+.doc-prose li { margin-bottom: 0.25rem; }
+.doc-prose li > :is(ul, ol) { margin-top: 0.25rem; }
+/* the editor puts each list item's text in a paragraph; the reader doesn't */
+.doc-prose li > p { margin-bottom: 0; }
+.doc-prose blockquote { border-left: 3px solid var(--color-accent-line); padding-left: 1rem; color: var(--ed-quote); margin: 0.75rem 0; }
+.doc-prose code { background: var(--ed-code-bg); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.85em; color: var(--ed-code-text); font-family: 'Menlo', 'Cascadia Code', 'Fira Code', var(--font-mono), monospace; }
+.doc-prose pre { background: var(--ed-pre-bg); border: 1px solid var(--ed-pre-border); border-radius: 0.5rem; padding: 1rem; margin: 0.75rem 0; overflow-x: auto; }
+.doc-prose pre code { display: block; background: none; padding: 0; color: var(--ed-pre-text); font-size: 0.8rem; line-height: 1.45; }
+.doc-prose a { color: var(--ed-link); text-decoration: underline; }
+.doc-prose hr { border: none; border-top: 1px solid var(--ed-hr); margin: 1.5rem 0; }
+.doc-prose img { max-width: 100%; height: auto; border-radius: 0.5rem; }
+.doc-prose strong { color: var(--ed-strong); }
+.doc-prose del { color: var(--color-subtle); }
+.doc-prose input[type="checkbox"] { margin-right: 0.5rem; }
 
-.tiptap h1, .prose-viewer h1 { font-size: 1.75rem; font-weight: 700; color: var(--ed-h1); margin-bottom: 0.75rem; line-height: 1.3; }
-.tiptap h2, .prose-viewer h2 { font-size: 1.35rem; font-weight: 600; color: var(--ed-h2); margin-top: 1.5rem; margin-bottom: 0.5rem; }
-.tiptap h3, .prose-viewer h3 { font-size: 1.1rem; font-weight: 600; color: var(--ed-h3); margin-top: 1.25rem; margin-bottom: 0.5rem; }
-.prose-viewer h4 { font-size: 1rem; font-weight: 600; color: var(--ed-h3); margin: 1rem 0 0.4rem; }
-.tiptap p, .prose-viewer p { margin-bottom: 0.75rem; }
-.tiptap ul, .tiptap ol, .prose-viewer ul, .prose-viewer ol { margin: 0.5rem 0 0.75rem 1.25rem; }
-.tiptap ul, .prose-viewer ul { list-style: disc; }
-.tiptap ol, .prose-viewer ol { list-style: decimal; }
-.tiptap li, .prose-viewer li { margin-bottom: 0.25rem; }
-.prose-viewer li > ul, .prose-viewer li > ol { margin-top: 0.25rem; }
-.tiptap blockquote, .prose-viewer blockquote { border-left: 3px solid var(--color-accent-line); padding-left: 1rem; color: var(--ed-quote); margin: 0.75rem 0; }
-.tiptap code, .prose-viewer code { background: var(--ed-code-bg); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.85em; color: var(--ed-code-text); font-family: 'Menlo', 'Cascadia Code', 'Fira Code', var(--font-mono), monospace; }
-.tiptap pre, .prose-viewer pre { background: var(--ed-pre-bg); border: 1px solid var(--ed-pre-border); border-radius: 0.5rem; padding: 1rem; margin: 0.75rem 0; overflow-x: auto; }
-.tiptap pre code, .prose-viewer pre code { background: none; padding: 0; color: var(--ed-pre-text); font-size: 0.8rem; line-height: 1.45; font-family: 'Menlo', 'Cascadia Code', 'Fira Code', var(--font-mono), monospace; }
-.prose-viewer pre code { display: block; }
-.tiptap a, .prose-viewer a { color: var(--ed-link); text-decoration: underline; }
-.tiptap hr, .prose-viewer hr { border: none; border-top: 1px solid var(--ed-hr); margin: 1.5rem 0; }
-.tiptap img, .prose-viewer img { max-width: 100%; height: auto; border-radius: 0.5rem; }
+/* Tables: as wide as their content, up to the column; wider ones scroll sideways. */
+.doc-prose table { display: block; width: max-content; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: 0.75rem 0; font-size: 0.875rem; }
+.doc-prose :is(th, td) { text-align: left; padding: 0.5rem 0.75rem; border: 1px solid var(--ed-td-border); color: var(--ed-td-text); }
+.doc-prose :is(th, td) > p { margin: 0; }
+.doc-prose th { background: var(--ed-th-bg); font-weight: 600; color: var(--ed-th-text); border-bottom: 2px solid var(--ed-th-border); }
+.doc-prose tr:nth-child(even) { background: var(--ed-even-row); }
+
+/* Editor only */
+.tiptap { outline: none; }
+.tiptap :is(th, td) > p { min-height: 1.25em; }
+.tiptap :is(td, th).selectedCell { background: color-mix(in oklab, var(--color-accent-line) 15%, transparent); }
 .tiptap img.ProseMirror-selectednode,
 .tiptap .image-node.ProseMirror-selectednode > * { outline: 2px solid var(--color-accent-line); }
+
 /* an image that can't show: what it was and why, instead of the broken-image icon */
 .image-missing {
   display: inline-block; max-width: 100%; padding: 0.375rem 0.625rem; border: 1px dashed var(--color-line-active);
   border-radius: 0.5rem; font-size: 0.8125rem; line-height: 1.4; color: var(--ed-quote); background: color-mix(in oklab, var(--color-line-active) 8%, transparent);
 }
-.tiptap strong, .prose-viewer strong { color: var(--ed-strong); }
-
-/* Tables */
-.tiptap table, .tiptap .md-table { width: 100%; border-collapse: collapse; margin: 0.75rem 0; font-size: 0.875rem; }
-.prose-viewer table { width: 100%; border-collapse: collapse; margin: 0.75rem 0; font-size: 0.875rem; display: block; overflow-x: auto; }
-.tiptap table th, .tiptap table td, .prose-viewer th, .prose-viewer td { text-align: left; padding: 0.5rem 0.75rem; border: 1px solid var(--ed-td-border); color: var(--ed-td-text); }
-.tiptap table td p, .tiptap table th p { min-height: 1.25em; }
-.tiptap table th, .prose-viewer th { background: var(--ed-th-bg); font-weight: 600; color: var(--ed-th-text); border-bottom: 2px solid var(--ed-th-border); }
-.tiptap table tr:nth-child(even), .prose-viewer tr:nth-child(even) { background: var(--ed-even-row); }
-.tiptap table td.selectedCell, .tiptap table th.selectedCell { background: color-mix(in oklab, var(--color-accent-line) 15%, transparent); }
-
-/* Viewer-only extras */
-.prose-viewer input[type="checkbox"] { margin-right: 0.5rem; }
-.prose-viewer del { color: var(--color-subtle); }
 
 /* Syntax highlighting (highlight.js dark colours). Comments use #78909c, not the theme's
    #546e7a, to reach 4.5:1 on the code background. The code block gives the background. */

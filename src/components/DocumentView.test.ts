@@ -54,9 +54,12 @@ test("the page renders the document HTML on the server and shows it before the s
   const page = readFileSync(resolve(ROOT, "src/pages/d/[id].astro"), "utf8");
   assert.match(page, /import \{ markdownToHtml \} from "[./]+components\/editor\/markdown-html"/);
   // Rendered on the server up to a size limit, so a huge document can't use up the Worker's time.
+  // 64 KB: a 256 KB document took about 550 ms of Worker time, and the HTML goes out twice
+  // (the fallback and the island's prop).
+  assert.match(page, /const SERVER_RENDER_MAX = 64 \* 1024;/);
   assert.match(page, /const initialHtml = doc!\.content\.length <= SERVER_RENDER_MAX \? markdownToHtml\(doc!\.content\) : null/);
   assert.match(page, /initialHtml=\{initialHtml\}/, "the island gets it, so it doesn't render it again");
-  assert.match(page, /<div slot="fallback"[\s\S]*?class="[^"]*\bprose-viewer\b[^"]*"[^>]*set:html=\{initialHtml\}/);
+  assert.match(page, /<div slot="fallback"[\s\S]*?class="[^"]*\bdoc-prose\b[^"]*"[^>]*set:html=\{initialHtml\}/);
 });
 
 test("the viewer uses the server's HTML and loads the parser only for a changed document", () => {
@@ -75,4 +78,17 @@ test("fonts don't swap after the first paint (the swap delayed the largest conte
   for (const font of ["Geist-Variable.woff2", "GeistMono-Variable.woff2"]) {
     assert.match(layout, new RegExp(`<link rel="preload" href="/fonts/${font.replace(".", "\\.")}" as="font"`), font);
   }
+});
+
+test("the editor renders on its first pass, so the column never collapses", () => {
+  // immediatelyRender: false rendered nothing for one frame, and the status bar jumped up under the
+  // header and back (layout shift 0.16 on a slow phone). The island only runs in the browser.
+  const editor = readFileSync(resolve(ROOT, "components/editor/tiptap-editor.tsx"), "utf8");
+  assert.match(editor, /immediatelyRender: true/);
+});
+
+test("the reader view is written once: it is the editor's loading view and the view-only page", () => {
+  const view = readFileSync(resolve(ROOT, "src/components/DocumentView.tsx"), "utf8");
+  assert.equal(view.match(/<MarkdownViewer\b/g)?.length, 1);
+  assert.match(view, /<Suspense fallback=\{reader\}>/);
 });

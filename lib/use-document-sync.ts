@@ -3,7 +3,7 @@ import type { Comment } from "../components/editor/comment-sidebar";
 import type { SaveOptions } from "../components/editor/debounced-save";
 import { useDocumentWS } from "./use-document-ws.ts";
 import { apiUrl } from "./api-url.ts";
-import { settlesToReady, type SaveStatus } from "./save-status.ts";
+import { settlesToReady, refusedStatus, type SaveStatus } from "./save-status.ts";
 import { createTitleFlasher } from "./title-flash.ts";
 import { keepIfUnchanged, fitsKeepalive, authorHeader } from "./sync-helpers.ts";
 
@@ -192,7 +192,7 @@ export function useDocumentSync({ documentId, tokenKey, initialContent, initialH
           return;
         }
         if (!res.ok) {
-          showStatus("Not saved: check your connection");
+          showStatus(refusedStatus(res.status));
           return;
         }
         const data = (await res.json()) as { status: string; content_hash?: string };

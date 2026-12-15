@@ -81,3 +81,9 @@ export function useUnreadCount(docId: string, comments: CommentLike[]) {
 
   return { unreadCount: countUnread(lastSeen, comments), markSeen };
 }
+
+/** The Comments button's name: the count it shows as a badge, said in words. */
+export function commentsLabel(total: number, unread: number): string {
+  if (unread > 0) return `Comments, ${unread} new`;
+  return total > 0 ? `Comments, ${total}` : "Comments";
+}

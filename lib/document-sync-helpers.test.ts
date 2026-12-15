@@ -101,3 +101,22 @@ test("downloadMarkdown saves the given content without fetching", async () => {
   assert.deepEqual(clicked, [{ href: "blob:1", download: "Hi.md" }]);
   assert.equal(await blobs[0].text(), "# Hi");
 });
+
+test("a refused save says why, by the server's reply code", async () => {
+  const { refusedStatus } = await import("./save-status.ts");
+  assert.equal(refusedStatus(403), "Not saved: this link can't edit now");
+  assert.equal(refusedStatus(404), "Not saved: this link can't edit now");
+  assert.equal(refusedStatus(410), "Not saved: this link can't edit now");
+  assert.equal(refusedStatus(429), "Not saved: too many saves, wait a moment");
+  assert.equal(refusedStatus(400), "Not saved: the server refused this text");
+  assert.equal(refusedStatus(413), "Not saved: the server refused this text");
+  assert.equal(refusedStatus(503), "Not saved: server error, try again");
+  for (const code of [400, 403, 429, 503]) assert.equal(statusTone(refusedStatus(code)), "error");
+});
+
+test("the Comments button says how many comments, and how many are new", async () => {
+  const { commentsLabel } = await import("./lastseen.ts");
+  assert.equal(commentsLabel(0, 0), "Comments");
+  assert.equal(commentsLabel(3, 0), "Comments, 3");
+  assert.equal(commentsLabel(3, 2), "Comments, 2 new");
+});
