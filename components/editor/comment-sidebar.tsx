@@ -2,7 +2,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { apiUrl } from "@/lib/api-url";
-import { parseSqliteDate } from "@/lib/sqlite-date";
+import { timeAgo } from "@/lib/sqlite-date";
 
 export interface Comment {
   id: string;
@@ -58,6 +58,12 @@ export function CommentSidebar({
   const [showResolved, setShowResolved] = useState(false);
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [replyText, setReplyText] = useState("");
+  // The clock for "5m ago": read once, then each minute (reading it during render is impure).
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(id);
+  }, []);
   const commentRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const prevSelectedTextRef = useRef("");
@@ -148,17 +154,6 @@ export function CommentSidebar({
       onClearSelection();
       onAfterOwnPost?.();
     }
-  };
-
-  const timeAgo = (dateStr: string) => {
-    const seconds = Math.floor((Date.now() - parseSqliteDate(dateStr)) / 1000);
-    if (seconds < 60) return "just now";
-    const minutes = Math.floor(seconds / 60);
-    if (minutes < 60) return `${minutes}m ago`;
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) return `${hours}h ago`;
-    const days = Math.floor(hours / 24);
-    return `${days}d ago`;
   };
 
   return (
@@ -310,7 +305,7 @@ export function CommentSidebar({
                       {comment.author_name}
                     </span>
                     <span className="text-[11px] text-muted">
-                      {timeAgo(comment.created_at)}
+                      {timeAgo(comment.created_at, now)}
                     </span>
                     {isResolved && (
                       <span className="text-[11px] text-success-strong font-medium">Resolved</span>
@@ -361,7 +356,7 @@ export function CommentSidebar({
                             {reply.author_name}
                           </span>
                           <span className="text-[11px] text-muted">
-                            {timeAgo(reply.created_at)}
+                            {timeAgo(reply.created_at, now)}
                           </span>
                         </div>
                         <p className="text-xs text-muted leading-relaxed">

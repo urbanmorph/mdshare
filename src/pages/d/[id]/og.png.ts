@@ -57,7 +57,8 @@ export const GET: APIRoute = async ({ params, request }) => {
       .asPng();
     if (png.byteLength < 100) throw new Error("empty render");
 
-    return new Response(png, {
+    // asPng() returns a new, unshared buffer; the type only says ArrayBufferLike.
+    return new Response(png as Uint8Array<ArrayBuffer>, {
       headers: {
         "Content-Type": "image/png",
         "Cache-Control": "public, max-age=300, s-maxage=86400",
