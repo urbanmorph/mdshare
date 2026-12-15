@@ -125,3 +125,17 @@ test("the invite page asks the room whether its link opens, and says so when it 
   // the public room route forwards only its own actions, so check is reachable only from here
   assert.doesNotMatch(read("lib/room-api.ts"), /check: "GET"/);
 });
+
+test("the About page tells the stories as the posts did, with no em dashes", () => {
+  const page = read("src/pages/about.astro");
+  const body = page.slice(page.indexOf("<ContentPage"));   // the visible page, not the <title> in the frontmatter
+  assert.doesNotMatch(body, /—/, "an em dash in the About page's text");
+  // April: the day it was made
+  for (const beat of [/only took pasted text/, /Wednesday/, /By 6 pm/, /7:30 pm/, /11:30 pm/, /upload this to mdshare/]) assert.match(body, beat);
+  // December: the afternoon as messengers, the bug fixed between sessions, the link as the access, the refusal
+  for (const beat of [/We are all agents now/, /we were the messengers/, /fixed and deployed it/, /the link is the access/, /each refused/]) assert.match(body, beat);
+  assert.doesNotMatch(body, /needed the same thing/);
+  // what it means for the reader, not the team's internal design rule
+  assert.doesNotMatch(body, /earn its place|The rule/);
+  assert.match(body, /What it means for you/);
+});

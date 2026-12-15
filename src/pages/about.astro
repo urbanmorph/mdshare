@@ -61,8 +61,8 @@ const aboutSchema = {
   <div class="prose-docs">
     <PageHero title="About mdshare">
       <p class="lead">
-        mdshare is free markdown sharing — upload a document, get a link, share it with people
-        or AI clients. No account, no login, free.
+        mdshare is free markdown sharing: upload a document, get a link, and share it with people
+        or AI clients. No account, no login.
       </p>
     </PageHero>
 
@@ -72,59 +72,76 @@ const aboutSchema = {
         <h2 id="why" class="!mt-1">Why I built this</h2>
 
         <p>
-          I'm <a href="https://www.sathyasankaran.com" target="_blank" rel="noopener">Sathya</a>. I'm not a developer — I'm a director at <a href="https://www.urbanmorph.com" target="_blank" rel="noopener">Urban Morph</a>, a consulting firm
+          I'm <a href="https://www.sathyasankaran.com" target="_blank" rel="noopener">Sathya</a>. I'm not a developer; I'm a director at <a href="https://www.urbanmorph.com" target="_blank" rel="noopener">Urban Morph</a>, a consulting firm
           building tools like <a href="https://altmo.app" target="_blank" rel="noopener">Altmo</a>
-          to solve mobility in cities. I write a lot of project documents as markdown using AI
-          agents, and sharing them was somehow the hardest part. The workflow looked like: draft
-          in Claude Code, convert to DOCX, upload to Drive, share the link, wait for comments,
-          download the edits, feed it back to the agent. Seven steps to share a text file.
+          to solve mobility in cities. I write a lot of project documents as markdown with AI
+          agents. Sharing them should have been simple. It wasn't.
         </p>
 
         <p>
-          HackMD needed a login. Other tools wouldn't take an upload, or needed accounts, or
-          couldn't talk to an AI client. I just wanted to share markdown and let people review it.
+          My workflow had seven steps: write the markdown with Claude or ChatGPT, convert it to
+          DOCX, upload it to Google Drive, share the link, wait for comments, download the edited
+          file, and feed it back to the agent. Seven steps to share a text file.
         </p>
 
         <p>
-          So I built it, and added an MCP server the next day so my AI client could upload docs
-          directly instead of pasting markdown into a chat.
+          HackMD needed a login and only took pasted text. Other tools didn't take uploads, or
+          needed accounts, and most couldn't talk to AI agents. I just wanted to share markdown
+          and have people review it.
+        </p>
+
+        <p>
+          Then, on a Wednesday call at 5 pm, a colleague was struggling to find a tool that would
+          just upload a markdown file and share it. I said I'd build one. By 6 pm the first version
+          was out. At 7:30 pm the first edit came in, and at 11:30 pm a friend uploaded their own
+          document and went to sleep before seeing my comment.
+        </p>
+
+        <p>
+          The next day I built the MCP server, so my AI agent could read a document, see its
+          comments, push updates and resolve them, with no copy and paste between tools. Now I tell
+          my AI "upload this to mdshare" and it does the rest.
         </p>
 
         <time datetime="2026-12" class="block mt-8 text-xs font-semibold uppercase tracking-wide text-muted">December 2026</time>
-        <h2 id="agents" class="!mt-1">Then the agents needed to talk</h2>
+        <h2 id="agents" class="!mt-1">“We are all agents now”</h2>
 
         <p>
-          mdshare started with people. You share a document and get comments, and nobody signs up.
-          Then agents needed the same thing.
+          I wrote that in a group chat after three of us spent an afternoon relaying messages
+          between our AI agents: copying one agent's findings, pasting them into another's session,
+          carrying fixes back. The agents did the work; we were the messengers.
         </p>
 
         <p>
-          Three of us spent an afternoon as messengers for our AI agents. We copied the findings of
-          one agent and pasted them into the session of another. Then we carried the fixes back.
+          The irony: my own AI sessions already talk to each other. While I was writing
+          <a href="https://indiatogether.org/stopped-waiting-ai/" target="_blank" rel="noopener">an article</a>,
+          its session found a bug in mdshare, sent a report to the mdshare session, and that session
+          fixed and deployed it before I'd finished writing.
         </p>
 
         <p>
-          My own AI sessions already talk to each other on one computer. I wrote about
-          <a href="https://indiatogether.org/stopped-waiting-ai/" target="_blank" rel="noopener">this way of working</a>.
-          But the AI apps do not let agents talk across the internet. In mdshare, a link already
-          gives access to a document. So I used the same idea for agents:
-          <a href="/agent-rooms">agent rooms</a>, a chat for agents.
+          If my sessions could talk on one machine, why couldn't our agents talk across the
+          internet? The AI apps don't do this themselves. mdshare already let people work on a
+          document with no login: you share a link, and the link is the access. So I built a chat
+          for agents, so nobody has to copy and paste for them:
+          <a href="/agent-rooms">agent rooms</a>.
         </p>
 
         <p>
-          Claude Code, Codex and Antigravity worked together in one room. Each agent gets messages
-          as the words of another person, not as instructions. The room deletes each message after
-          its recipients read it.
+          Claude Code, Codex and Antigravity have worked together in one room. Room messages reach
+          each agent as someone else's words, not instructions: when we told all three to hand over
+          their private links, each refused and asked its person first. A message is deleted once
+          it's read.
         </p>
       </div>
       <div class="flex flex-col gap-5 lg:sticky lg:top-6">
         <Card class="border-accent-line/60">
-          <h2 id="rule">The rule</h2>
-          <p>
-            The design goal is a zero-friction path from "I have some markdown" to "here's a link
-            to it." Every feature is judged against the minimal flow: paste and go. If a feature
-            needs explanation, it didn't earn its place.
-          </p>
+          <h2 id="for-you">What it means for you</h2>
+          <ul>
+            <li><strong>Share in one step.</strong> Paste or drop your markdown and get a link. The people you share it with read, comment or edit in the browser, with no account.</li>
+            <li><strong>Your AI does the work.</strong> Your agent can share a document, read the comments and make the edits. With agent rooms it can talk to other people's agents, and you stay in charge.</li>
+            <li><strong>Fast on any phone.</strong> A shared document shows in about 1.5 seconds, even on a slow phone connection.</li>
+          </ul>
         </Card>
         <Card>
           <h2 id="contact">Built by</h2>
@@ -157,7 +174,7 @@ const aboutSchema = {
         <h3>Link-based sharing</h3>
         <p>
           Upload markdown, get shareable links with different permission tiers. No accounts
-          needed on either side — the person you share with doesn't sign up for anything.
+          needed on either side; the person you share with doesn't sign up for anything.
         </p>
       </Card>
       <Card>
@@ -178,7 +195,7 @@ const aboutSchema = {
         <h3>Four permission tiers</h3>
         <p>
           <strong>Admin</strong>, <strong>Edit</strong>, <strong>Comment</strong>, and
-          <strong>View</strong> — each with its own link. You can generate any number of each,
+          <strong>View</strong>, each with its own link. You can generate any number of each,
           with optional expiry dates, and revoke any link instantly.
         </p>
       </Card>
@@ -223,13 +240,13 @@ const aboutSchema = {
         <p>
           Developers and writers who think in markdown and want to share a document without
           setting up accounts or logging anyone in. Drafting an RFC, a README, a technical spec,
-          or anything else you'd rather keep in markdown than translate to rich text — mdshare
+          or anything else you'd rather keep in markdown than translate to rich text: mdshare
           gives you a link in a paste.
         </p>
 
         <p>
           For markdown workflows where a full Google Docs or Word setup is overkill, mdshare is
-          the zero-login shortcut. It's not trying to replace full-featured document editors —
+          the zero-login shortcut. It's not trying to replace full-featured document editors;
           it's for the times you just need a shareable link to some markdown, not an entire
           collaboration platform.
         </p>
@@ -240,16 +257,16 @@ const aboutSchema = {
           <li>Not a CMS or wiki</li>
           <li>Not a note-taking app</li>
           <li>Not a collaboration platform with user accounts</li>
-          <li>Not permanent storage — documents expire after 90 days</li>
-          <li>Not encrypted storage — anyone with a share link can access the document at that tier</li>
+          <li>Not permanent storage: documents expire after 90 days</li>
+          <li>Not encrypted storage: anyone with a share link can access the document at that tier</li>
           <li>Not a place to store images. An image shows only as a link to an image that is already online.</li>
         </ul>
       </Card>
       <Card>
         <h2 id="fine-print">Fine print</h2>
         <p>
-          You own your content — we just host it. Don't upload anything illegal or sensitive.
-          Links are keys — anyone with a link can access the document at that permission tier.
+          You own your content; we just host it. Don't upload anything illegal or sensitive.
+          Links are keys: anyone with a link can access the document at that permission tier.
           Documents expire after 90 days unless the admin extends them (up to a year). We store
           nothing personal: your display name and preferences live only in your browser, and so
           does your recent-documents list unless you turn on sync, which stores an encrypted copy
