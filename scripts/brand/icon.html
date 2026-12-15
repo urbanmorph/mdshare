@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<!-- The mdshare icon, orange theme: an orange "m" on the dark tile. ?size=N&shape=round|square
+     round: the favicons (transparent corners). square: the Apple touch icon (iOS rounds it).
+     The full wordmark (md + orange share) is the logo (public/logo.svg) and the preview images.
+     To make one: open icon.html?size=N at an N x N window and screenshot the page (with a
+     transparent background for round). scripts/brand/README.md lists every file. -->
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="fonts.css">
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; } /* no scrollbars at 16 px */
+  .tile { background: #0C0C0A; overflow: hidden; display: flex; align-items: center; justify-content: center; box-sizing: border-box; }
+  .m { font-family: "Geist Mono", monospace; font-weight: 800; color: #FF8A3D; line-height: 1; }
+</style>
+</head>
+<body>
+<div id="tile" class="tile"><span class="m">m</span></div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const s = Number(q.get("size") || 512);
+  const round = (q.get("shape") || "round") === "round";
+  const tile = document.getElementById("tile");
+  Object.assign(tile.style, { width: s + "px", height: s + "px", borderRadius: round ? Math.round(s * 0.22) + "px" : "0" });
+  // Small icons need a bigger letter to stay readable; the x-height sits a little low, so lift it.
+  const m = tile.querySelector(".m");
+  Object.assign(m.style, { fontSize: Math.round(s * (s <= 32 ? 0.9 : 0.8)) + "px", marginTop: -Math.round(s * 0.1) + "px" });
+</script>
+</body>
+</html>
