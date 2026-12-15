@@ -38,3 +38,30 @@ test("a document opens without downloading the editor", () => {
 test("the walker does find Tiptap when it is imported", () => {
   assert.ok(staticPackages("components/editor/tiptap-editor.tsx").has("@tiptap/react"));
 });
+
+const PARSER = (p: string) => p === "unified" || p.startsWith("remark-") || p.startsWith("rehype-") || p === "highlight.js" || p === "lowlight";
+
+test("a document opens without downloading the markdown parser (the server renders the HTML)", () => {
+  const parser = [...staticPackages("src/components/DocumentView.tsx")].filter(PARSER);
+  assert.deepEqual(parser, [], "the parser loads only when the document changes while it is open");
+});
+
+test("the walker does find the parser when it is imported", () => {
+  assert.ok([...staticPackages("components/editor/markdown-html.ts")].some(PARSER));
+});
+
+test("the page renders the document HTML on the server and shows it before the script runs", () => {
+  const page = readFileSync(resolve(ROOT, "src/pages/d/[id].astro"), "utf8");
+  assert.match(page, /import \{ markdownToHtml \} from "[./]+components\/editor\/markdown-html"/);
+  // Rendered on the server up to a size limit, so a huge document can't use up the Worker's time.
+  assert.match(page, /const initialHtml = doc!\.content\.length <= SERVER_RENDER_MAX \? markdownToHtml\(doc!\.content\) : null/);
+  assert.match(page, /initialHtml=\{initialHtml\}/, "the island gets it, so it doesn't render it again");
+  assert.match(page, /<div slot="fallback"[\s\S]*?class="[^"]*\bprose-viewer\b[^"]*"[^>]*set:html=\{initialHtml\}/);
+});
+
+test("the viewer uses the server's HTML and loads the parser only for a changed document", () => {
+  const viewer = readFileSync(resolve(ROOT, "components/editor/markdown-viewer.tsx"), "utf8");
+  assert.doesNotMatch(viewer, /^import\s[^;]*from\s+["']\.\/markdown-html["']/m);
+  assert.match(viewer, /import\("\.\/markdown-html"\)/);
+  assert.match(viewer, /initialHtml/);
+});

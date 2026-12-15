@@ -41,6 +41,10 @@ jobs:
       # After the build: it writes the .astro/ types that tsc reads.
       - run: npx tsc --noEmit
 
+      # What a reader downloads before a shared document shows (74.5 KB gzip in Dec 2026, from
+      # 175.9 KB before the server rendered the HTML). Fails if the parser or the editor creep back.
+      - run: node scripts/reader-size.mjs --max-kb 85
+
       - name: Apply D1 migrations
         run: npx wrangler d1 migrations apply mdshare-db --remote
         env:

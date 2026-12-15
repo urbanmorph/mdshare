@@ -23,6 +23,8 @@ interface DocumentViewProps {
   document: DocumentRow;
   permission: Permission;
   tokenKey: string;
+  /** The document's HTML, rendered by the server (null for a very large document). */
+  initialHtml?: string | null;
 }
 
 /** Whether this page was opened from "create", which adds ?new=1 to the admin link. */
@@ -36,7 +38,7 @@ function useLightEditor() {
   return [light, toggle] as const;
 }
 
-export function DocumentView({ document: doc, permission, tokenKey }: DocumentViewProps) {
+export function DocumentView({ document: doc, permission, tokenKey, initialHtml }: DocumentViewProps) {
   const editable = permission === "admin" || permission === "edit";
   // Commenters and editors get the Tiptap editor; view-only readers get the plain viewer.
   const canComment = editable || permission === "comment";
@@ -188,7 +190,7 @@ export function DocumentView({ document: doc, permission, tokenKey }: DocumentVi
         <div className={`flex flex-col flex-1 min-h-0 min-w-0 editor-area${lightEditor ? " editor-light" : ""}`}>
           {canComment ? (
             // The text shows at once in the viewer while the editor loads.
-            <Suspense fallback={<MarkdownViewer content={liveContent} />}>
+            <Suspense fallback={<MarkdownViewer content={liveContent} initialHtml={initialHtml ?? undefined} initialContent={doc.content} />}>
               <TiptapEditor
                 content={liveContent}
                 contentRevision={sync.contentRevision}
@@ -202,7 +204,7 @@ export function DocumentView({ document: doc, permission, tokenKey }: DocumentVi
               />
             </Suspense>
           ) : (
-            <MarkdownViewer content={liveContent} />
+            <MarkdownViewer content={liveContent} initialHtml={initialHtml ?? undefined} initialContent={doc.content} />
           )}
           <StatusBar
             saveStatus={sync.saveStatus}
