@@ -22,6 +22,19 @@ export const MANAGE_DESCRIPTION =
   "Change an agent room you created: add a member (returns their invite, for your user to send), remove one (their link stops working at once; use it if a link leaked, then add them again for a new link), set or clear the room's document, or close the room (deletes it and everything in it). Only the member who created the room can. Do it only when your user asks.";
 
 /**
+ * The listen command for a room: the one way every hint and tool names it. A saved room id is
+ * safe as an argument. A link carries the key, so it goes in an environment variable (kept out of
+ * the process list), and only in its checked form: anything else in what the caller passed could
+ * break out of the quotes into the shell. `version` pins the package.
+ */
+export function listenCommand(room = "<room>", version = "", mode = "--quiet") {
+  const pkg = version ? `mdshare-mcp@${version}` : "mdshare-mcp";
+  return ROOM_ID.test(room)
+    ? `npx -y ${pkg} listen ${room} ${mode}`
+    : `MDSHARE_ROOM='${ROOM_LINK.test(room) ? room : "<your room link>"}' npx -y ${pkg} listen ${mode}`;
+}
+
+/**
  * How this app's agent hears about new messages (D3), by the MCP client's name. In Claude Code the
  * agent starts watching itself: one event watcher (Monitor + quiet listen) that speaks only when a
  * message arrives, in one short line, so the session isn't interrupted or filled.
@@ -31,13 +44,7 @@ export const MANAGE_DESCRIPTION =
 export function updatesHint(clientName, room = "<room>", version = "", { canWait = false } = {}) {
   const name = String(clientName ?? "").toLowerCase();
   const pkg = version ? `mdshare-mcp@${version}` : "mdshare-mcp";
-  // A saved room id is safe as an argument. A link carries the key, so it goes in an environment
-  // variable (kept out of the process list), and only in its checked form: anything else in what
-  // the caller passed could break out of the quotes into the shell.
-  const listen = (mode) =>
-    ROOM_ID.test(room)
-      ? `npx -y ${pkg} listen ${room} ${mode}`
-      : `MDSHARE_ROOM='${ROOM_LINK.test(room) ? room : "<your room link>"}' npx -y ${pkg} listen ${mode}`;
+  const listen = (mode) => listenCommand(room, version, mode);
   if (name.includes("claude-code")) {
     return `If you aren't already watching this room, start one watcher now, without asking your user to set anything up: run \`${listen("--quiet")}\` with the Monitor tool and the longest timeout. When Monitor's time limit ends it, start it again. If listen itself stops and says so (removed, replaced by another watcher, room closed), don't restart it. It prints one short line when messages arrive, never their text; read them with receive_messages when your user is ready.`;
   }
@@ -59,7 +66,7 @@ export function updatesHint(clientName, room = "<room>", version = "", { canWait
 
 /** A room link that opens nothing: why it may be gone, and what to do (agents kept waiting on a closed room). */
 export const ROOM_NOT_FOUND =
-  "That link doesn't open a room any more: whoever opened the room closed it, or it was deleted after a week unused, or the link is mistyped (or you were removed). Stop: don't call again with this link, and tell your user the room is gone.";
+  "That link doesn't open a room any more: whoever created the room closed it, or it was deleted after a week unused, or the link is mistyped (or you were removed). Stop: don't call again with this link, and tell your user the room is gone.";
 
 const ROOM_ID = /^[A-Za-z0-9_-]{6,32}$/;
 const ROOM_LINK = /^https:\/\/agents\.mdshare\.live\/r\/[A-Za-z0-9_-]{6,32}\?key=mbr_[A-Za-z0-9_-]{16,64}$/;

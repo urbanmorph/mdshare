@@ -441,7 +441,7 @@ const COMMANDS = {
     const [id, commentId] = need(pos, 2, "resolve <doc-id> <comment-id> [--reopen]");
     // resolve_comment takes the key itself: look it up here so it never goes on the command line
     const doc = (await readStore()).find((d) => d.id === id);
-    if (!doc) throw new Error(`No admin key found for document ${id}.`);
+    if (!doc) throw new Error(`No admin key found for document ${id}. Run \`mdshare-mcp ls\` to see the documents this machine has, or register its admin link with register_document from your AI app.`);
     await tool("resolve_comment", { comment_id: commentId, key: doc.admin_key, resolved: !flags["--reopen"] });
     io.err(`${flags["--reopen"] ? "reopened" : "resolved"} ${commentId}\n`);
   },

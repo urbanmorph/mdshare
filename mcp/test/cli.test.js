@@ -290,3 +290,11 @@ test("a comment from the CLI is not signed 'AI Assistant'", async () => {
   await run(["comment", "doc1", "hi"], io().io);
   assert.notEqual(JSON.parse(calls[0].body).author_name, "AI Assistant");
 });
+
+test("resolve on a document with no stored key says what to do next", async () => {
+  const a = io();
+  assert.equal(await run(["resolve", "nope", "c1"], a.io), 1);
+  assert.match(a.err(), /No admin key found for document nope/);
+  assert.match(a.err(), /mdshare-mcp ls/);
+  assert.match(a.err(), /register_document/);
+});
