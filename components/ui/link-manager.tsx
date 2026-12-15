@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { apiUrl } from "@/lib/api-url";
-import { permissionBadgeClass } from "@/lib/permission-style";
+import { PermissionBadge } from "@/components/ui/badge";
 import { responseError } from "@/lib/response-error";
 import { useCopy } from "@/lib/use-copy";
 import { linkUrl, linksUrl } from "./link-api";
@@ -256,11 +256,7 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
                 <span className={`text-xs text-fg-soft font-medium truncate ${!link.is_active ? "line-through" : ""}`}>
                   {link.label || "Untitled"}
                 </span>
-                <span
-                  className={`text-[11px] px-1.5 py-0.5 rounded uppercase font-semibold shrink-0 ml-2 ${permissionBadgeClass(link.permission)}`}
-                >
-                  {link.permission}
-                </span>
+                <PermissionBadge permission={link.permission} className="ml-2" />
               </div>
 
               {link.is_active ? (

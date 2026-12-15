@@ -1,6 +1,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { Spinner } from "@/components/ui/spinner";
+import { Badge } from "@/components/ui/badge";
 import { apiUrl } from "@/lib/api-url";
 import { timeAgo } from "@/lib/sqlite-date";
 
@@ -308,7 +309,7 @@ export function CommentSidebar({
                       {timeAgo(comment.created_at, now)}
                     </span>
                     {isResolved && (
-                      <span className="text-[11px] text-success-strong font-medium">Resolved</span>
+                      <Badge tone="success">Resolved</Badge>
                     )}
                   </div>
                   {comment.anchor_text && (

@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { safeGet, safeSet, safeRemove } from "./storage.ts";
 import { apiUrl } from "./api-url.ts";
-import { permissionBadgeClass } from "./permission-style.ts";
 
 const throwing = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); }, removeItem() { throw new Error("blocked"); } };
 
@@ -32,7 +31,3 @@ test("apiUrl escapes the key and joins existing queries", () => {
   assert.equal(apiUrl("/api/d/x?since=1", "k"), "/api/d/x?since=1&key=k");
 });
 
-test("permissionBadgeClass has a style for every permission", () => {
-  for (const p of ["admin", "edit", "comment", "view"] as const) assert.match(permissionBadgeClass(p), /^bg-\S+ text-\S+$/);
-  assert.notEqual(permissionBadgeClass("admin"), permissionBadgeClass("view"));
-});

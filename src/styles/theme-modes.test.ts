@@ -32,10 +32,9 @@ test("text tokens pass 4.5:1 on their backgrounds, in both modes", () => {
     ["muted", "raised"], ["fg", "raised"], ["accent-hover", "raised"],
     ["on-accent", "accent-fill"], ["on-accent", "accent-fill-hover"], ["on-inverse", "inverse"],
     ["accent-ink", "accent-tint"], ["accent-soft", "accent-tint"],
-    // badges and the Copied state (they failed before)
-    ["on-fill", "perm-admin"], ["on-fill", "perm-edit"], ["on-fill", "perm-comment"], ["on-fill", "perm-view"],
+    // the Badge tones (components/ui/badge.tsx) and the Copied state
+    ["accent", "accent-tint"], ["accent", "raised"], ["muted", "surface"],
     ["on-inverse", "warn-strong"], ["success-ink", "success-fill"], ["success-soft", "success-line"],
-    ["perm-admin-soft", "perm-admin-tint"], ["perm-edit-soft", "perm-edit-tint"], ["perm-comment-soft", "perm-comment-tint"],
     ["warn-ink", "warn-tint"], ["danger-soft", "danger-tint-strong"],
   ];
   for (const [mode, t] of MODES) {

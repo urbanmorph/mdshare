@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { DocumentMenu } from "../../components/ui/document-menu";
+import { Badge, PermissionBadge } from "../../components/ui/badge";
 import type { Permission } from "../../lib/tokens";
 import { statusTone, type SaveStatus } from "../../lib/save-status";
 import type { WSStatus } from "../../lib/use-document-ws";
@@ -7,20 +8,6 @@ import type { WSStatus } from "../../lib/use-document-ws";
 // The document page's header, banners and status bar. State lives in DocumentView.
 
 export type Panel = "comments" | "links";
-
-const PERMISSION_LABELS: Record<Permission, string> = {
-  admin: "Admin",
-  edit: "Edit",
-  comment: "Comment",
-  view: "View",
-};
-
-const BADGE_COLORS: Record<Permission, string> = {
-  admin: "bg-perm-admin",
-  edit: "bg-perm-edit",
-  comment: "bg-perm-comment",
-  view: "bg-perm-view",
-};
 
 const panelButton = (open: boolean) =>
   `p-2 sm:px-3 sm:py-1.5 rounded-lg text-xs transition-colors ${
@@ -57,14 +44,12 @@ export function DocumentHeader({
         <span className="text-ghost hidden sm:inline" aria-hidden="true">/</span>
         <span className="min-w-0 text-sm text-fg-soft truncate">{title}</span>
         {viewers.length > 0 && (
-          <span className="hidden sm:flex items-center gap-1.5 text-[11px] text-success shrink-0" title={viewers.map((v) => v.name).join(", ")}>
+          <span className="hidden sm:flex items-center gap-1.5 text-[11px] text-fg-soft shrink-0" title={viewers.map((v) => v.name).join(", ")}>
             <span className="w-1.5 h-1.5 rounded-full bg-success animate-pulse" />
             {viewers.length === 1 ? viewers[0].name : `${viewers.length} online`}
           </span>
         )}
-        <span className={`text-[10px] px-2 py-0.5 rounded uppercase font-semibold text-on-fill shrink-0 ${BADGE_COLORS[permission]}`}>
-          {PERMISSION_LABELS[permission]}
-        </span>
+        <PermissionBadge permission={permission} />
       </div>
       <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
         {canComment && (
@@ -74,18 +59,14 @@ export function DocumentHeader({
             </svg>
             <span className="hidden sm:inline">Comments</span>
             {commentCount > 0 && (
-              <span
-                className={`absolute -top-1 -right-1 min-w-[18px] h-[18px] flex items-center justify-center rounded-full text-[10px] font-bold ${
-                  unreadCount > 0
-                    ? "bg-warn-strong text-on-inverse"
-                    : openPanel === "comments"
-                      ? "bg-inverse text-accent-fill"
-                      : "bg-accent-fill text-on-accent"
-                }`}
+              <Badge
+                shape="count"
+                tone={unreadCount > 0 ? "warn" : openPanel === "comments" ? "inverse" : "solid"}
+                className="absolute -top-1 -right-1"
                 title={unreadCount > 0 ? `${unreadCount} new since you last looked` : undefined}
               >
                 {unreadCount > 0 ? unreadCount : commentCount}
-              </span>
+              </Badge>
             )}
           </button>
         )}
