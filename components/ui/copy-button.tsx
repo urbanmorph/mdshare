@@ -21,7 +21,7 @@ export function CopyButton({ text, label, appendPageUrl = false }: { text: strin
       type="button"
       onClick={copy}
       aria-label={label}
-      className="shrink-0 min-h-11 min-w-[76px] px-3.5 rounded-lg border border-indigo-900 bg-indigo-950 text-indigo-200 text-sm font-medium hover:bg-indigo-900 transition-colors"
+      className="shrink-0 min-h-11 min-w-[76px] px-3.5 rounded-lg border border-accent-tint-strong bg-accent-tint text-accent-soft text-sm font-medium hover:bg-accent-tint-strong transition-colors"
     >
       {state === "copied" ? "Copied" : state === "failed" ? "Select and copy" : "Copy"}
     </button>

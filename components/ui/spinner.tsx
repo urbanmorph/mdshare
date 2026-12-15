@@ -13,7 +13,7 @@ export function Spinner({ context }: { context: SpinnerContext }) {
   return (
     <span className="inline-flex items-center gap-2">
       <svg
-        className="w-4 h-4 animate-spin text-indigo-400"
+        className="w-4 h-4 animate-spin text-accent"
         fill="none"
         viewBox="0 0 24 24"
       >
@@ -31,7 +31,7 @@ export function Spinner({ context }: { context: SpinnerContext }) {
           d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
         />
       </svg>
-      <span role="status" className="text-sm text-neutral-400">{TEXT[context]}</span>
+      <span role="status" className="text-sm text-muted">{TEXT[context]}</span>
     </span>
   );
 }

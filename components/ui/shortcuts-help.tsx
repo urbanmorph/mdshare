@@ -38,7 +38,7 @@ export function ShortcutsHelp({ isAdmin = false }: { isAdmin?: boolean }) {
     <>
       <button
         onClick={() => setOpen(true)}
-        className="min-w-[44px] h-11 sm:min-w-[32px] sm:h-8 flex items-center justify-center rounded text-sm font-semibold text-neutral-400 hover:bg-neutral-800 hover:text-white transition-colors touch-manipulation"
+        className="min-w-[44px] h-11 sm:min-w-[32px] sm:h-8 flex items-center justify-center rounded text-sm font-semibold text-muted hover:bg-raised hover:text-fg-strong transition-colors touch-manipulation"
         title="Keyboard shortcuts"
         aria-label="Keyboard shortcuts"
         aria-haspopup="dialog"
@@ -51,24 +51,24 @@ export function ShortcutsHelp({ isAdmin = false }: { isAdmin?: boolean }) {
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
           onClick={() => setOpen(false)}
         >
-          <div className="fixed inset-0 bg-black/50" />
+          <div className="fixed inset-0 bg-scrim/50" />
           <div
             ref={dialog}
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}
             tabIndex={-1}
-            className="relative bg-neutral-950 border border-neutral-800 rounded-xl max-w-sm w-full p-5 shadow-2xl focus:outline-none"
+            className="relative bg-canvas border border-line rounded-xl max-w-sm w-full p-5 shadow-2xl focus:outline-none"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-4">
-              <h2 id={titleId} className="text-sm font-semibold text-neutral-200">
+              <h2 id={titleId} className="text-sm font-semibold text-fg">
                 Keyboard shortcuts
               </h2>
               <button
                 onClick={() => setOpen(false)}
                 aria-label="Close keyboard shortcuts"
-                className="p-2 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-neutral-400 hover:text-neutral-300 transition-colors touch-manipulation"
+                className="p-2 rounded-lg bg-surface hover:bg-raised text-muted hover:text-fg-soft transition-colors touch-manipulation"
               >
                 <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -78,8 +78,8 @@ export function ShortcutsHelp({ isAdmin = false }: { isAdmin?: boolean }) {
             <div className="space-y-1.5">
               {allShortcuts.map((s) => (
                 <div key={s.keys} className="flex items-center justify-between">
-                  <span className="text-xs text-neutral-400">{s.action}</span>
-                  <kbd className="text-[11px] font-mono bg-neutral-900 border border-neutral-800 rounded px-1.5 py-0.5 text-neutral-400">
+                  <span className="text-xs text-muted">{s.action}</span>
+                  <kbd className="text-[11px] font-mono bg-surface border border-line rounded px-1.5 py-0.5 text-muted">
                     {s.keys}
                   </kbd>
                 </div>

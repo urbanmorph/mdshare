@@ -10,11 +10,11 @@ const description = "Pipe markitdown, pandoc, Docling, Marker, Firecrawl, or Jin
 const faqs: Faq[] = [
   {
     q: "How do I share markitdown output online?",
-    a: "Pipe markitdown's stdout into <code>curl</code> against <code>mdshare.live/api/documents</code>. The response is JSON with a <code>share_url</code> field. <a href=\"#markitdown\" class=\"text-indigo-400 hover:text-indigo-300 underline underline-offset-2\">Full one-liner above</a>.",
+    a: "Pipe markitdown's stdout into <code>curl</code> against <code>mdshare.live/api/documents</code>. The response is JSON with a <code>share_url</code> field. <a href=\"#markitdown\" class=\"text-accent hover:text-accent-hover underline underline-offset-2\">Full one-liner above</a>.",
   },
   {
     q: "How do I share pandoc output as a link?",
-    a: "Same pattern as markitdown — pipe pandoc's output into the same endpoint. GitHub-flavored markdown (<code>-t gfm</code>) round-trips most cleanly. <a href=\"#pandoc\" class=\"text-indigo-400 hover:text-indigo-300 underline underline-offset-2\">Full example above</a>.",
+    a: "Same pattern as markitdown — pipe pandoc's output into the same endpoint. GitHub-flavored markdown (<code>-t gfm</code>) round-trips most cleanly. <a href=\"#pandoc\" class=\"text-accent hover:text-accent-hover underline underline-offset-2\">Full example above</a>.",
   },
   {
     q: "Does mdshare convert PDF or DOCX?",
@@ -22,7 +22,7 @@ const faqs: Faq[] = [
   },
   {
     q: "Can my AI agent do the convert-and-share in one step?",
-    a: "Yes. Install <code>npx -y mdshare-mcp@latest</code> once and your agent can call <code>upload_markdown</code> with a <code>file_path</code> argument — the markdown never enters the conversation context. <a href=\"#ai\" class=\"text-indigo-400 hover:text-indigo-300 underline underline-offset-2\">Full setup above</a>.",
+    a: "Yes. Install <code>npx -y mdshare-mcp@latest</code> once and your agent can call <code>upload_markdown</code> with a <code>file_path</code> argument — the markdown never enters the conversation context. <a href=\"#ai\" class=\"text-accent hover:text-accent-hover underline underline-offset-2\">Full setup above</a>.",
   },
   {
     q: "What about images and other binaries?",
@@ -42,13 +42,13 @@ const faqs: Faq[] = [
 <Layout title={title} description={description} canonical="https://mdshare.live/convert-and-share-markdown">
   <script type="application/ld+json" set:html={JSON.stringify(faqJsonLd(faqs))} />
 
-  <div class="min-h-screen bg-neutral-950">
-    <header class="border-b border-neutral-800 px-4 sm:px-8 py-4">
+  <div class="min-h-screen bg-canvas">
+    <header class="border-b border-line px-4 sm:px-8 py-4">
       <div class="max-w-3xl mx-auto flex items-center justify-between">
-        <a href="/" class="text-lg font-bold text-white">
-          md<span class="text-indigo-400">share</span>
+        <a href="/" class="text-lg font-bold text-fg-strong">
+          md<span class="text-accent">share</span>
         </a>
-        <span class="text-xs text-neutral-400 bg-neutral-900 px-2 py-1 rounded">
+        <span class="text-xs text-muted bg-surface px-2 py-1 rounded">
           Workflows
         </span>
       </div>
@@ -75,7 +75,7 @@ const faqs: Faq[] = [
         <h2 id="markitdown">markitdown → mdshare</h2>
 
         <p>
-          <a href="https://github.com/microsoft/markitdown" target="_blank" rel="noopener" class="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">markitdown</a>
+          <a href="https://github.com/microsoft/markitdown" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">markitdown</a>
           is Microsoft's converter for PDF, DOCX, PPTX, XLSX, HTML, audio (with transcription), and
           images. Install it with <code>pip install markitdown[all]</code>.
         </p>
@@ -103,7 +103,7 @@ const faqs: Faq[] = [
         <h2 id="pandoc">pandoc → mdshare</h2>
 
         <p>
-          <a href="https://pandoc.org" target="_blank" rel="noopener" class="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">pandoc</a>
+          <a href="https://pandoc.org" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">pandoc</a>
           handles a wider format matrix (LaTeX, EPUB, RST, OPML, org-mode, Jupyter notebooks, and
           more). Use GitHub-flavored markdown as the output target — it round-trips cleanly through
           mdshare's renderer.
@@ -129,7 +129,7 @@ curl -X POST -H "Content-Type: text/markdown" \\
         <h2 id="docling">Docling → mdshare</h2>
 
         <p>
-          <a href="https://github.com/docling-project/docling" target="_blank" rel="noopener" class="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">Docling</a>
+          <a href="https://github.com/docling-project/docling" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">Docling</a>
           (IBM) is purpose-built for RAG pipelines — PDF, DOCX, PPTX, HTML, images, with strong
           table and layout recovery. Install with <code>pip install docling</code>.
         </p>
@@ -144,7 +144,7 @@ curl -X POST -H "Content-Type: text/markdown" \\
         <h2 id="marker">Marker → mdshare</h2>
 
         <p>
-          <a href="https://github.com/datalab-to/marker" target="_blank" rel="noopener" class="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">Marker</a>
+          <a href="https://github.com/datalab-to/marker" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">Marker</a>
           is the go-to PDF→markdown converter for LLM ingestion — fast, accurate on math and
           tables, GPU-accelerated. Install with <code>pip install marker-pdf</code>.
         </p>
@@ -159,7 +159,7 @@ curl -X POST -H "Content-Type: text/markdown" \\
         <h2 id="firecrawl">Firecrawl → mdshare</h2>
 
         <p>
-          <a href="https://www.firecrawl.dev" target="_blank" rel="noopener" class="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">Firecrawl</a>
+          <a href="https://www.firecrawl.dev" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">Firecrawl</a>
           scrapes any URL and returns clean markdown — strips nav, ads, and boilerplate. Useful for
           turning a blog post or doc page into a shareable artifact you can annotate.
         </p>
@@ -177,7 +177,7 @@ curl -X POST -H "Content-Type: text/markdown" \\
         <h2 id="jina-reader">Jina Reader → mdshare</h2>
 
         <p>
-          <a href="https://jina.ai/reader" target="_blank" rel="noopener" class="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">Jina Reader</a>
+          <a href="https://jina.ai/reader" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">Jina Reader</a>
           is a free URL→markdown service — prefix any URL with <code>r.jina.ai/</code> and you get
           clean markdown back. No API key needed for basic use.
         </p>
@@ -206,7 +206,7 @@ curl -X POST -H "Content-Type: text/markdown" \\
         </p>
 
         <p>
-          Full setup for every supported client: <a href="/share-markdown-with-ai" class="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">Share markdown with AI</a>.
+          Full setup for every supported client: <a href="/share-markdown-with-ai" class="text-accent hover:text-accent-hover underline underline-offset-2">Share markdown with AI</a>.
         </p>
 
         <hr />
@@ -240,18 +240,18 @@ curl -X POST -H "Content-Type: text/markdown" \\
         <hr />
 
         <nav aria-label="mdshare pages" class="flex items-center justify-center flex-wrap gap-x-3 gap-y-1 pt-4">
-          <a href="/" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">Try mdshare →</a>
-          <span class="text-neutral-700" aria-hidden="true">|</span>
-          <a href="/about" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">What is mdshare?</a>
-          <span class="text-neutral-700" aria-hidden="true">|</span>
-          <a href="/docs" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">API Docs</a>
-          <span class="text-neutral-700" aria-hidden="true">|</span>
-          <a href="/share-markdown-with-ai" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">Use with AI</a>
-          <span class="text-neutral-700" aria-hidden="true">|</span>
-          <a href="/install-mdshare-plugin" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">Plugins</a>
+          <a href="/" class="inline-block py-0.5 text-sm text-accent hover:text-accent-hover underline underline-offset-2 decoration-accent/40 hover:decoration-accent-hover/70 transition-colors">Try mdshare →</a>
+          <span class="text-ghost" aria-hidden="true">|</span>
+          <a href="/about" class="inline-block py-0.5 text-sm text-accent hover:text-accent-hover underline underline-offset-2 decoration-accent/40 hover:decoration-accent-hover/70 transition-colors">What is mdshare?</a>
+          <span class="text-ghost" aria-hidden="true">|</span>
+          <a href="/docs" class="inline-block py-0.5 text-sm text-accent hover:text-accent-hover underline underline-offset-2 decoration-accent/40 hover:decoration-accent-hover/70 transition-colors">API Docs</a>
+          <span class="text-ghost" aria-hidden="true">|</span>
+          <a href="/share-markdown-with-ai" class="inline-block py-0.5 text-sm text-accent hover:text-accent-hover underline underline-offset-2 decoration-accent/40 hover:decoration-accent-hover/70 transition-colors">Use with AI</a>
+          <span class="text-ghost" aria-hidden="true">|</span>
+          <a href="/install-mdshare-plugin" class="inline-block py-0.5 text-sm text-accent hover:text-accent-hover underline underline-offset-2 decoration-accent/40 hover:decoration-accent-hover/70 transition-colors">Plugins</a>
         </nav>
-        <p class="text-center text-[11px] text-neutral-600 pt-3">
-          <a href="/privacy" class="hover:text-neutral-400 transition-colors">Privacy</a>
+        <p class="text-center text-[11px] text-faint pt-3">
+          <a href="/privacy" class="hover:text-muted transition-colors">Privacy</a>
         </p>
       </div>
     </main>

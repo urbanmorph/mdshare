@@ -1,10 +1,10 @@
 import type { Permission } from "./tokens";
 
 const BADGE: Record<Permission, string> = {
-  admin: "bg-purple-900/50 text-purple-300",
-  edit: "bg-blue-900/50 text-blue-300",
-  comment: "bg-amber-900/50 text-amber-300",
-  view: "bg-neutral-800 text-neutral-400",
+  admin: "bg-perm-admin-tint/50 text-perm-admin-soft",
+  edit: "bg-perm-edit-tint/50 text-perm-edit-soft",
+  comment: "bg-perm-comment-tint/50 text-perm-comment-soft",
+  view: "bg-raised text-muted",
 };
 
 /** Tailwind classes for a small permission badge (recent documents, link list). */

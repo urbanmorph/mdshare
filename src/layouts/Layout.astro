@@ -103,7 +103,7 @@ const ogImage = Astro.props.ogImage ?? `${siteUrl}/og.png`;
       ]
     })} />
   </head>
-  <body class="min-h-full flex flex-col bg-neutral-950 text-neutral-200">
+  <body class="min-h-full flex flex-col bg-canvas text-fg">
     <slot />
     <!-- Cloudflare Web Analytics: auto-install injects the beacon into every page, the Worker's
          included. Don't add one here (see lib/analytics-beacon.test.ts). -->

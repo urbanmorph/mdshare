@@ -70,7 +70,7 @@ export function RecentSync({ hasDocs }: { hasDocs: boolean }) {
         type="button"
         id="recent-sync-open"
         onClick={() => setOpen(true)}
-        className="mt-2 min-h-6 text-xs text-neutral-400 hover:text-neutral-300 transition-colors"
+        className="mt-2 min-h-6 text-xs text-muted hover:text-fg-soft transition-colors"
       >
         {st ? "Synced across your devices" : hasDocs ? "Keep these on all your devices" : "Bring your documents from another device"}
       </button>
@@ -82,19 +82,19 @@ export function RecentSync({ hasDocs }: { hasDocs: boolean }) {
     : "not yet";
 
   return (
-    <div id="recent-sync" className="mt-3 p-3 rounded-lg bg-neutral-900/50 space-y-2 text-xs text-neutral-400">
+    <div id="recent-sync" className="mt-3 p-3 rounded-lg bg-surface/50 space-y-2 text-xs text-muted">
       {!st ? (
         <>
-          <p className="text-sm text-neutral-200">Keep these on all your devices <span className="text-neutral-400">(optional)</span></p>
+          <p className="text-sm text-fg">Keep these on all your devices <span className="text-muted">(optional)</span></p>
           <p>{NOTICE}</p>
           <button type="button" id="recent-sync-on" disabled={busy} onClick={run(() => sync.turnOn())}
-            className={`${button} bg-white text-black hover:bg-neutral-200`}>
+            className={`${button} bg-inverse text-on-inverse hover:bg-inverse-hover`}>
             Turn on sync
           </button>
           {passkeys && (
             <>
               <button type="button" id="recent-pk-unlock" disabled={busy} onClick={run(() => sync.unlockWithPasskey())}
-                className={`${button} border border-neutral-700 text-neutral-200 hover:bg-neutral-800`}>
+                className={`${button} border border-line-strong text-fg hover:bg-raised`}>
                 Unlock with your passkey
               </button>
               <p>Already synced on another device? Use the passkey you added there, or open your sync link.</p>
@@ -103,19 +103,19 @@ export function RecentSync({ hasDocs }: { hasDocs: boolean }) {
         </>
       ) : (
         <>
-          <p className="text-sm text-neutral-200">Sync is on <span className="text-neutral-400">(last synced {when})</span></p>
+          <p className="text-sm text-fg">Sync is on <span className="text-muted">(last synced {when})</span></p>
           <label htmlFor="recent-sync-link" className="block">
             Your sync link (keep it private). Open it on your other device to bring this list there. Anyone with it can open your documents as you.
           </label>
           <input id="recent-sync-link" readOnly value={sync.link(location.origin) ?? ""} onFocus={(e) => e.currentTarget.select()}
-            className="w-full px-2 py-1.5 rounded bg-neutral-950 border border-neutral-800 text-neutral-300 font-mono text-[11px]" />
+            className="w-full px-2 py-1.5 rounded bg-canvas border border-line text-fg-soft font-mono text-[11px]" />
           {passkeys &&
             (st.passkey ? (
               <p>Passkey added. On a new device, choose <strong>Unlock with your passkey</strong> instead of opening the link.</p>
             ) : (
               <>
                 <button type="button" id="recent-pk-add" disabled={busy} onClick={run(() => sync.addPasskey())}
-                  className={`${button} border border-neutral-700 text-neutral-200 hover:bg-neutral-800`}>
+                  className={`${button} border border-line-strong text-fg hover:bg-raised`}>
                   Add a passkey
                 </button>
                 <p>Unlock on a new device with Face ID or fingerprint, no link needed.</p>
@@ -123,12 +123,12 @@ export function RecentSync({ hasDocs }: { hasDocs: boolean }) {
             ))}
           <button type="button" id="recent-sync-off" disabled={busy}
             onClick={armed ? run(() => sync.turnOff()) : () => setArmed(true)}
-            className={`${button} text-red-400 hover:bg-red-950/40`}>
+            className={`${button} text-danger hover:bg-danger-tint/40`}>
             {armed ? "Tap again: this turns sync off on all your devices" : "Turn off sync and delete the synced copy"}
           </button>
         </>
       )}
-      <p id="recent-sync-note" role="status" className="text-red-400">{note}</p>
+      <p id="recent-sync-note" role="status" className="text-danger">{note}</p>
     </div>
   );
 }

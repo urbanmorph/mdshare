@@ -32,6 +32,90 @@
   --font-mono: "Geist Mono";
 }
 
+/* Colour tokens: the only colours the UI classes use (bg-surface, text-muted, border-line…).
+   A theme changes these values and nothing else. Values now equal the Tailwind palette
+   colours they replaced (in brackets), so the site looks the same.
+   colour-tokens.test.ts keeps palette classes out of the source. */
+@theme {
+  /* Backgrounds */
+  --color-canvas: oklch(14.5% 0 0); /* page (neutral-950) */
+  --color-surface: oklch(20.5% 0 0); /* cards, panels, inputs (neutral-900) */
+  --color-raised: oklch(26.9% 0 0); /* buttons, chips (neutral-800) */
+  --color-raised-hover: oklch(37.1% 0 0); /* (neutral-700) */
+  --color-raised-active: oklch(43.9% 0 0); /* (neutral-600) */
+  --color-scrim: #000; /* behind a drawer, with opacity */
+  --color-inverse: #fff; /* light button on the dark UI */
+  --color-inverse-hover: oklch(92.2% 0 0); /* (neutral-200) */
+  --color-on-inverse: #000;
+
+  /* Lines */
+  --color-line-subtle: oklch(20.5% 0 0); /* (neutral-900) */
+  --color-line: oklch(26.9% 0 0); /* (neutral-800) */
+  --color-line-strong: oklch(37.1% 0 0); /* (neutral-700) */
+  --color-line-hover: oklch(43.9% 0 0); /* (neutral-600) */
+  --color-line-active: oklch(55.6% 0 0); /* (neutral-500) */
+
+  /* Text, strongest first. Small text uses muted or stronger (4.5:1). */
+  --color-fg-strong: #fff; /* headings */
+  --color-fg: oklch(92.2% 0 0); /* body (neutral-200) */
+  --color-fg-soft: oklch(87% 0 0); /* (neutral-300) */
+  --color-muted: oklch(70.8% 0 0); /* secondary text (neutral-400) */
+  --color-subtle: oklch(55.6% 0 0); /* large text and dots only (neutral-500) */
+  --color-faint: oklch(43.9% 0 0); /* placeholders and dots (neutral-600) */
+  --color-ghost: oklch(37.1% 0 0); /* separators (neutral-700) */
+
+  /* Accent: links, the main button, focus */
+  --color-accent: oklch(67.3% 0.182 276.935); /* links (indigo-400) */
+  --color-accent-hover: oklch(78.5% 0.115 274.713); /* (indigo-300) */
+  --color-accent-soft: oklch(87% 0.065 274.039); /* (indigo-200) */
+  --color-accent-ink: oklch(93% 0.034 272.788); /* text on an accent tint (indigo-100) */
+  --color-accent-line: oklch(58.5% 0.233 277.117); /* focus border, quote bar (indigo-500) */
+  --color-accent-fill: oklch(51.1% 0.262 276.966); /* main button (indigo-600) */
+  --color-accent-fill-hover: oklch(58.5% 0.233 277.117); /* (indigo-500) */
+  --color-accent-tint: oklch(25.7% 0.09 281.288); /* (indigo-950) */
+  --color-accent-tint-strong: oklch(35.9% 0.144 278.697); /* (indigo-900) */
+  --color-accent-tint-line: oklch(39.8% 0.195 277.366); /* (indigo-800) */
+  --color-on-accent: #fff; /* text on accent-fill */
+  --color-on-fill: #fff; /* text on the other coloured fills (badges) */
+
+  /* Status */
+  --color-danger: oklch(70.4% 0.191 22.216); /* (red-400) */
+  --color-danger-soft: oklch(80.8% 0.114 19.571); /* (red-300) */
+  --color-danger-tint: oklch(25.8% 0.092 26.042); /* (red-950) */
+  --color-danger-tint-strong: oklch(39.6% 0.141 25.723); /* (red-900) */
+  --color-danger-tint-hover: oklch(44.4% 0.177 26.899); /* (red-800) */
+  --color-success: oklch(79.2% 0.209 151.711); /* (green-400) */
+  --color-success-strong: oklch(72.3% 0.219 149.579); /* (green-500) */
+  --color-success-soft: oklch(92.5% 0.084 155.995); /* (green-200) */
+  --color-success-ink: oklch(96.2% 0.044 156.743); /* text on success-fill (green-100) */
+  --color-success-fill: oklch(52.7% 0.154 150.069); /* (green-700) */
+  --color-success-line: oklch(44.8% 0.119 151.328); /* (green-800) */
+  --color-success-tint: oklch(39.3% 0.095 152.535); /* (green-900) */
+  --color-warn: oklch(82.8% 0.189 84.429); /* (amber-400) */
+  --color-warn-strong: oklch(76.9% 0.188 70.08); /* (amber-500) */
+  --color-warn-soft: oklch(87.9% 0.169 91.605); /* (amber-300) */
+  --color-warn-softer: oklch(92.4% 0.12 95.746); /* (amber-200) */
+  --color-warn-ink: oklch(96.2% 0.059 95.617); /* text on a warn tint (amber-100) */
+  --color-warn-ink-strong: oklch(98.7% 0.022 95.277); /* (amber-50) */
+  --color-warn-tint: oklch(27.9% 0.077 45.635); /* (amber-950) */
+  --color-warn-tint-strong: oklch(41.4% 0.112 45.904); /* (amber-900) */
+  --color-warn-tint-hover: oklch(47.3% 0.137 46.201); /* (amber-800) */
+  --color-warn-tint-active: oklch(55.5% 0.163 48.998); /* (amber-700) */
+  --color-caution: oklch(85.2% 0.199 91.936); /* busy dot (yellow-400) */
+
+  /* Permission badges: admin, edit, comment, view */
+  --color-perm-admin: oklch(55.8% 0.288 302.321); /* (purple-600) */
+  --color-perm-admin-tint: oklch(38.1% 0.176 304.987); /* (purple-900) */
+  --color-perm-admin-soft: oklch(82.7% 0.119 306.383); /* (purple-300) */
+  --color-perm-edit: oklch(54.6% 0.245 262.881); /* (blue-600) */
+  --color-perm-edit-tint: oklch(37.9% 0.146 265.522); /* (blue-900) */
+  --color-perm-edit-soft: oklch(80.9% 0.105 251.813); /* (blue-300) */
+  --color-perm-comment: oklch(66.6% 0.179 58.318); /* (amber-600) */
+  --color-perm-comment-tint: oklch(41.4% 0.112 45.904); /* (amber-900) */
+  --color-perm-comment-soft: oklch(87.9% 0.169 91.605); /* (amber-300) */
+  --color-perm-view: oklch(43.9% 0 0); /* (neutral-600) */
+}
+
 body {
   background: var(--background);
   color: var(--foreground);

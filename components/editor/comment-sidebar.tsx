@@ -162,15 +162,15 @@ export function CommentSidebar({
   };
 
   return (
-    <div className="w-full bg-neutral-950 p-4 overflow-y-auto flex flex-col h-full">
+    <div className="w-full bg-canvas p-4 overflow-y-auto flex flex-col h-full">
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-neutral-400">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
           Comments ({unresolvedComments.length})
         </h2>
         {resolvedComments.length > 0 && (
           <button
             onClick={() => setShowResolved(!showResolved)}
-            className="text-[11px] text-neutral-400 hover:text-neutral-300 transition-colors"
+            className="text-[11px] text-muted hover:text-fg-soft transition-colors"
           >
             {showResolved ? "Hide" : "Show"} resolved ({resolvedComments.length})
           </button>
@@ -179,27 +179,27 @@ export function CommentSidebar({
 
       {/* Add comment form — at the top so it stays visible above the keyboard on mobile */}
       {canComment && (
-        <div className="border-b border-neutral-800 pb-3 mb-3">
+        <div className="border-b border-line pb-3 mb-3">
           {selectedText ? (
             <div className="flex items-start gap-1 mb-2">
-              <div className="flex-1 text-[11px] text-indigo-400 italic border-l-2 border-indigo-500 pl-2">
+              <div className="flex-1 text-[11px] text-accent italic border-l-2 border-accent-line pl-2">
                 &ldquo;{selectedText.slice(0, 60)}
                 {selectedText.length > 60 ? "..." : ""}&rdquo;
               </div>
               <button
                 onClick={onClearSelection}
-                className="text-neutral-400 hover:text-neutral-300 text-xs shrink-0 px-1"
+                className="text-muted hover:text-fg-soft text-xs shrink-0 px-1"
                 title="Remove selection"
               >
                 &times;
               </button>
             </div>
           ) : (
-            <p className="text-[11px] text-neutral-400 mb-2 italic">
+            <p className="text-[11px] text-muted mb-2 italic">
               Select text to comment on it.
             </p>
           )}
-          <p className="text-[11px] text-neutral-400 mb-2">
+          <p className="text-[11px] text-muted mb-2">
             Commenting as{" "}
             {displayName === "Anonymous" ? (
               <button
@@ -207,12 +207,12 @@ export function CommentSidebar({
                   const name = prompt("What's your name?");
                   if (name?.trim()) onChangeDisplayName(name.trim());
                 }}
-                className="text-indigo-400 hover:text-indigo-300 underline underline-offset-2 transition-colors"
+                className="text-accent hover:text-accent-hover underline underline-offset-2 transition-colors"
               >
                 Anonymous (tap to set name)
               </button>
             ) : (
-              <span className="text-neutral-300">{displayName}</span>
+              <span className="text-fg-soft">{displayName}</span>
             )}
           </p>
           <textarea
@@ -231,12 +231,12 @@ export function CommentSidebar({
                 : `Add a comment… (${submitKey} to post)`
             }
             rows={3}
-            className="w-full bg-neutral-900 border border-neutral-800 rounded-lg px-3 py-2.5 text-sm text-neutral-300 placeholder-neutral-600 resize-none mb-2 touch-manipulation"
+            className="w-full bg-surface border border-line rounded-lg px-3 py-2.5 text-sm text-fg-soft placeholder-faint resize-none mb-2 touch-manipulation"
           />
           <button
             onClick={postComment}
             disabled={posting || !newComment.trim()}
-            className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:bg-neutral-800 disabled:text-neutral-600 text-white text-sm font-medium rounded-lg transition-colors touch-manipulation"
+            className="w-full py-2.5 bg-accent-fill hover:bg-accent-fill-hover disabled:bg-raised disabled:text-faint text-on-accent text-sm font-medium rounded-lg transition-colors touch-manipulation"
           >
             {posting ? <><Spinner context="comment" /></> : "Post comment"}
           </button>
@@ -244,7 +244,7 @@ export function CommentSidebar({
       )}
 
       {error && (
-        <p role="alert" className="text-xs text-red-400 mb-3">
+        <p role="alert" className="text-xs text-danger mb-3">
           {error}
         </p>
       )}
@@ -264,7 +264,7 @@ export function CommentSidebar({
 
           if (topLevel.length === 0 && displayComments.length === 0) {
             return (
-              <p className="text-xs text-neutral-400 text-center py-4">
+              <p className="text-xs text-muted text-center py-4">
                 {comments.length > 0 ? "All comments resolved" : "Select text to comment on it."}
               </p>
             );
@@ -301,37 +301,37 @@ export function CommentSidebar({
                     comment.anchor_text ? "cursor-pointer" : ""
                   } ${isResolved ? "opacity-60" : ""} ${
                     isActive
-                      ? "bg-indigo-900/30 ring-1 ring-indigo-500"
-                      : "bg-neutral-900 hover:bg-neutral-800/80"
+                      ? "bg-accent-tint-strong/30 ring-1 ring-accent-line"
+                      : "bg-surface hover:bg-raised/80"
                   }`}
                 >
                   <div className="flex items-center gap-2 mb-1">
-                    <span className="text-xs font-semibold text-neutral-300">
+                    <span className="text-xs font-semibold text-fg-soft">
                       {comment.author_name}
                     </span>
-                    <span className="text-[11px] text-neutral-400">
+                    <span className="text-[11px] text-muted">
                       {timeAgo(comment.created_at)}
                     </span>
                     {isResolved && (
-                      <span className="text-[11px] text-green-500 font-medium">Resolved</span>
+                      <span className="text-[11px] text-success-strong font-medium">Resolved</span>
                     )}
                   </div>
                   {comment.anchor_text && (
                     <p className={`text-[11px] italic mb-1.5 border-l-2 pl-2 ${
-                      isActive ? "text-indigo-300 border-indigo-400" : "text-indigo-400 border-indigo-500"
+                      isActive ? "text-accent-hover border-accent" : "text-accent border-accent-line"
                     }`}>
                       &ldquo;{comment.anchor_text.slice(0, 80)}
                       {comment.anchor_text.length > 80 ? "..." : ""}&rdquo;
                     </p>
                   )}
-                  <p className="text-xs text-neutral-400 leading-relaxed">
+                  <p className="text-xs text-muted leading-relaxed">
                     {comment.content}
                   </p>
                   <div className="flex gap-3 mt-2">
                     {canResolve && (
                       <button
                         onClick={(e) => { e.stopPropagation(); toggleResolve(comment.id, isResolved); }}
-                        className="text-[11px] text-neutral-400 hover:text-neutral-300 transition-colors"
+                        className="text-[11px] text-muted hover:text-fg-soft transition-colors"
                       >
                         {isResolved ? "Reopen" : "Resolve"}
                       </button>
@@ -339,7 +339,7 @@ export function CommentSidebar({
                     {canComment && !isResolved && (
                       <button
                         onClick={(e) => { e.stopPropagation(); setReplyingTo(replyingTo === comment.id ? null : comment.id); setReplyText(""); }}
-                        className="text-[11px] text-neutral-400 hover:text-neutral-300 transition-colors"
+                        className="text-[11px] text-muted hover:text-fg-soft transition-colors"
                       >
                         Reply
                       </button>
@@ -349,22 +349,22 @@ export function CommentSidebar({
 
                 {/* Replies */}
                 {replies.length > 0 && (
-                  <div className="ml-4 mt-1 space-y-1 border-l-2 border-neutral-800 pl-3">
+                  <div className="ml-4 mt-1 space-y-1 border-l-2 border-line pl-3">
                     {replies.map((reply) => (
                       <div
                         key={reply.id}
                         ref={(el) => { commentRefs.current[reply.id] = el; }}
-                        className="rounded-lg p-2 bg-neutral-900/50"
+                        className="rounded-lg p-2 bg-surface/50"
                       >
                         <div className="flex items-center gap-2 mb-0.5">
-                          <span className="text-[11px] font-semibold text-neutral-400">
+                          <span className="text-[11px] font-semibold text-muted">
                             {reply.author_name}
                           </span>
-                          <span className="text-[11px] text-neutral-400">
+                          <span className="text-[11px] text-muted">
                             {timeAgo(reply.created_at)}
                           </span>
                         </div>
-                        <p className="text-xs text-neutral-400 leading-relaxed">
+                        <p className="text-xs text-muted leading-relaxed">
                           {reply.content}
                         </p>
                       </div>
@@ -374,7 +374,7 @@ export function CommentSidebar({
 
                 {/* Reply form */}
                 {replyingTo === comment.id && (
-                  <div className="ml-4 mt-1 border-l-2 border-indigo-500/30 pl-3">
+                  <div className="ml-4 mt-1 border-l-2 border-accent-line/30 pl-3">
                     <textarea
                       autoFocus
                       value={replyText}
@@ -387,19 +387,19 @@ export function CommentSidebar({
                       }}
                       placeholder={`Reply to ${comment.author_name}… (${submitKey} to post)`}
                       rows={2}
-                      className="w-full bg-neutral-900 border border-neutral-800 rounded-lg px-3 py-2 text-xs text-neutral-300 placeholder-neutral-600 resize-none mb-1 touch-manipulation"
+                      className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-xs text-fg-soft placeholder-faint resize-none mb-1 touch-manipulation"
                     />
                     <div className="flex gap-2">
                       <button
                         onClick={() => postReply(comment.id)}
                         disabled={posting || !replyText.trim()}
-                        className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 disabled:bg-neutral-800 disabled:text-neutral-600 text-white text-xs rounded-lg transition-colors touch-manipulation"
+                        className="px-3 py-1.5 bg-accent-fill hover:bg-accent-fill-hover disabled:bg-raised disabled:text-faint text-on-accent text-xs rounded-lg transition-colors touch-manipulation"
                       >
                         {posting ? "..." : "Reply"}
                       </button>
                       <button
                         onClick={() => { setReplyingTo(null); setReplyText(""); }}
-                        className="px-3 py-1.5 text-xs text-neutral-400 hover:text-neutral-300 transition-colors"
+                        className="px-3 py-1.5 text-xs text-muted hover:text-fg-soft transition-colors"
                       >
                         Cancel
                       </button>

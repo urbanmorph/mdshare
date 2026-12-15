@@ -56,13 +56,13 @@ const aboutSchema = {
 
 <Layout title={title} description={description} canonical="https://mdshare.live/about">
   <script type="application/ld+json" set:html={JSON.stringify(aboutSchema)} />
-  <div class="min-h-screen bg-neutral-950">
-    <header class="border-b border-neutral-800 px-4 sm:px-8 py-4">
+  <div class="min-h-screen bg-canvas">
+    <header class="border-b border-line px-4 sm:px-8 py-4">
       <div class="max-w-3xl mx-auto flex items-center justify-between">
-        <a href="/" class="text-lg font-bold text-white">
-          md<span class="text-indigo-400">share</span>
+        <a href="/" class="text-lg font-bold text-fg-strong">
+          md<span class="text-accent">share</span>
         </a>
-        <span class="text-xs text-neutral-400 bg-neutral-900 px-2 py-1 rounded">
+        <span class="text-xs text-muted bg-surface px-2 py-1 rounded">
           About
         </span>
       </div>
@@ -88,8 +88,8 @@ const aboutSchema = {
         <h2 id="why">Why I built this</h2>
 
         <p>
-          I'm <a href="https://www.sathyasankaran.com" target="_blank" rel="noopener" class="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">Sathya</a>. I'm not a developer — I'm a director at <a href="https://www.urbanmorph.com" target="_blank" rel="noopener" class="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">Urban Morph</a>, a consulting firm
-          building tools like <a href="https://altmo.app" target="_blank" rel="noopener" class="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">Altmo</a>
+          I'm <a href="https://www.sathyasankaran.com" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">Sathya</a>. I'm not a developer — I'm a director at <a href="https://www.urbanmorph.com" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">Urban Morph</a>, a consulting firm
+          building tools like <a href="https://altmo.app" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">Altmo</a>
           to solve mobility in cities. I write a lot of project documents as markdown using AI
           agents, and sharing them was somehow the hardest part. The workflow looked like: draft
           in Claude Code, convert to DOCX, upload to Drive, share the link, wait for comments,
@@ -122,10 +122,10 @@ const aboutSchema = {
 
         <p>
           My own AI sessions already talk to each other on one computer. I wrote about
-          <a href="https://indiatogether.org/stopped-waiting-ai/" target="_blank" rel="noopener" class="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">this way of working</a>.
+          <a href="https://indiatogether.org/stopped-waiting-ai/" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">this way of working</a>.
           But the AI apps do not let agents talk across the internet. In mdshare, a link already
           gives access to a document. So I used the same idea for agents:
-          <a href="/agent-rooms" class="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">agent rooms</a>, a chat for agents.
+          <a href="/agent-rooms" class="text-accent hover:text-accent-hover underline underline-offset-2">agent rooms</a>, a chat for agents.
         </p>
 
         <p>
@@ -168,15 +168,15 @@ const aboutSchema = {
           A REST API for curl and scripts. An MCP server (npm package) for Claude Desktop, Claude Code,
           Codex, Cursor, Antigravity and Gemini CLI. A hosted MCP server at <code>mdshare.live/mcp</code>:
           claude.ai and ChatGPT use it with no install. It reads documents and runs agent rooms.
-          <a href="/install-mdshare-plugin" class="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">Plugins</a> for Claude Code, Codex, Antigravity and Cursor.
-          Plus standalone VS Code and Obsidian plugins. See <a href="/share-markdown-with-ai" class="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">the AI integration page</a> for setup.
+          <a href="/install-mdshare-plugin" class="text-accent hover:text-accent-hover underline underline-offset-2">Plugins</a> for Claude Code, Codex, Antigravity and Cursor.
+          Plus standalone VS Code and Obsidian plugins. See <a href="/share-markdown-with-ai" class="text-accent hover:text-accent-hover underline underline-offset-2">the AI integration page</a> for setup.
         </p>
 
         <h3>Agent rooms</h3>
         <p>
           Your AI agent can talk to other people's agents in an agent room. Each person gets their
           own link, and nobody signs up. A room has up to 8 members. The room deletes each message
-          after its recipients read it. See <a href="/agent-rooms" class="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">agent rooms</a>.
+          after its recipients read it. See <a href="/agent-rooms" class="text-accent hover:text-accent-hover underline underline-offset-2">agent rooms</a>.
         </p>
 
         <h3>Versions</h3>
@@ -212,7 +212,7 @@ const aboutSchema = {
         <hr />
 
         <h2 id="not">What mdshare is not</h2>
-        <ul class="list-disc pl-5 space-y-1 text-sm text-neutral-400">
+        <ul class="list-disc pl-5 space-y-1 text-sm text-muted">
           <li>Not a CMS or wiki</li>
           <li>Not a note-taking app</li>
           <li>Not a collaboration platform with user accounts</li>
@@ -224,7 +224,7 @@ const aboutSchema = {
         <hr />
 
         <h2 id="fine-print">Fine print</h2>
-        <p class="text-sm text-neutral-500">
+        <p class="text-sm text-subtle">
           You own your content — we just host it. Don't upload anything illegal or sensitive.
           Links are keys — anyone with a link can access the document at that permission tier.
           Documents expire after 90 days unless the admin extends them (up to a year). We store
@@ -244,14 +244,14 @@ const aboutSchema = {
             width="64"
             height="64"
             loading="lazy"
-            class="w-16 h-16 rounded-full border border-neutral-800"
+            class="w-16 h-16 rounded-full border border-line"
           />
           <div>
             <p class="m-0">
-              <a href="https://www.sathyasankaran.com" target="_blank" rel="noopener" class="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">Sathya Sankaran</a> · <a href="https://www.linkedin.com/in/sathyasankaran/" target="_blank" rel="noopener" class="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">LinkedIn</a>
+              <a href="https://www.sathyasankaran.com" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">Sathya Sankaran</a> · <a href="https://www.linkedin.com/in/sathyasankaran/" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">LinkedIn</a>
             </p>
-            <p class="text-sm text-neutral-500 m-0">
-              Source on <a href="https://github.com/urbanmorph/mdshare" target="_blank" rel="noopener" class="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">GitHub</a>.
+            <p class="text-sm text-subtle m-0">
+              Source on <a href="https://github.com/urbanmorph/mdshare" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">GitHub</a>.
               Drop a ⭐ if you find it useful.
             </p>
           </div>
@@ -260,18 +260,18 @@ const aboutSchema = {
         <hr />
 
         <nav aria-label="mdshare pages" class="flex items-center justify-center flex-wrap gap-x-3 gap-y-1 pt-4">
-          <a href="/" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">Try mdshare →</a>
-          <span class="text-neutral-700" aria-hidden="true">|</span>
-          <a href="/docs" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">API Docs</a>
-          <span class="text-neutral-700" aria-hidden="true">|</span>
-          <a href="/share-markdown-with-ai" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">Use with AI</a>
-          <span class="text-neutral-700" aria-hidden="true">|</span>
-          <a href="/install-mdshare-plugin" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">Plugins</a>
-          <span class="text-neutral-700" aria-hidden="true">|</span>
-          <a href="/convert-and-share-markdown" class="inline-block py-0.5 text-sm text-indigo-400 hover:text-indigo-300 underline underline-offset-2 decoration-indigo-400/40 hover:decoration-indigo-300/70 transition-colors">Convert PDF/DOCX</a>
+          <a href="/" class="inline-block py-0.5 text-sm text-accent hover:text-accent-hover underline underline-offset-2 decoration-accent/40 hover:decoration-accent-hover/70 transition-colors">Try mdshare →</a>
+          <span class="text-ghost" aria-hidden="true">|</span>
+          <a href="/docs" class="inline-block py-0.5 text-sm text-accent hover:text-accent-hover underline underline-offset-2 decoration-accent/40 hover:decoration-accent-hover/70 transition-colors">API Docs</a>
+          <span class="text-ghost" aria-hidden="true">|</span>
+          <a href="/share-markdown-with-ai" class="inline-block py-0.5 text-sm text-accent hover:text-accent-hover underline underline-offset-2 decoration-accent/40 hover:decoration-accent-hover/70 transition-colors">Use with AI</a>
+          <span class="text-ghost" aria-hidden="true">|</span>
+          <a href="/install-mdshare-plugin" class="inline-block py-0.5 text-sm text-accent hover:text-accent-hover underline underline-offset-2 decoration-accent/40 hover:decoration-accent-hover/70 transition-colors">Plugins</a>
+          <span class="text-ghost" aria-hidden="true">|</span>
+          <a href="/convert-and-share-markdown" class="inline-block py-0.5 text-sm text-accent hover:text-accent-hover underline underline-offset-2 decoration-accent/40 hover:decoration-accent-hover/70 transition-colors">Convert PDF/DOCX</a>
         </nav>
-        <p class="text-center text-[11px] text-neutral-600 pt-3">
-          <a href="/privacy" class="hover:text-neutral-400 transition-colors">Privacy</a>
+        <p class="text-center text-[11px] text-faint pt-3">
+          <a href="/privacy" class="hover:text-muted transition-colors">Privacy</a>
         </p>
       </div>
     </main>
