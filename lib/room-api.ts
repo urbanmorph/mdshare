@@ -64,10 +64,14 @@ export async function roomRequest(room: Room, roomId: string, request: Request, 
     if (!(action in LIMITS) || METHOD[action as Action] !== request.method) return notFound();
 
     const me = await memberOf(room, request.headers.get("x-room-key"));
-    if (!me) return notFound();
+    if (!me) {
+      if (room.exists()) room.tally("err:wrong_link"); // a removed member, or a mistyped link
+      return notFound();
+    }
     const limit = checkRateLimit(`${roomId}:${me.idx}`, `room-${action}`, LIMITS[action as Action]);
     if (!limit.allowed) {
       room.count("room_throttled", now);
+      room.tally(`throttled:${action}`);
       return rateLimitResponse(limit);
     }
     const app = request.headers.get("x-room-client");
@@ -106,7 +110,10 @@ export async function roomRequest(room: Room, roomId: string, request: Request, 
     }
     return await manage(room, me, b, now, effects);
   } catch (err) {
-    if (err instanceof RoomError) return json({ error: err.message }, err.status);
+    if (err instanceof RoomError) {
+      room.tally(`err:${err.status}`); // the summary: which refusals happen, by kind
+      return json({ error: err.message }, err.status);
+    }
     throw err;
   }
 }

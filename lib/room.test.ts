@@ -320,7 +320,9 @@ test("send and receive carry the summary", () => {
 });
 
 test("clientOf groups user agents into a few fixed names", () => {
-  assert.equal(clientOf("mdshare-mcp/1.8.0 (claude-code)"), "claude");
+  assert.equal(clientOf("mdshare-mcp/1.8.0 (claude-code)"), "claude_code");
+  assert.equal(clientOf("mdshare-mcp/1.8.6 (Visual Studio Code)"), "vscode");
+  assert.equal(clientOf("mdshare-mcp/1.8.6 (claude-ai)"), "claude");
   assert.equal(clientOf("openai-mcp/1.0.0"), "chatgpt");
   assert.equal(clientOf("mdshare-mcp/1.8.0 (codex-mcp-client)"), "codex");
   assert.equal(clientOf("mdshare-mcp/1.8.0 (cursor-vscode)"), "cursor");

@@ -31,15 +31,21 @@ type DB = { prepare(sql: string): Statement };
  * keys, are off). On failure: an error line "[cleanup] failed: <why>", then the error is rethrown so
  * Cloudflare still counts the exception.
  */
+/** Room summaries (lib/room.ts summary) are kept a year after their last update. */
+export const ROOM_SUMMARY_TTL_MS = 365 * 24 * 3_600_000;
+
 export async function runCleanup(db: DB, now: number): Promise<void> {
   try {
     const docs = await db.prepare(DELETE_EXPIRED_DOCUMENTS).run();
     const rl = await db.prepare("DELETE FROM rate_limits WHERE reset_at < ?").bind(now).run();
     const kr = await db.prepare("DELETE FROM keyrings WHERE used_at < ?").bind(new Date(now - KEYRING_TTL_MS).toISOString()).run();
     const vs = await db.prepare(PRUNE_VERSIONS).bind(MAX_VERSIONS, MAX_VERSIONS).run();
+    const rs = await db.prepare("DELETE FROM room_summaries WHERE updated_at < ?").bind(new Date(now - ROOM_SUMMARY_TTL_MS).toISOString()).run();
+    // the day's totals, so usage can be followed over time (a second run the same day replaces them)
+    await db.prepare("INSERT OR REPLACE INTO stats_daily (day, key, value) SELECT ?, key, value FROM stats").bind(new Date(now).toISOString().slice(0, 10)).run();
     console.warn(
       `[cleanup] deleted ${docs.meta?.changes || 0} expired documents, ${rl.meta?.changes || 0} stale rate-limit rows, ` +
-        `${kr.meta?.changes || 0} unused keyrings, ${vs.meta?.changes || 0} old versions`
+        `${kr.meta?.changes || 0} unused keyrings, ${vs.meta?.changes || 0} old versions, ${rs.meta?.changes || 0} old room summaries`
     );
   } catch (err) {
     console.error(`[cleanup] failed: ${err instanceof Error ? err.message : String(err)}`);

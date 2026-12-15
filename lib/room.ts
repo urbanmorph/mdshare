@@ -40,27 +40,64 @@ export const ROOM_STATS = [
   "room_hop_limit",
   "room_throttled",
   "room_calls_claude",
+  "room_calls_claude_code",
   "room_calls_chatgpt",
   "room_calls_codex",
   "room_calls_cursor",
+  "room_calls_vscode",
   "room_calls_antigravity",
   "room_calls_gemini",
   "room_calls_other",
 ] as const;
 export type RoomStat = (typeof ROOM_STATS)[number];
+
+/** One room's anonymous summary (Room.summary). */
+export type RoomSummary = {
+  id: string;
+  created_day: string;
+  ended: "closed" | "expired" | null;
+  ended_day: string | null;
+  lifetime_hours: number;
+  active_minutes: number;
+  members_added: number;
+  members_used: number;
+  senders: number;
+  messages_sent: number;
+  messages_read: number;
+  messages_expired: number;
+  turns: number;
+  reply_avg_seconds: number | null;
+  max_message_bytes: number;
+  apps: Record<string, number>;
+  calls: Record<string, number>;
+  limits: { members_cap: number; waiting_cap: number; too_large: number; inactive_recipients: number; hop_limit: number; throttled: Record<string, number> };
+  errors: Record<string, number>;
+};
 /** The app groups room calls are counted under (clientOf), one room_calls_<name> stat each. */
-export const CLIENTS = ["claude", "chatgpt", "codex", "cursor", "antigravity", "gemini", "other"] as const;
+export const CLIENTS = ["claude", "claude_code", "chatgpt", "codex", "cursor", "vscode", "antigravity", "gemini", "other"] as const;
 export type Client = (typeof CLIENTS)[number];
-const APP_NAMES: Record<Client, string> = { claude: "Claude", chatgpt: "ChatGPT", codex: "Codex", cursor: "Cursor", antigravity: "Antigravity", gemini: "Gemini", other: "another app" };
+const APP_NAMES: Record<Client, string> = {
+  claude: "Claude",
+  claude_code: "Claude Code",
+  chatgpt: "ChatGPT",
+  codex: "Codex",
+  cursor: "Cursor",
+  vscode: "VS Code",
+  antigravity: "Antigravity",
+  gemini: "Gemini",
+  other: "another app",
+};
 
 /** Which app a request came from, by its user agent, in a few fixed groups (so no free text is stored). */
 export function clientOf(userAgent: string | null): Client {
   const ua = (userAgent ?? "").toLowerCase();
   if (ua.includes("codex")) return "codex";
   if (ua.includes("chatgpt") || ua.includes("openai")) return "chatgpt";
-  if (ua.includes("cursor")) return "cursor";
+  if (ua.includes("cursor")) return "cursor"; // before vscode: Cursor's own name can say "cursor-vscode"
+  if (ua.includes("visual studio code") || ua.includes("vscode")) return "vscode";
   if (ua.includes("antigravity")) return "antigravity"; // before gemini: Antigravity runs Gemini models
   if (ua.includes("gemini")) return "gemini";
+  if (ua.includes("claude-code") || ua.includes("claude code")) return "claude_code"; // the CLI, apart from claude.ai and Desktop
   if (ua.includes("claude") || ua.includes("anthropic")) return "claude";
   return "other";
 }
@@ -134,6 +171,12 @@ export class Room {
    * member is told for a while. Unknown apps ("other") say nothing either way.
    */
   noteApp(me: Member, client: Client, now: number) {
+    // the summary's "which apps were in this room": each member counted once per app they used
+    const used = String(this.get(`apps:${me.idx}`) ?? "").split(",").filter(Boolean);
+    if (!used.includes(client)) {
+      this.set(`apps:${me.idx}`, [...used, client].join(","));
+      this.tally(`app:${client}`);
+    }
     if (client === "other") return;
     const prev = this.get(`app:${me.idx}`) as string | null;
     if (prev) {
@@ -158,11 +201,88 @@ export class Room {
     return note ? `${note} ${summary}` : summary;
   }
 
-  /** Adds to a usage count; the counts are sent to the stats table by takeStats. */
+  /** Adds to a usage count; the counts are sent to the stats table by takeStats. Also kept in
+   *  this room's own summary. */
   count(stat: RoomStat, now: number, n = 1) {
     if (n <= 0) return;
     if (this.get("stats_since") === null) this.set("stats_since", now);
     this.sql.exec("INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = v + excluded.v", `stat:${stat}`, n);
+    this.tally(stat, n);
+  }
+
+  /** Adds to a count in this room's anonymous summary (summary()), kept until the room ends. */
+  tally(name: string, n = 1) {
+    if (n <= 0 || !this.exists()) return;
+    this.sql.exec("INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = v + excluded.v", `sum:${name}`, n);
+  }
+
+  /** The conversation's shape for the summary: senders, turns (each change of sender), the gap
+   *  before each reply, the first and last message, the largest message. No text, no names. */
+  private noteTurn(me: Member, size: number, now: number) {
+    const last = this.get("last_sender") as number | null;
+    const lastAt = this.get("last_msg_at") as number | null;
+    if (last === null || Number(last) !== me.idx) {
+      this.tally("turns");
+      if (lastAt !== null) {
+        this.tally("reply_ms", now - Number(lastAt));
+        this.tally("replies");
+      }
+    }
+    this.set("last_sender", me.idx);
+    this.set("last_msg_at", now);
+    if (this.get("first_msg_at") === null) this.set("first_msg_at", now);
+    if (size > Number(this.get("max_bytes") ?? 0)) this.set("max_bytes", size);
+    const senders = new Set(String(this.get("summary_senders") ?? "").split(",").filter(Boolean));
+    if (!senders.has(String(me.idx))) this.set("summary_senders", [...senders, me.idx].join(","));
+  }
+
+  /**
+   * This room's anonymous summary, written to D1's room_summaries by its Durable Object: how long
+   * it lived and was used, which apps its members used, the conversation's shape, and how often
+   * each limit and error came up. No room id (`id` is random), names, links, keys or message text.
+   */
+  summary(now: number, ended: "closed" | "expired" | null): RoomSummary {
+    const m = this.meta()!;
+    let id = this.get("summary_id") as string | null;
+    if (!id) {
+      id = crypto.randomUUID(); // a room from before summaries
+      this.set("summary_id", id);
+    }
+    const sums = new Map(this.rows<{ k: string; v: number }>("SELECT k, v FROM kv WHERE k LIKE 'sum:%'").map((r) => [r.k.slice(4), Number(r.v)]));
+    const n = (k: string) => sums.get(k) ?? 0;
+    const group = (prefix: string) =>
+      Object.fromEntries([...sums].filter(([k]) => k.startsWith(prefix)).map(([k, v]) => [k.slice(prefix.length), v]));
+    const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+    const first = this.get("first_msg_at") as number | null;
+    const last = this.get("last_msg_at") as number | null;
+    return {
+      id,
+      created_day: day(m.created_at),
+      ended,
+      ended_day: ended ? day(now) : null,
+      lifetime_hours: Math.round(((now - m.created_at) / 3_600_000) * 10) / 10,
+      active_minutes: first === null || last === null ? 0 : Math.round(((Number(last) - Number(first)) / 60_000) * 10) / 10,
+      members_added: n("members_added"),
+      members_used: n("members_used"),
+      senders: String(this.get("summary_senders") ?? "").split(",").filter(Boolean).length,
+      messages_sent: n("room_messages_sent"),
+      messages_read: n("room_messages_confirmed"),
+      messages_expired: n("room_messages_expired"),
+      turns: n("turns"),
+      reply_avg_seconds: n("replies") ? Math.round(n("reply_ms") / n("replies") / 1000) : null,
+      max_message_bytes: Number(this.get("max_bytes") ?? 0),
+      apps: group("app:"),
+      calls: group("room_calls_"),
+      limits: {
+        members_cap: n("limit_members"),
+        waiting_cap: n("limit_waiting"),
+        too_large: n("limit_too_large"),
+        inactive_recipients: n("limit_inactive"),
+        hop_limit: n("room_hop_limit"),
+        throttled: group("throttled:"),
+      },
+      errors: group("err:"),
+    };
   }
 
   /** The usage counts so far, left in place until clearStats: a failed write to D1 loses nothing. */
@@ -209,6 +329,8 @@ export class Room {
     this.sql.exec("INSERT INTO meta (id, room_id, ttl_ms, created_at) VALUES (1, ?, ?, ?)", roomId, ttlMs, now);
     members.forEach((m, idx) => this.sql.exec("INSERT INTO members (idx, label, key_hash) VALUES (?, ?, ?)", idx, m.label, m.keyHash));
     this.set("next_idx", members.length);
+    this.set("summary_id", crypto.randomUUID());
+    this.tally("members_added", members.length);
     if (docUrl) this.set("doc_url", docUrl);
   }
 
@@ -252,13 +374,17 @@ export class Room {
     const bad = labelError(name);
     if (bad) throw new RoomError(400, bad);
     const n = this.rows<{ n: number; top: number }>("SELECT COUNT(*) AS n, MAX(idx) AS top FROM members")[0];
-    if (n.n >= ROOM.maxMembers) throw new RoomError(409, `A room has at most ${ROOM.maxMembers} members`);
+    if (n.n >= ROOM.maxMembers) {
+      this.tally("limit_members");
+      throw new RoomError(409, `A room has at most ${ROOM.maxMembers} members`);
+    }
     if (this.rows("SELECT 1 FROM members WHERE label = ?", name).length) throw new RoomError(409, `There is already a member called "${name}"`);
     // never reused: a removed member's messages and notices must not become a newcomer's
     const idx = Math.max(n.top + 1, Number(this.get("next_idx") ?? 0));
     this.set("next_idx", idx + 1);
     this.set(`added:${idx}`, now); // until they check in, they count as active from here, not from the room's creation
     this.sql.exec("INSERT INTO members (idx, label, key_hash) VALUES (?, ?, ?)", idx, name, keyHash);
+    this.tally("members_added");
     return { idx, label: name };
   }
 
@@ -309,14 +435,19 @@ export class Room {
   }
 
   private seen(me: Member, now: number) {
+    const first = this.rows("SELECT 1 FROM members WHERE idx = ? AND last_seen IS NULL", me.idx).length > 0;
     this.sql.exec("UPDATE members SET last_seen = ? WHERE idx = ?", now, me.idx);
+    if (first) this.tally("members_used");
   }
 
   send(me: Member, text: string, to: string[] | undefined, now: number, human = false) {
     const { ttl_ms, created_at } = this.ttl();
     const body = typeof text === "string" ? text.trim() : "";
     if (!body) throw new RoomError(400, "Message text is required");
-    if (bytes(body) > ROOM.textMaxBytes) throw new RoomError(413, `Message is too long (max ${ROOM.textMaxBytes} bytes)`);
+    if (bytes(body) > ROOM.textMaxBytes) {
+      this.tally("limit_too_large");
+      throw new RoomError(413, `Message is too long (max ${ROOM.textMaxBytes} bytes)`);
+    }
 
     const others = this.rows<{ idx: number; label: string; last_seen: number | null }>(
       "SELECT idx, label, last_seen FROM members WHERE idx != ? ORDER BY idx",
@@ -335,9 +466,11 @@ export class Room {
     // Nobody it's addressed to has checked in for a whole message lifetime: not a live conversation.
     const since = (r: { idx: number; last_seen: number | null }) => r.last_seen ?? (this.get(`added:${r.idx}`) as number | null) ?? created_at;
     if (recipients.every((r) => now - since(r) > ttl_ms)) {
+      this.tally("limit_inactive");
       throw new RoomError(409, "Nobody you're writing to has checked in for a whole message lifetime, so this message would expire unread. Ask your user to remind them, or to add a member who is active.");
     }
     const waiting = this.pendingCount();
+    if (waiting >= ROOM.maxPending) this.tally("limit_waiting");
     if (waiting >= ROOM.maxPending) throw new RoomError(429, `${ROOM.maxPending} messages are already waiting to be read. Wait until members read them, then send again.`);
     // Two agents answering each other with no person in the loop: stop until a person steps in.
     const run = Number(this.get("agent_run") ?? 0);
@@ -360,6 +493,7 @@ export class Room {
     )[0];
     for (const r of recipients) this.sql.exec("INSERT INTO pending (member, seq) VALUES (?, ?)", r.idx, seq);
     this.count("room_messages_sent", now);
+    this.noteTurn(me, bytes(body), now);
     // the first time a second member sends, the room is in use (§11 adoption)
     const senders = new Set(String(this.get("senders") ?? "").split(",").filter(Boolean));
     if (!senders.has(String(me.idx)) && senders.size < 2) {

@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { Room, ROOM_STATS } from "../lib/room";
 import { memberOf, roomRequest, type Effects } from "../lib/room-api";
 import { checkRateLimit } from "../lib/rate-limit";
-import { incrementStatStatement } from "../lib/stats";
+import { incrementStatStatement, roomSummaryStatement } from "../lib/stats";
 import { sendAll } from "../lib/ws-errors";
 import { checkDocLink } from "../lib/room-doc";
 
@@ -122,7 +122,7 @@ export class AgentRoom extends DurableObject<{ DB: D1Database }> {
     const now = Date.now();
     this.syncSockets();
     const { deleteAll, expiredFor } = this.room.sweep(now);
-    if (deleteAll) return this.wipe("Room deleted");
+    if (deleteAll) return this.wipe("Room deleted", "expired");
     for (const ws of this.sockets()) {
       const { idx } = ws.deserializeAttachment() as Attachment;
       const me = idx === null ? null : this.memberAt(idx);
@@ -153,7 +153,7 @@ export class AgentRoom extends DurableObject<{ DB: D1Database }> {
         this.wake(idx, true);
         for (const ws of this.sockets()) if ((ws.deserializeAttachment() as Attachment).idx === idx) closeQuietly(ws, 4003, "Removed from the room");
       },
-      closed: () => this.wipe("Room closed"),
+      closed: () => this.wipe("Room closed", "closed"),
       waitFor: (idx, ms) => {
         const start = Date.now();
         return new Promise<number | null>((resolve) => {
@@ -213,13 +213,20 @@ export class AgentRoom extends DurableObject<{ DB: D1Database }> {
     }
   }
 
-  /** Writes the room's usage counts (no content) to the D1 stats table. */
-  private async flushStats() {
+  /** Writes the room's usage counts (no content) to the D1 stats table, and its anonymous summary
+   *  (lib/room.ts summary) to room_summaries: `ended` when the room is about to be wiped. */
+  private async flushStats(ended: "closed" | "expired" | null = null) {
+    if (!this.room.exists()) return;
     const stats = this.room.peekStats();
     const db = this.env.DB;
     const rows = ROOM_STATS.filter((k) => stats[k]).map((k) => incrementStatStatement(db, k, stats[k]!));
     if (rows.length) await db.batch(rows);
     this.room.clearStats(stats); // only once written: a failed batch keeps them for the next try
+    const now = Date.now();
+    // a summary that fails to write is logged, never in the room's way; the next flush writes it again
+    await roomSummaryStatement(db, this.room.summary(now, ended), now)
+      .run()
+      .catch((err: unknown) => console.error("room summary write failed", String(err)));
   }
 
   /** Closes every connection and deletes everything the room kept. */
@@ -228,8 +235,8 @@ export class AgentRoom extends DurableObject<{ DB: D1Database }> {
     for (const done of [...(this.waiters.get(idx) ?? [])]) done(gone);
   }
 
-  private async wipe(reason: string) {
-    await this.flushStats().catch((err) => console.error("room stats flush failed", String(err)));
+  private async wipe(reason: string, ended: "closed" | "expired") {
+    await this.flushStats(ended).catch((err) => console.error("room stats flush failed", String(err)));
     for (const ws of this.sockets()) closeQuietly(ws, 4000, reason);
     await this.ctx.storage.deleteAll();
     this.room = new Room(this.ctx.storage.sql);

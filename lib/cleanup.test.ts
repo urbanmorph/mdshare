@@ -65,11 +65,11 @@ function captureLogs<T>(fn: () => Promise<T>) {
 }
 
 test("runCleanup: one [cleanup] line saying what each delete removed", async () => {
-  const { db, ran } = fakeD1([41, 14, 2, 7]);
+  const { db, ran } = fakeD1([41, 14, 2, 7, 3, 0]);
   const { lines } = await captureLogs(() => runCleanup(db, Date.parse("2026-11-13T03:00:00Z")));
-  assert.equal(ran.length, 4);
+  assert.equal(ran.length, 6, "four deletes, old room summaries, the day's totals");
   assert.deepEqual(lines, [
-    { level: "warn", msg: "[cleanup] deleted 41 expired documents, 14 stale rate-limit rows, 2 unused keyrings, 7 old versions" },
+    { level: "warn", msg: "[cleanup] deleted 41 expired documents, 14 stale rate-limit rows, 2 unused keyrings, 7 old versions, 3 old room summaries" },
   ]);
 });
 
@@ -101,4 +101,36 @@ test("runCleanup keeps each document's newest versions and deletes the rest", as
   assert.equal(big[0], "big-6", "the oldest six (of 56) are gone");
   assert.equal(big.at(-1), "big-tie");
   assert.deepEqual(ids("small"), ["small-0", "small-1", "small-2"]);
+});
+
+test("runCleanup snapshots the totals for the day and drops room summaries older than a year", async () => {
+  const { db } = sqliteD1();
+  const now = Date.parse("2026-12-16T03:00:00Z");
+  const ins = "INSERT INTO room_summaries (id, created_day, updated_at, summary) VALUES (?, ?, ?, '{}')";
+  await db.prepare(ins).bind("old", "2025-11-01", "2025-12-01T00:00:00.000Z").run();
+  await db.prepare(ins).bind("recent", "2026-12-15", "2026-12-15T10:00:00.000Z").run();
+  await db.prepare("UPDATE stats SET value = 34 WHERE key = 'rooms_created'").run();
+  await runCleanup(db as never, now);
+  const left = (await db.prepare("SELECT id FROM room_summaries ORDER BY id").all()).results as { id: string }[];
+  assert.deepEqual(left.map((r) => r.id), ["recent"]);
+  const snap = (await db.prepare("SELECT value FROM stats_daily WHERE day = '2026-12-16' AND key = 'rooms_created'").first()) as { value: number };
+  assert.equal(snap.value, 34);
+  // a second run on the same day replaces the snapshot rather than adding one
+  await runCleanup(db as never, now);
+  const n = (await db.prepare("SELECT count(*) AS n FROM stats_daily WHERE key = 'rooms_created'").first()) as { n: number };
+  assert.equal(n.n, 1);
+});
+
+test("a room's summary is one row, updated in place, with no room id in it", async () => {
+  const { roomSummaryStatement } = await import("./stats.ts");
+  const { db } = sqliteD1();
+  const s = { id: "8f0c2a4e-0000-4000-8000-000000000001", created_day: "2026-12-15", ended: null, ended_day: null, lifetime_hours: 1, active_minutes: 2, members_added: 2, members_used: 2, senders: 2, messages_sent: 4, messages_read: 3, messages_expired: 0, turns: 4, reply_avg_seconds: 30, max_message_bytes: 120, apps: { claude_code: 1, codex: 1 }, calls: {}, limits: { members_cap: 0, waiting_cap: 0, too_large: 0, inactive_recipients: 0, hop_limit: 0, throttled: {} }, errors: {} };
+  await roomSummaryStatement(db as never, s, Date.parse("2026-12-15T10:00:00Z")).run();
+  await roomSummaryStatement(db as never, { ...s, ended: "closed", ended_day: "2026-12-15", messages_sent: 5 }, Date.parse("2026-12-15T11:00:00Z")).run();
+  const rows = (await db.prepare("SELECT * FROM room_summaries").all()).results as { id: string; ended: string; updated_at: string; summary: string }[];
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].ended, "closed");
+  assert.equal(rows[0].updated_at, "2026-12-15T11:00:00.000Z");
+  assert.equal(JSON.parse(rows[0].summary).messages_sent, 5);
+  assert.deepEqual(JSON.parse(rows[0].summary).apps, { claude_code: 1, codex: 1 });
 });
