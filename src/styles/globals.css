@@ -3,18 +3,22 @@
 /* Self-hosted Geist (OFL licence) — replaces the former Google Fonts <link>, so
    loading the UI font never sends a visitor request to Google. The variable
    woff2 covers weights 100–900. Files live in public/fonts/. */
+/* font-display: optional, with the preload in Layout.astro: the fonts are used when they are ready
+   at first paint (normal connections, and every visit after the first). On a slow first visit the
+   page keeps the fallback font instead of swapping. A swap redrew the text bigger, and the browser
+   counted that redraw as the page's largest content (3.1 s instead of 1.5 s on a slow phone). */
 @font-face {
   font-family: "Geist";
   font-style: normal;
   font-weight: 100 900;
-  font-display: swap;
+  font-display: optional;
   src: url("/fonts/Geist-Variable.woff2") format("woff2");
 }
 @font-face {
   font-family: "Geist Mono";
   font-style: normal;
   font-weight: 100 900;
-  font-display: swap;
+  font-display: optional;
   src: url("/fonts/GeistMono-Variable.woff2") format("woff2");
 }
 
