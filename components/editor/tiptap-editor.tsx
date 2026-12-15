@@ -22,8 +22,6 @@ interface TiptapEditorProps {
   /** Keep the same array while the comments are unchanged; a new array rebuilds the highlights. */
   commentAnchors: CommentAnchor[];
   activeCommentId: string | null;
-  lightMode: boolean;
-  onToggleLight: () => void;
   isAdmin: boolean;
   onRequestComment?: (text: string, anchorStart: number, anchorEnd: number) => void;
 }
@@ -36,8 +34,6 @@ export function TiptapEditor({
   onUpdate,
   commentAnchors,
   activeCommentId,
-  lightMode,
-  onToggleLight,
   isAdmin,
   onRequestComment,
 }: TiptapEditorProps) {
@@ -145,7 +141,7 @@ export function TiptapEditor({
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
-      {editable && <Toolbar editor={editor} lightMode={lightMode} onToggleLight={onToggleLight} isAdmin={isAdmin} />}
+      {editable && <Toolbar editor={editor} isAdmin={isAdmin} />}
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-4 sm:p-6">
         <EditorContent editor={editor} />
         {onRequestComment && (

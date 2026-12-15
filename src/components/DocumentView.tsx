@@ -197,8 +197,6 @@ export function DocumentView({ document: doc, permission, tokenKey }: DocumentVi
                 onUpdate={editable ? sync.save : undefined}
                 commentAnchors={commentAnchors}
                 activeCommentId={activeCommentId}
-                lightMode={lightEditor}
-                onToggleLight={toggleLightEditor}
                 isAdmin={permission === "admin"}
                 onRequestComment={handleRequestComment}
               />
