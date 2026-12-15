@@ -3,7 +3,7 @@ import { Spinner } from "../../components/ui/spinner";
 import { getRecentDocsSnapshot, getServerRecentDocs, subscribeRecentDocs } from "../../lib/recent-docs";
 import { RecentSync } from "./RecentSync";
 import { apiUrl } from "../../lib/api-url";
-import { permissionBadgeClass } from "../../lib/permission-style";
+import { PermissionBadge } from "../../components/ui/badge";
 import { responseError } from "../../lib/response-error";
 import { useCopy } from "../../lib/use-copy";
 
@@ -323,9 +323,7 @@ export default function Home() {
                 <span className="text-sm text-fg-soft group-hover:text-fg-strong truncate">
                   {doc.title}
                 </span>
-                <span className={`text-[11px] px-1.5 py-0.5 rounded uppercase font-semibold shrink-0 ml-2 ${permissionBadgeClass(doc.permission)}`}>
-                  {doc.permission}
-                </span>
+                <PermissionBadge permission={doc.permission} className="ml-2" />
               </a>
             ))}
           </div>
