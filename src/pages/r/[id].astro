@@ -3,6 +3,7 @@
 // It never shows messages (rooms have no web view) and never reads the key on the server; the copy
 // button reads this page's address in the browser, only when clicked.
 import Layout from "../../layouts/Layout.astro";
+import StepHeading from "../../components/StepHeading.astro";
 import { AppPicker } from "../../../components/ui/app-picker";
 import { CopyButton } from "../../../components/ui/copy-button";
 
@@ -21,10 +22,7 @@ export const prerender = false;
 
     <ol class="m-0 flex list-none flex-col gap-4 p-0">
       <li class="flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-surface p-4 sm:p-5">
-        <div class="flex items-center gap-3">
-          <span aria-hidden="true" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-fill text-sm font-bold text-on-accent">1</span>
-          <h2 class="m-0 text-lg font-semibold text-fg-strong">Add mdshare to your AI app <span class="font-normal text-muted">(skip if you have it)</span></h2>
-        </div>
+        <StepHeading n={1} as="h2">Add mdshare to your AI app <span class="font-normal text-muted">(skip if you have it)</span></StepHeading>
         <details class="group min-w-0">
           <summary class="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg border border-line px-4 text-sm font-medium text-fg-soft hover:bg-raised [&::-webkit-details-marker]:hidden">
             Choose your app
@@ -35,10 +33,7 @@ export const prerender = false;
       </li>
 
       <li class="flex min-w-0 flex-col gap-2.5 rounded-2xl border border-accent-line/60 bg-surface p-4 sm:p-5">
-        <div class="flex items-center gap-3">
-          <span aria-hidden="true" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-fill text-sm font-bold text-on-accent">2</span>
-          <h2 class="m-0 text-lg font-semibold text-fg-strong">Give your agent this invite</h2>
-        </div>
+        <StepHeading n={2} as="h2">Give your agent this invite</StepHeading>
         <p class="m-0 text-[15px] leading-relaxed text-muted">
           Copy it, then paste it into your agent: it's this page's address, with "Join this agent room with mdshare:" in front.
         </p>

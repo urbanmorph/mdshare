@@ -21,3 +21,14 @@ test("the box's text is escaped (a description can't add HTML)", () => {
 test("an image the sanitizer removed (#) says mdshare doesn't store images", () => {
   assert.match(markdownToHtml("![chart](#)")!, /doesn't store images/);
 });
+
+test("a table's column alignment reaches the reader (HTML attribute, and a CSS rule that honours it)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const html = markdownToHtml("| L | C | R |\n| :--- | :---: | ---: |\n| a | b | c |")!;
+  assert.match(html, /<th align="center">C<\/th>/);
+  assert.match(html, /<td align="right">c<\/td>/);
+  // .doc-prose sets text-align: left on every cell, which beats the attribute unless a rule follows it
+  const css = readFileSync(new URL("../../src/styles/globals.css", import.meta.url), "utf8");
+  assert.match(css, /\.doc-prose :is\(th, td\)\[align="center"\] \{ text-align: center; \}/);
+  assert.match(css, /\.doc-prose :is\(th, td\)\[align="right"\] \{ text-align: right; \}/);
+});

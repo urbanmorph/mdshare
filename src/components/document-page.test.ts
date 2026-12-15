@@ -70,7 +70,7 @@ test("the More menu follows the menu button pattern", () => {
 });
 
 test("the presence chip says who else is here; viewers aren't offered Set name", () => {
-  assert.match(PARTS, /const here = presenceText\(viewers, myName\);/);
+  assert.match(PARTS, /const here = presenceText\(others\);/);
   assert.doesNotMatch(PARTS, /viewers\.length === 1 \? viewers\[0\]\.name/);
   // Set name shows only where a name is used: comments and edits
   assert.match(PARTS, /\{onChangeName && <DisplayNameEditor/);
@@ -83,4 +83,25 @@ test("a document page has no canonical link (it carries the key and is noindex);
   assert.match(page, /ogUrl=\{Astro\.url\.href\}/);
   const layout = read("src/layouts/Layout.astro");
   assert.match(layout, /content=\{ogUrl \?\? canonical \?\? siteUrl\}/);
+});
+
+test("a document link that opens nothing shows the site's own 404 page, with status 404", () => {
+  const page = read("src/pages/d/[id].astro");
+  assert.match(page, /env\.ASSETS\.fetch\(new URL\("\/404", Astro\.url\)\)/);
+  assert.match(page, /status: 404/);
+  assert.doesNotMatch(page, /#0C0C0A|#FF8A3D/, "no second, hand-coloured 404 page");
+});
+
+test("QA pass wording: device-neutral prompts, named table tools, labelled controls", () => {
+  const sidebar = read("components/editor/comment-sidebar.tsx");
+  assert.doesNotMatch(sidebar, /tap to set name|⌘↵/);
+  assert.match(sidebar, /matchMedia\("\(pointer: fine\)"\)/, "the post key shows only with a keyboard");
+  assert.match(sidebar, /aria-label="Remove the selected text"/);
+  const toolbar = read("components/editor/toolbar.tsx");
+  for (const label of ["Add column", "Add row", "Delete column", "Delete row", "Delete table"]) assert.ok(toolbar.includes(`>${label}</span>`), label);
+  const links = read("components/ui/link-manager.tsx");
+  assert.match(links, /aria-label="What the new link can do"/);
+  assert.match(links, /Made \{new Date/);
+  assert.doesNotMatch(links, /uppercase tracking-wider/, "panel headings come from PanelHeading");
+  assert.doesNotMatch(VIEW, /\{openPanel === "comments" \? "Comments" : "Share links"\}\s*<\/h2>/, "the drawer doesn't repeat the panel's title");
 });

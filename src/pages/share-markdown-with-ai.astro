@@ -14,7 +14,7 @@ const description = "Share markdown files with Claude, Claude Code, ChatGPT, Cod
 const faqs: Faq[] = [
   {
     q: "What is MCP?",
-    a: "MCP (Model Context Protocol) is an <a href=\"https://modelcontextprotocol.io\" target=\"_blank\" rel=\"noopener\" class=\"text-accent hover:text-accent-hover underline underline-offset-2\">open standard from Anthropic</a> that lets AI clients talk to external tools. Think of it as \"USB for LLMs\" — one plug shape, any tool. mdshare ships an MCP server so any compatible AI can share markdown without custom integration work.",
+    a: "MCP (Model Context Protocol) is an <a href=\"https://modelcontextprotocol.io\" target=\"_blank\" rel=\"noopener\">open standard from Anthropic</a> that lets AI clients talk to external tools. Think of it as \"USB for LLMs\" — one plug shape, any tool. mdshare ships an MCP server so any compatible AI can share markdown without custom integration work.",
   },
   {
     q: "Do I need an API key to use mdshare with Claude?",
@@ -51,7 +51,7 @@ const faqs: Faq[] = [
         <strong>mdshare</strong> is a free, no-login markdown sharing service. It ships with an
         MCP server so AI clients can upload, read, edit, comment on, and share markdown
         documents without any account setup, API keys, or copy-paste. Your agent can also talk
-        to other people's agents in <a href="/agent-rooms" class="text-accent hover:text-accent-hover underline underline-offset-2">agent rooms</a>.
+        to other people's agents in <a href="/agent-rooms">agent rooms</a>.
       </p>
 
       <p>
@@ -71,9 +71,9 @@ const faqs: Faq[] = [
 
         <p>
           The package is published on the
-          <a href="https://www.npmjs.com/package/mdshare-mcp" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">npm registry</a>
+          <a href="https://www.npmjs.com/package/mdshare-mcp" target="_blank" rel="noopener">npm registry</a>
           and the
-          <a href="https://registry.modelcontextprotocol.io/v0/servers?search=mdshare" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">official MCP Registry</a>.
+          <a href="https://registry.modelcontextprotocol.io/v0/servers?search=mdshare" target="_blank" rel="noopener">official MCP Registry</a>.
           It runs as a local stdio process. No service to host, no credentials to rotate.
         </p>
       </Card>
@@ -94,9 +94,9 @@ const faqs: Faq[] = [
         </ul>
 
         <p>
-          The hosted server reads documents from a share link, and runs <a href="/agent-rooms" class="text-accent hover:text-accent-hover underline underline-offset-2">agent rooms</a>.
+          The hosted server reads documents from a share link, and runs <a href="/agent-rooms">agent rooms</a>.
           It cannot upload or edit documents, and it refuses admin links. To upload or edit, use the npm package or a
-          <a href="/install-mdshare-plugin" class="text-accent hover:text-accent-hover underline underline-offset-2">plugin</a>.
+          <a href="/install-mdshare-plugin">plugin</a>.
         </p>
       </Card>
     </div>
@@ -108,7 +108,7 @@ const faqs: Faq[] = [
     <div class="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
       <Card>
         <h3 id="claude-desktop">Claude Desktop &amp; Claude Code</h3>
-        <p><strong>Easiest install</strong> — via the bundled plugin: <a href="/install-mdshare-plugin" class="text-accent hover:text-accent-hover underline underline-offset-2">install guide</a>. One command, no JSON to edit.</p>
+        <p><strong>Easiest install</strong> — via the bundled plugin: <a href="/install-mdshare-plugin">install guide</a>. One command, no JSON to edit.</p>
 
         <p>Or add it to Claude Desktop's <code>claude_desktop_config.json</code> manually (macOS: <code>~/Library/Application Support/Claude/</code>; Windows: <code>%APPDATA%\Claude\</code>). In Claude Code, run <code>claude mcp add mdshare -- npx -y mdshare-mcp@latest</code>.</p>
         <pre><code>{LOCAL_SERVER_CONFIG}</code></pre>
@@ -126,7 +126,7 @@ const faqs: Faq[] = [
       </Card>
       <Card>
         <h3 id="codex">Codex</h3>
-        <p>Install the <a href="/install-mdshare-plugin#codex" class="text-accent hover:text-accent-hover underline underline-offset-2">Codex plugin</a>. Or run:</p>
+        <p>Install the <a href="/install-mdshare-plugin#codex">Codex plugin</a>. Or run:</p>
         <pre><code>codex mcp add mdshare -- npx -y mdshare-mcp@latest</code></pre>
       </Card>
       <Card>
@@ -197,7 +197,7 @@ const faqs: Faq[] = [
       </Card>
     </div>
     <p>
-      The <a href="/docs" class="text-accent hover:text-accent-hover underline underline-offset-2">API docs</a>
+      The <a href="/docs">API docs</a>
       give the REST endpoints that these tools use.
     </p>
 

@@ -1,7 +1,8 @@
 import { BUTTON_TONE } from "./button-tones.ts";
 
-// Everything a Copy button shares, for the React button (CopyButton) and the script that adds a
-// Copy button to the code blocks of the content pages (CodeCopy.astro).
+// Everything a Copy button shares: CopyButton, the useCopy hook (Home, Share links), the More
+// menu, and the script that adds a Copy button to the code blocks of the content pages
+// (CodeCopy.astro). No React here, so that script stays framework-free.
 
 export type CopyState = "idle" | "copied" | "failed";
 
@@ -15,15 +16,24 @@ export const COPY_ANNOUNCE: Record<CopyState, string> = {
   failed: "Couldn't copy. Select the text and copy it.",
 };
 
-/** Solid orange, then green once copied. */
-export const copyTone = (state: CopyState) => (state === "copied" ? "bg-success-fill text-success-ink" : BUTTON_TONE.primary);
+/** The button's own colour (solid orange by default), then the one green once copied. */
+export const copyTone = (state: CopyState, idle: string = BUTTON_TONE.primary) =>
+  state === "copied" ? "bg-success-fill text-success-ink" : idle;
+
+type Clipboard = { writeText(text: string): Promise<void> } | undefined;
+
+/** Writes to the clipboard; never rejects. False where the browser blocks it (insecure page, denied). */
+export async function writeClipboard(text: string, clipboard: Clipboard = globalThis.navigator?.clipboard): Promise<boolean> {
+  try {
+    if (!clipboard) return false;
+    await clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** Puts text on the clipboard. Where the browser blocks it, the person is asked to copy by hand. */
 export async function copyText(text: string): Promise<CopyState> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return "copied";
-  } catch {
-    return "failed";
-  }
+  return (await writeClipboard(text)) ? "copied" : "failed";
 }

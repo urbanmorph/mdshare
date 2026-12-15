@@ -1,5 +1,6 @@
 ---
 import ContentPage from "../layouts/ContentPage.astro";
+import { LINK_GONE } from "../../lib/link-gone";
 import LinkButton from "../components/LinkButton.astro";
 
 export const prerender = true;
@@ -14,7 +15,7 @@ export const prerender = true;
     <h1 class="text-6xl font-bold text-fg-strong mb-2">404</h1>
     <p class="text-lg text-fg-soft mb-6">Not found</p>
     <p class="text-sm text-muted mb-8">
-      The link may be mistyped or revoked, or the document expired. Ask the person who shared it for a new link.
+      {LINK_GONE} Ask the person who shared it for a new link.
     </p>
     <div class="flex flex-wrap justify-center gap-3">
       <LinkButton href="/">Make a new document</LinkButton>

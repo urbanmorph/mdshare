@@ -36,18 +36,25 @@ export function heartbeat(docId: string, sessionId: string, name: string, now = 
   sweep(now);
 }
 
-export function getPresence(docId: string, now = Date.now()): { name: string }[] {
+/** The live sessions of a document: [sessionId, name], oldest heartbeat first. */
+function live(docId: string, now: number): [string, string][] {
   sweep(now);
   const doc = store.get(docId);
   if (!doc) return [];
-  const seen = new Set<string>();
-  const result: { name: string }[] = [];
-  for (const entry of doc.values()) {
-    if (now - entry.lastSeen > PRESENCE.expiryMs || seen.has(entry.name)) continue;
-    seen.add(entry.name);
-    result.push({ name: entry.name });
-  }
-  return result;
+  return [...doc].filter(([, e]) => now - e.lastSeen <= PRESENCE.expiryMs).map(([id, e]) => [id, e.name]);
+}
+
+/** Who is viewing, one entry per name (the presence API for agents). */
+export function getPresence(docId: string, now = Date.now()): { name: string }[] {
+  return [...new Set(live(docId, now).map(([, name]) => name))].map((name) => ({ name }));
+}
+
+/** Who else is viewing, for the reader in `sessionId`: names (a real name before "Anonymous") and
+ *  the number of other sessions, so two anonymous readers still see each other. */
+export function othersPresent(docId: string, sessionId: string, now = Date.now()): { names: string[]; count: number } {
+  const others = live(docId, now).filter(([id]) => id !== sessionId);
+  const names = [...new Set(others.map(([, name]) => name))].sort((a, b) => Number(a === "Anonymous") - Number(b === "Anonymous"));
+  return { names, count: others.length };
 }
 
 /** Sessions held in memory, across all documents (for tests). */

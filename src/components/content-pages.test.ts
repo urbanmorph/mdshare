@@ -95,3 +95,21 @@ test("recent documents say when you opened them, and Show all looks like a contr
   // the Create button is disabled while the box is empty, so handleCreate never sees empty text
   assert.doesNotMatch(home, /Paste or drop some markdown first/);
 });
+
+test("no repeats: links in text, numbered steps, cards, the link-gone sentence, the clipboard", () => {
+  const pages = ["about", "agent-rooms", "install-mdshare-plugin", "share-markdown-with-ai", "convert-and-share-markdown", "privacy", "r/[id]"].map((p) => read(`src/pages/${p}.astro`));
+  for (const s of pages) assert.doesNotMatch(s, /text-accent hover:text-accent-hover underline/, "a link styled by hand");
+  assert.match(read("src/styles/globals.css"), /:where\(\.prose-docs\) a \{ color: var\(--color-accent\)/);
+  const rooms = read("src/pages/agent-rooms.astro"), invite = read("src/pages/r/[id].astro");
+  for (const s of [rooms, invite]) {
+    assert.equal(s.match(/<StepHeading /g)?.length, 2);
+    assert.doesNotMatch(s, /rounded-full bg-accent-fill text-sm font-bold/, "a step number written by hand");
+  }
+  assert.doesNotMatch(rooms, /class="border border-line bg-surface rounded-xl p-5"/, "a card written by hand");
+  for (const f of ["lib/authorize.ts", "src/pages/404.astro"]) assert.match(read(f), /LINK_GONE/, f);
+  // one clipboard writer (lib/copy-text.ts) and one set of words
+  for (const f of ["components/ui/document-menu.tsx", "src/components/DocumentParts.tsx", "lib/use-copy.ts", "components/ui/copy-button.tsx"]) {
+    assert.doesNotMatch(read(f), /navigator\.clipboard/, f);
+    assert.doesNotMatch(read(f), /"Copied!"|"Copy failed"/, f);
+  }
+});

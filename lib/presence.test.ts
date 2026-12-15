@@ -31,3 +31,14 @@ test("one name in several tabs shows once", () => {
   heartbeat("doc-e", "tab2", "Asha", T);
   assert.deepEqual(getPresence("doc-e", T), [{ name: "Asha" }]);
 });
+
+test("who else is here: your own session left out, every other session counted (anonymous ones too)", async () => {
+  const { othersPresent } = await import("./presence.ts");
+  heartbeat("doc-o", "me", "Anonymous", T);
+  assert.deepEqual(othersPresent("doc-o", "me", T), { names: [], count: 0 }, "only you");
+  heartbeat("doc-o", "s2", "Anonymous", T);
+  heartbeat("doc-o", "s3", "Anonymous", T);
+  assert.deepEqual(othersPresent("doc-o", "me", T), { names: ["Anonymous"], count: 2 }, "two anonymous readers, one name");
+  heartbeat("doc-o", "s4", "Ravi", T);
+  assert.deepEqual(othersPresent("doc-o", "me", T), { names: ["Ravi", "Anonymous"], count: 3 }, "a real name first");
+});

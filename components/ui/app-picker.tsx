@@ -27,9 +27,10 @@ export function AppPicker() {
         ))}
       </div>
       <p className="m-0 text-[15px] leading-relaxed text-fg-soft">{app.where}</p>
-      {/* data-own-copy: this block has its own Copy button, so CodeCopy.astro skips it */}
+      {/* data-own-copy: this block has its own Copy button, so CodeCopy.astro skips it. min-h-14: room
+          for that 44 px button and its 6 px margins on a one-line snippet. */}
       <div className="relative" data-own-copy>
-        <pre className="m-0 overflow-x-auto rounded-lg border border-line bg-canvas py-3 pl-4 pr-24 font-mono text-[13.5px] leading-relaxed text-fg whitespace-pre [scrollbar-color:var(--color-line-active)_transparent]">
+        <pre className="m-0 min-h-14 overflow-x-auto rounded-lg border border-line bg-canvas py-3 pl-4 pr-24 font-mono text-[13.5px] leading-relaxed text-fg whitespace-pre [scrollbar-color:var(--color-line-active)_transparent]">
           {app.snippet}
         </pre>
         <div className="absolute right-1.5 top-1.5">

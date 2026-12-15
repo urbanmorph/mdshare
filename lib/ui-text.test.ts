@@ -50,11 +50,12 @@ test("save and error messages say what to do next", () => {
 });
 
 test("not-found pages say a link may be revoked and who to ask", () => {
-  for (const file of ["src/pages/404.astro", "src/pages/d/[id].astro"]) {
-    const src = read(file);
-    assert.match(src, /revoked/, file);
-    assert.match(src, /person who shared it/, file);
-  }
+  assert.match(read("lib/link-gone.ts"), /revoked/, "the shared sentence");
+  const page = read("src/pages/404.astro");
+  assert.match(page, /LINK_GONE/);
+  assert.match(page, /person who shared it/);
+  // a document link that opens nothing gets the same page
+  assert.match(read("src/pages/d/[id].astro"), /ASSETS\.fetch\(new URL\("\/404"/);
 });
 
 test("the light-editor tooltip uses the same key name as the shortcuts list", () => {

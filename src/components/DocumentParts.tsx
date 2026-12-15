@@ -3,6 +3,7 @@ import { DocumentMenu } from "../../components/ui/document-menu";
 import { Badge, PermissionBadge } from "../../components/ui/badge";
 import { commentsLabel } from "../../lib/lastseen";
 import { presenceText } from "../../lib/presence-text";
+import { writeClipboard } from "../../lib/copy-text";
 import type { Permission } from "../../lib/tokens";
 import { statusTone, type SaveStatus } from "../../lib/save-status";
 import type { WSStatus } from "../../lib/use-document-ws";
@@ -21,8 +22,7 @@ export function DocumentHeader({
   content,
   permission,
   canComment,
-  viewers,
-  myName,
+  others,
   commentCount,
   unreadCount,
   openPanel,
@@ -32,15 +32,14 @@ export function DocumentHeader({
   content: string;
   permission: Permission;
   canComment: boolean;
-  viewers: { name: string }[];
-  /** This reader's display name, left out of the presence chip. */
-  myName: string;
+  /** Who else is here (the poll's `others`). */
+  others: { names: string[]; count: number };
   commentCount: number;
   unreadCount: number;
   openPanel: Panel | null;
   onTogglePanel: (panel: Panel) => void;
 }) {
-  const here = presenceText(viewers, myName);
+  const here = presenceText(others);
   return (
     <header className="flex items-center justify-between px-3 sm:px-5 py-2.5 sm:py-3 border-b border-line bg-canvas gap-2">
       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -50,7 +49,7 @@ export function DocumentHeader({
         <span className="text-ghost hidden sm:inline" aria-hidden="true">/</span>
         <span className="min-w-0 text-sm text-fg-soft truncate">{title}</span>
         {here && (
-          <span className="hidden sm:flex items-center gap-1.5 text-[11px] text-fg-soft shrink-0" title={viewers.map((v) => v.name).join(", ")}>
+          <span className="hidden sm:flex items-center gap-1.5 text-[11px] text-fg-soft shrink-0" title={others.names.join(", ")}>
             <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-success animate-pulse" />
             {here}
           </span>
@@ -102,7 +101,7 @@ export function NewDocBanner({ onDismiss }: { onDismiss: () => void }) {
           Edit the <span className="font-mono">Untitled</span> heading below to rename it. Your admin key is under Share links.
         </span>
       </div>
-      <button onClick={onDismiss} aria-label="Dismiss" className="shrink-0 text-accent-hover hover:text-fg-strong transition-colors px-1">
+      <button onClick={onDismiss} aria-label="Dismiss" className="tap inline-flex items-center justify-center shrink-0 text-accent-hover hover:text-fg-strong transition-colors px-1">
         ×
       </button>
     </div>
@@ -132,13 +131,13 @@ export function ConflictBanner({ draft, onDismiss }: { draft: string; onDismiss:
         <button
           onClick={() => {
             // The text stays selectable in the box below if the clipboard is blocked.
-            navigator.clipboard?.writeText(draft).catch(() => {});
+            void writeClipboard(draft);
           }}
           className="shrink-0 px-2 py-1 rounded bg-warn-tint-hover/60 hover:bg-warn-tint-active/60 text-warn-ink-strong transition-colors"
         >
           Copy my edit
         </button>
-        <button onClick={onDismiss} aria-label="Dismiss" className="shrink-0 text-warn-soft hover:text-fg-strong transition-colors px-1">
+        <button onClick={onDismiss} aria-label="Dismiss" className="tap inline-flex items-center justify-center shrink-0 text-warn-soft hover:text-fg-strong transition-colors px-1">
           ×
         </button>
       </div>

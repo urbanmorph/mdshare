@@ -252,13 +252,15 @@ select:focus-visible {
 :where(.prose-docs) ul { list-style: disc; }
 :where(.prose-docs) ol { list-style: decimal; }
 :where(.prose-docs) li { margin-bottom: 0.25rem; }
+/* Links in text: one rule, so no page writes the classes by hand. A link's own classes win
+   (LinkButton, cards), because :where() has no specificity. */
+:where(.prose-docs) a { color: var(--color-accent); text-decoration: underline; text-underline-offset: 2px; }
+:where(.prose-docs) a:hover { color: var(--color-accent-hover); }
 
 /* /docs: the API reference rendered from markdown (lib/docs-content.ts). */
 .docs-md h1 + p { color: var(--color-fg); font-size: 1.05rem; }
 .docs-md h4 { font-weight: 600; color: var(--color-fg-soft); margin-top: 1.25rem; margin-bottom: 0.5rem; }
 .docs-md td:first-child { white-space: nowrap; } /* the HTTP method: "DELETE" never wraps */
-.docs-md a { color: var(--color-accent); text-decoration: underline; text-underline-offset: 2px; }
-.docs-md a:hover { color: var(--color-accent-hover); }
 .docs-md blockquote { background: var(--color-accent-tint); border: 1px solid var(--color-accent-tint-line); border-radius: 4px; padding: 0.5rem 0.75rem; margin-bottom: 0.75rem; }
 .docs-md blockquote p { color: var(--color-accent-soft); font-size: 0.875rem; margin: 0; }
 
@@ -377,6 +379,9 @@ select:focus-visible {
 .doc-prose table { display: block; width: max-content; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: 0.75rem 0; font-size: 0.875rem; }
 .doc-prose :is(th, td) { text-align: left; padding: 0.5rem 0.75rem; border: 1px solid var(--ed-td-border); color: var(--ed-td-text); }
 .doc-prose :is(th, td) > p { margin: 0; }
+/* column alignment from the markdown (| :---: | ---: |): the reader's HTML sets align; the editor an inline style */
+.doc-prose :is(th, td)[align="center"] { text-align: center; }
+.doc-prose :is(th, td)[align="right"] { text-align: right; }
 .doc-prose th { background: var(--ed-th-bg); font-weight: 600; color: var(--ed-th-text); border-bottom: 2px solid var(--ed-th-border); }
 .doc-prose tr:nth-child(even) { background: var(--ed-even-row); }
 

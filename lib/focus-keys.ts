@@ -31,3 +31,9 @@ export function trapIndex(count: number, current: number, shift: boolean): numbe
   if (shift && current === 0) return count - 1;
   return null;
 }
+
+/** A toolbar's own buttons, in order. Buttons of a dialog opened inside it (keyboard shortcuts)
+ *  are not part of its arrow-key order. */
+export function toolbarButtons(root: HTMLElement | null): HTMLButtonElement[] {
+  return [...(root?.querySelectorAll<HTMLButtonElement>("button") ?? [])].filter((b) => !b.closest('[role="dialog"]'));
+}

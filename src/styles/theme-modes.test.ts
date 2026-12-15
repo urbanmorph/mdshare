@@ -159,10 +159,8 @@ test("the More menu offers System, Light and Dark as one choice", () => {
   assert.match(menu, /\[role\^="menuitem"\]/, "arrow keys reach the radio items too");
 });
 
-test("the bare 404 for a bad document link uses the theme's colours, light and dark", () => {
+test("a bad document link gets the site's 404 page, so the theme and the saved mode apply", () => {
   const page = read("src/pages/d/[id].astro");
-  const style = page.slice(page.indexOf("<style>"), page.indexOf("</style>"));
-  assert.match(style, /background:#0C0C0A/);
-  assert.match(style, /@media \(prefers-color-scheme:light\)\{[^}]*\}body\{background:#F6F5EF/);
-  assert.doesNotMatch(style, /#4f46e5|#6366f1|#0a0a0a/);
+  assert.doesNotMatch(page, /<style>/, "no hand-coloured page of its own");
+  assert.match(page, /ASSETS\.fetch\(new URL\("\/404"/);
 });

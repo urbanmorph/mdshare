@@ -5,7 +5,7 @@ import { useDocumentWS } from "./use-document-ws.ts";
 import { apiUrl } from "./api-url.ts";
 import { settlesToReady, refusedStatus, type SaveStatus } from "./save-status.ts";
 import { createTitleFlasher } from "./title-flash.ts";
-import { keepIfUnchanged, fitsKeepalive, authorHeader } from "./sync-helpers.ts";
+import { keepIfUnchanged, fitsKeepalive, authorHeader, tabSessionId } from "./sync-helpers.ts";
 
 const POLL_MS = 15000;
 const STATUS_MS = 2000;
@@ -20,16 +20,20 @@ interface Options {
   displayName: string;
 }
 
+type Others = { names: string[]; count: number };
+const NOBODY: Others = { names: [], count: 0 };
+
 interface PollResponse {
   content_hash: string;
   content?: string;
   comments: Comment[];
-  viewers: { name: string }[];
+  /** Who else is here: everyone but this tab's session (lib/presence.ts othersPresent). */
+  others: Others;
 }
 
 /**
  * Keeps a document in step with the server: saves, live updates over the socket, the 15 s
- * poll for comments and viewers, and edit conflicts.
+ * poll for comments and who else is here, and edit conflicts.
  *
  * The socket carries content in steady state. The poll pulls content only while the socket
  * is down or after a reconnect, when a broadcast may have been missed.
@@ -37,7 +41,7 @@ interface PollResponse {
 export function useDocumentSync({ documentId, tokenKey, initialContent, initialHash, usesEditor, displayName }: Options) {
   const [liveContent, setLiveContent] = useState(initialContent);
   const [comments, setComments] = useState<Comment[]>([]);
-  const [viewers, setViewers] = useState<{ name: string }[]>([]);
+  const [others, setOthers] = useState<Others>(NOBODY);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("Ready");
   // The user's edit that a newer version overtook, kept so it is not lost.
   const [conflictDraft, setConflictDraft] = useState<string | null>(null);
@@ -53,7 +57,7 @@ export function useDocumentSync({ documentId, tokenKey, initialContent, initialH
   const forceContentSyncRef = useRef(false);
   const statusTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const flasherRef = useRef<ReturnType<typeof createTitleFlasher> | null>(null);
-  const [sessionId] = useState(() => Math.random().toString(36).slice(2));
+  const [sessionId] = useState(tabSessionId);
 
   useEffect(() => {
     const flasher = createTitleFlasher(document);
@@ -126,7 +130,7 @@ export function useDocumentSync({ documentId, tokenKey, initialContent, initialH
       forceContentSyncRef.current = false;
       const data = (await res.json()) as PollResponse;
       // Unchanged lists keep their identity, so nothing re-renders.
-      setViewers((prev) => keepIfUnchanged(prev, data.viewers));
+      setOthers((prev) => keepIfUnchanged(prev, data.others ?? NOBODY));
       setComments((prev) => keepIfUnchanged(prev, data.comments));
       if (wantContent && data.content && data.content_hash !== baseHashRef.current) {
         applyRemote(data.content, data.content_hash);
@@ -227,7 +231,7 @@ export function useDocumentSync({ documentId, tokenKey, initialContent, initialH
     dismissConflict,
     comments,
     refreshComments,
-    viewers,
+    others,
     wsStatus,
     accessEnded,
   };

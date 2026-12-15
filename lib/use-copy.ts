@@ -1,27 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { COPY_LABEL, writeClipboard } from "./copy-text.ts";
 
-// The copy buttons' "Copied!" flash: one timer per hook, cleared on unmount, and a
-// clipboard that refuses (insecure context, denied permission) shows "Copy failed".
+export { writeClipboard };
+
+// The copy buttons' "Copied" flash: one timer per hook, cleared on unmount, and a clipboard
+// that refuses (insecure context, denied permission) asks for a manual copy. The words and the
+// clipboard call are lib/copy-text.ts's, shared with every other Copy button.
 
 export interface CopyStatus {
   id: string;
   ok: boolean;
-}
-
-type Clipboard = { writeText(text: string): Promise<void> } | undefined;
-
-/** Writes to the clipboard; never rejects. */
-export async function writeClipboard(
-  text: string,
-  clipboard: Clipboard = globalThis.navigator?.clipboard,
-): Promise<boolean> {
-  try {
-    if (!clipboard) return false;
-    await clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 interface Clock<T> {
@@ -61,7 +49,7 @@ export function createCopier<T>(
 
 /**
  * `copy(text, id)` copies and flashes `id`; `label(id, idle)` is the button text:
- * "Copied!", "Copy failed", or `idle`. `copied(id)` is true while the flash shows.
+ * COPY_LABEL's "Copied" or "Select and copy", or `idle`. `copied(id)` is true while the flash shows.
  */
 export function useCopy(ms = 2000) {
   const [status, setStatus] = useState<CopyStatus | null>(null);
@@ -79,7 +67,7 @@ export function useCopy(ms = 2000) {
   );
   const copied = (id = "") => status?.id === id && status.ok;
   const label = (id: string, idle: string) =>
-    status?.id !== id ? idle : status.ok ? "Copied!" : "Copy failed";
+    status?.id !== id ? idle : status.ok ? COPY_LABEL.copied : COPY_LABEL.failed;
 
   return { copy, copied, label };
 }

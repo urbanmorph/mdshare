@@ -37,3 +37,11 @@ test("the theme switch is in the More menu and the shortcut, not the toolbar", (
   assert.doesNotMatch(read("components/editor/tiptap-editor.tsx"), /onToggleLight/);
   assert.match(read("src/components/DocumentView.tsx"), /key === "j"/);
 });
+
+test("the Comment bubble flips below the selection when the toolbar leaves no room above", () => {
+  const src = readFileSync(resolve(ROOT, "components/editor/tiptap-editor.tsx"), "utf8");
+  // the boundary is the editor's scroll area, not the page: the toolbar sits above that area
+  assert.match(src, /<div ref=\{setScroller\} className="flex-1 min-h-0 overflow-y-auto/);
+  assert.match(src, /flip: \{ boundary: scroller, padding: 8 \}/);
+  assert.match(src, /\{onRequestComment && scroller && \(/);
+});

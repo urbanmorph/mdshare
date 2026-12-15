@@ -16,7 +16,7 @@ test("one utility gives a finger 44 × 44 px; a mouse keeps the compact size", (
 });
 
 test("no control has both tap and a min-h class (the min-h class would win and undo tap)", () => {
-  const files = ["src/components/SiteHeader.astro", "src/components/SiteFooter.astro", "src/components/DocumentParts.tsx", "components/ui/document-menu.tsx", "src/components/DocumentView.tsx", "src/components/Home.tsx", "src/components/RecentSync.tsx", "src/components/LinkButton.astro", "src/components/TocLinks.astro", "src/components/PageToc.astro", "src/components/CodeCopy.astro"];
+  const files = ["src/components/SiteHeader.astro", "src/components/SiteFooter.astro", "src/components/DocumentParts.tsx", "components/ui/document-menu.tsx", "src/components/DocumentView.tsx", "src/components/Home.tsx", "src/components/RecentSync.tsx", "src/components/LinkButton.astro", "src/components/TocLinks.astro", "src/components/PageToc.astro", "src/components/CodeCopy.astro", "components/editor/comment-sidebar.tsx", "components/ui/link-manager.tsx"];
   for (const f of files) assert.doesNotMatch(read(f), /\btap\b[^"`]*\bmin-h-|\bmin-h-[^"`]*\btap\b/, f);
 });
 
@@ -86,4 +86,18 @@ test("the subsets' unicode-range in the CSS is the one the subset script uses", 
   const ranges = [...CSS.matchAll(/-Latin\.woff2"\)[^}]*unicode-range: ([^;]+);/g)].map((m) => m[1].split(", "));
   assert.equal(ranges.length, 2, "Geist and Geist Mono");
   for (const r of ranges) assert.deepEqual(r, latin);
+});
+
+test("the comment sidebar, Share links panel and banners' small controls use tap too", () => {
+  const sidebar = read("components/editor/comment-sidebar.tsx");
+  assert.match(sidebar, /onClick=\{onClearSelection\}\s*className="tap /, "remove the selection (×)");
+  assert.match(sidebar, /toggleResolve\(comment\.id, isResolved\); \}\}\s*className="tap /, "Resolve / Reopen");
+  assert.match(sidebar, /setReplyText\(""\); \}\}\s*className="tap /, "Reply");
+  assert.match(sidebar, /onClick=\{\(\) => setShowResolved\(!showResolved\)\}\s*className="tap /, "Show resolved");
+  assert.match(read("components/ui/link-manager.tsx"), /const smallButton = "tap /);
+  assert.equal(read("src/components/DocumentParts.tsx").match(/aria-label="Dismiss" className="tap /g)?.length, 2, "both banners' Dismiss");
+});
+
+test("date pickers follow the colour mode (no hard-coded color-scheme)", () => {
+  assert.doesNotMatch(read("components/ui/link-manager.tsx"), /\[color-scheme:dark\]/);
 });

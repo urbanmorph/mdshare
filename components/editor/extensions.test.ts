@@ -157,3 +157,24 @@ test("a table with no alignment still writes plain ---", () => {
   const md = "| a | b |\n| --- | --- |\n| 1 | 2 |\n\nAfter";
   assert.equal(roundTrip(md), md);
 });
+
+test("opening a document never counts as an edit; typing does (no save on open)", async () => {
+  const { isPersonEdit } = await import("./debounced-save.ts");
+  for (const md of ["Text\n\n- one\n- two", "| a | b |\n| --- | --- |\n| 1 | 2 |", "```js\nconst a = 1;\n```"]) {
+    editor?.destroy();
+    let edits = 0, updates = 0;
+    editor = new Editor({ extensions: editorExtensions({ editable: true }), content: md });
+    editor.on("update", (e) => {
+      updates++;
+      if (isPersonEdit(e)) edits++;
+    });
+    // what the browser does after mounting: focus, then let appended transactions run
+    editor.commands.focus("end");
+    editor.view.dispatch(editor.state.tr);
+    // the trap is real: TrailingNode appends a paragraph and Tiptap reports an update
+    assert.equal(updates, 1, "Tiptap reports an update on open");
+    assert.equal(edits, 0, `opening ${JSON.stringify(md.slice(0, 12))} counted as an edit`);
+    editor.commands.insertContentAt(1, "x");
+    assert.equal(edits, 1, "typing is an edit");
+  }
+});

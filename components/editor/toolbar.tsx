@@ -2,7 +2,7 @@
 import { useLayoutEffect, useRef, type FocusEvent, type KeyboardEvent } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { ShortcutsHelp } from "@/components/ui/shortcuts-help";
-import { rovingIndex } from "../../lib/focus-keys";
+import { rovingIndex, toolbarButtons } from "../../lib/focus-keys";
 import { toolbarState, promptForLink, promptForImage } from "./toolbar-state";
 
 interface ToolbarProps {
@@ -57,7 +57,6 @@ function Label({ children }: { children: React.ReactNode }) {
   return <span className="text-xs font-medium">{children}</span>;
 }
 
-const buttonsIn = (root: HTMLElement | null) => [...(root?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
 
 /** Only the button at `at` is in the Tab order. */
 function setTabStop(list: HTMLButtonElement[], at: number) {
@@ -73,7 +72,7 @@ function useRovingToolbar() {
   // Buttons come and go (table tools), so mark the one Tab stop after every render: the focused
   // button if focus is in the toolbar, else the one already marked, else the first.
   useLayoutEffect(() => {
-    const list = buttonsIn(ref.current);
+    const list = toolbarButtons(ref.current);
     const marked = list.findIndex((b) => b.tabIndex === 0 && b === document.activeElement);
     const kept = list.findIndex((b) => b.dataset.tabStop === "1");
     const at = marked >= 0 ? marked : kept >= 0 ? kept : 0;
@@ -81,15 +80,18 @@ function useRovingToolbar() {
   });
   const handlers = {
     onFocus: (e: FocusEvent<HTMLDivElement>) => {
-      const list = buttonsIn(e.currentTarget);
+      const list = toolbarButtons(e.currentTarget);
       const at = list.indexOf(e.target as Element as HTMLButtonElement);
       if (at < 0) return;
       list.forEach((b, i) => (b.dataset.tabStop = i === at ? "1" : ""));
       setTabStop(list, at);
     },
     onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
-      const list = buttonsIn(e.currentTarget);
-      const next = rovingIndex(list.length, list.indexOf(document.activeElement as HTMLButtonElement), e.key);
+      const list = toolbarButtons(e.currentTarget);
+      // keys pressed in the shortcuts dialog (inside the toolbar) are the dialog's
+      const at = list.indexOf(e.target as HTMLButtonElement);
+      if (at < 0) return;
+      const next = rovingIndex(list.length, at, e.key);
       if (next === null) return;
       e.preventDefault();
       list[next].focus();
@@ -233,31 +235,31 @@ export function Toolbar({ editor, isAdmin }: ToolbarProps) {
             onClick={() => editor.chain().focus().addColumnAfter().run()}
             title="Add column"
           >
-            <span className="text-xs">+Col</span>
+            <span className="text-xs">Add column</span>
           </ToolbarButton>
           <ToolbarButton
             onClick={() => editor.chain().focus().addRowAfter().run()}
             title="Add row"
           >
-            <span className="text-xs">+Row</span>
+            <span className="text-xs">Add row</span>
           </ToolbarButton>
           <ToolbarButton
             onClick={() => editor.chain().focus().deleteColumn().run()}
             title="Delete column"
           >
-            <span className="text-xs text-danger">-Col</span>
+            <span className="text-xs text-danger">Delete column</span>
           </ToolbarButton>
           <ToolbarButton
             onClick={() => editor.chain().focus().deleteRow().run()}
             title="Delete row"
           >
-            <span className="text-xs text-danger">-Row</span>
+            <span className="text-xs text-danger">Delete row</span>
           </ToolbarButton>
           <ToolbarButton
             onClick={() => editor.chain().focus().deleteTable().run()}
             title="Delete table"
           >
-            <span className="text-xs text-danger">&times;Tbl</span>
+            <span className="text-xs text-danger">Delete table</span>
           </ToolbarButton>
         </Group>
       )}

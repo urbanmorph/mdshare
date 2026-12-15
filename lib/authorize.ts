@@ -2,11 +2,12 @@
 // otherwise, never a hint that the document exists), the document must not have expired (410,
 // even before the daily cron deletes it) and the key must allow `need` (403).
 import { resolveAccess, resolveDocument, isExpired, canPerform } from "./permissions.ts";
+import { LINK_GONE } from "./link-gone.ts";
 import type { ResolvedAccess, ResolvedDocument, ResolvedPermission } from "./permissions.ts";
 import type { Permission } from "./tokens.ts";
 
 const notFound = () =>
-  Response.json({ error: "No document opens with this key. The link may be mistyped or revoked, or the document expired." }, { status: 404 });
+  Response.json({ error: `No document opens with this key. ${LINK_GONE}` }, { status: 404 });
 
 function keyOf(request: Request): string | null {
   return new URL(request.url).searchParams.get("key");

@@ -130,11 +130,21 @@ test("an age in words, shared by comments and recent documents", async () => {
   assert.equal(timeAgo("2026-01-02 03:04:05", Date.parse("2026-01-02T06:04:05Z")), "3h ago");
 });
 
-test("the presence chip names the others here, never you", async () => {
+test("the presence chip says who else is here, from the server's count of other sessions", async () => {
   const { presenceText } = await import("./presence-text.ts");
-  assert.equal(presenceText([{ name: "Anonymous" }], "Anonymous"), null, "only you");
-  assert.equal(presenceText([], "Asha"), null);
-  assert.equal(presenceText([{ name: "Asha" }, { name: "Ravi" }], "Asha"), "Ravi is here");
-  assert.equal(presenceText([{ name: "Ravi" }, { name: "Mei" }], "Asha"), "Ravi and 1 other are here");
-  assert.equal(presenceText([{ name: "Ravi" }, { name: "Mei" }, { name: "Jo" }], "Asha"), "Ravi and 2 others are here");
+  assert.equal(presenceText({ names: [], count: 0 }), null, "only you");
+  assert.equal(presenceText({ names: ["Ravi"], count: 1 }), "Ravi is here");
+  assert.equal(presenceText({ names: ["Anonymous"], count: 2 }), "Anonymous and 1 other are here");
+  assert.equal(presenceText({ names: ["Ravi", "Mei"], count: 3 }), "Ravi and 2 others are here");
+});
+
+test("a tab keeps its presence id across reloads, so a reload leaves no ghost of you", async () => {
+  const { tabSessionId } = await import("./sync-helpers.ts");
+  const box = new Map<string, string>();
+  const storage = { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => void box.set(k, v) };
+  const first = tabSessionId(storage);
+  assert.equal(tabSessionId(storage), first, "the same tab after a reload");
+  assert.notEqual(tabSessionId({ getItem: () => null, setItem: () => {} }), "", "blocked storage still gets an id");
+  const blocked = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } };
+  assert.match(tabSessionId(blocked), /^[a-z0-9]+$/);
 });
