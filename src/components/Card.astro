@@ -1,0 +1,12 @@
+---
+// A box for one topic on the wide content pages. Its first heading has no top margin.
+interface Props {
+  id?: string;
+  class?: string;
+}
+const { id, class: extra } = Astro.props;
+---
+
+<section id={id} class:list={["min-w-0 rounded-xl border border-line bg-surface p-5 sm:p-6 flex flex-col [&>*:first-child]:!mt-0 [&>*:last-child]:!mb-0 [&_pre]:!my-2", extra]}>
+  <slot />
+</section>

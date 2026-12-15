@@ -1,0 +1,83 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { renderDocsHtml } from "../../lib/docs-content.ts";
+
+// The long content pages use the screen's width: a title with its introduction beside it
+// (PageHero), then topics as cards in grids (Card). These tests read the source.
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const read = (file: string) => readFileSync(resolve(ROOT, file), "utf8");
+
+const CARD_PAGES = ["about", "agent-rooms", "convert-and-share-markdown", "install-mdshare-plugin", "share-markdown-with-ai"].map(
+  (p) => `src/pages/${p}.astro`,
+);
+const WIDE_PAGES = [...CARD_PAGES, "src/pages/docs/index.astro", "src/pages/privacy.astro"];
+
+test("the long content pages use the wide layout", () => {
+  for (const file of WIDE_PAGES) assert.match(read(file), /<ContentPage[^>]*\swidth="wide"/, file);
+});
+
+test("the card pages open with PageHero, which gives their only h1", () => {
+  for (const file of CARD_PAGES) {
+    const src = read(file);
+    assert.match(src, /<PageHero title="[^"]+">/, file);
+    assert.doesNotMatch(src, /<h1[\s>]/, `${file}: the h1 comes from PageHero`);
+  }
+  assert.equal(read("src/components/PageHero.astro").match(/<h1[\s>]/g)?.length, 1);
+});
+
+test("the card pages show topics and FAQs as cards, with no rules between them", () => {
+  for (const file of CARD_PAGES) {
+    const src = read(file);
+    assert.ok((src.match(/<Card[\s>]/g) ?? []).length >= 4, `${file}: cards`);
+    assert.doesNotMatch(src, /<hr\s*\/?>/, `${file}: a card has its own border`);
+    if (src.includes("faqs.map(")) assert.match(src, /faqs\.map\(\(f\) => \(\s*<Card>/, `${file}: FAQ cards`);
+  }
+});
+
+test("a card can shrink, so long code scrolls inside it and not the page", () => {
+  const card = read("src/components/Card.astro");
+  assert.match(card, /\bmin-w-0\b/);
+  assert.doesNotMatch(card, /<script[\s>]/);
+});
+
+// Every link to a section (/page#id) in the site source must find that id on the page.
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return sourceFiles(path);
+    return /\.(tsx?|astro)$/.test(name) && !/\.test\.ts$/.test(name) ? [path] : [];
+  });
+}
+
+test("every link to a section of a page finds that section", () => {
+  const docsHtml = renderDocsHtml();
+  const idsOf = (path: string): string | null => {
+    if (path === "/docs") return docsHtml;
+    const file = [`src/pages${path}.astro`, `src/pages${path}/index.astro`].find((f) => existsSync(resolve(ROOT, f)));
+    return file ? read(file) : null;
+  };
+  const missing: string[] = [];
+  let checked = 0;
+  for (const file of ["src", "components", "lib"].flatMap((d) => sourceFiles(resolve(ROOT, d)))) {
+    const src = readFileSync(file, "utf8");
+    for (const m of src.matchAll(/(?:href=|["'`(])(?:https:\/\/mdshare\.live)?(\/[a-z0-9/-]+)#([a-z0-9-]+)/g)) {
+      const page = idsOf(m[1]);
+      if (page === null) continue;
+      checked++;
+      if (!page.includes(`id="${m[2]}"`)) missing.push(`${relative(ROOT, file)}: ${m[1]}#${m[2]}`);
+    }
+    // Links within the same page.
+    if (file.endsWith(".astro")) {
+      for (const m of src.matchAll(/href="#([a-z0-9-]+)"/g)) {
+        checked++;
+        if (!src.includes(`id="${m[1]}"`)) missing.push(`${relative(ROOT, file)}: #${m[1]}`);
+      }
+    }
+  }
+  assert.ok(checked >= 10, `found ${checked} section links`);
+  assert.deepEqual(missing, []);
+});

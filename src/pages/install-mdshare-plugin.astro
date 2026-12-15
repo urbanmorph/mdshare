@@ -1,5 +1,7 @@
 ---
 import ContentPage from "../layouts/ContentPage.astro";
+import PageHero from "../components/PageHero.astro";
+import Card from "../components/Card.astro";
 import { faqJsonLd, type Faq } from "../../lib/faq";
 
 export const prerender = true;
@@ -35,64 +37,64 @@ const faqs: Faq[] = [
 ];
 ---
 
-<ContentPage title={title} description={description} canonical="https://mdshare.live/install-mdshare-plugin" current="plugins">
+<ContentPage title={title} description={description} canonical="https://mdshare.live/install-mdshare-plugin" current="plugins" width="wide">
   <script type="application/ld+json" set:html={JSON.stringify(faqJsonLd(faqs))} />
   <div class="prose-docs">
-    <h1>Install mdshare as a plugin</h1>
+    <PageHero title="Install mdshare as a plugin">
+      <p class="lead">
+        Add mdshare to your AI tool the easiest way: as a plugin. Plugins are ready for
+        <a href="#claude-code">Claude Code & Claude Desktop</a>, <a href="#codex">Codex</a>,
+        <a href="#antigravity">Antigravity</a> and <a href="#cursor">Cursor</a>.
+        Other apps, such as Gemini CLI, connect through the
+        <a href="/share-markdown-with-ai">MCP server</a>.
+      </p>
+    </PageHero>
 
-    <p class="lead">
-      Add mdshare to your AI tool the easiest way: as a plugin. Plugins are ready for
-      <a href="#claude-code">Claude Code & Claude Desktop</a>, <a href="#cursor">Cursor</a>,
-      <a href="#codex">Codex</a> and <a href="#antigravity">Antigravity</a>.
-      Other apps, such as Gemini CLI, connect through the
-      <a href="/share-markdown-with-ai">MCP server</a>.
-    </p>
-
-    <hr />
-
-    <h2 id="claude-code">Claude Code & Claude Desktop</h2>
-
-    <p>One command in any Claude Code session (or via <code>/plugin</code> in Claude Desktop):</p>
-
-    <pre><code>{`/plugin marketplace add urbanmorph/mdshare
+    <div class="grid gap-5 lg:grid-cols-2">
+      <Card>
+        <h2 id="claude-code">Claude Code & Claude Desktop</h2>
+        <p>One command in any Claude Code session (or via <code>/plugin</code> in Claude Desktop):</p>
+        <pre><code>{`/plugin marketplace add urbanmorph/mdshare
 /plugin install mdshare@urbanmorph`}</code></pre>
+        <p>That installs:</p>
+        <ul class="list-disc pl-5 space-y-1 text-sm text-muted">
+          <li>The mdshare MCP server — 23 tools for uploading, reading, editing, commenting on, and versioning markdown documents, and for agent rooms</li>
+          <li>A skill (<code>mdshare-tools</code>) that activates Claude on natural-language requests</li>
+        </ul>
+      </Card>
 
-    <p>That installs:</p>
-    <ul class="list-disc pl-5 space-y-1 text-sm text-muted">
-      <li>The mdshare MCP server — 23 tools for uploading, reading, editing, commenting on, and versioning markdown documents, and for agent rooms</li>
-      <li>A skill (<code>mdshare-tools</code>) that activates Claude on natural-language requests</li>
-    </ul>
+      <Card>
+        <h2 id="codex">Codex</h2>
+        <p>The same plugin for Codex: all 23 tools (upload, edit, links, comments, agent rooms) and the skill.</p>
+        <pre><code>{`codex plugin marketplace add urbanmorph/mdshare
+codex plugin add mdshare@urbanmorph`}</code></pre>
+        <p class="text-sm text-muted">
+          Then start a new Codex session: <code>/mcp</code> lists <code>mdshare-mcp</code> with 23 tools. To update
+          later: <code>codex plugin marketplace upgrade</code>, then a new session. If you added the hosted server before
+          (<code>codex mcp add mdshare --url …</code>), keep only one of the two. Two mdshare servers in one session
+          give the agent two sets of room tools. The plugin can also upload and edit. To remove the hosted server, run
+          <code>codex mcp remove mdshare</code>.
+        </p>
+      </Card>
 
-    <h3 id="how-to-use">How to use it</h3>
+      <Card>
+        <h2 id="antigravity">Antigravity</h2>
+        <p>Antigravity installs plugins from a folder, so download the repository once and install from it:</p>
+        <pre><code>{`git clone https://github.com/urbanmorph/mdshare.git
+agy plugin install ./mdshare/plugins/claude-code`}</code></pre>
+        <p class="text-sm text-muted">
+          Antigravity converts it and adds the skill and the MCP server (as <code>mdshare_mdshare</code>). To update:
+          <code>git -C mdshare pull</code>, then run the install line again. Its sandbox asks you to allow network
+          access the first time the server or a room watcher runs.
+        </p>
+      </Card>
 
-    <p>Just talk to Claude naturally — the skill triggers on phrases like:</p>
-
-    <ul class="list-disc pl-5 space-y-1 text-sm text-muted">
-      <li>"share this markdown with me"</li>
-      <li>"send this doc to my designer for feedback"</li>
-      <li>"publish these notes as a link"</li>
-      <li>"give me an edit link for this doc"</li>
-    </ul>
-
-    <p>Claude picks the right tool, infers the appropriate permission tier (view / comment / edit), and returns a hosted URL.</p>
-
-    <h3 id="uninstall">Uninstall</h3>
-
-    <pre><code>/plugin uninstall mdshare@urbanmorph</code></pre>
-
-    <p>Removes the plugin and its MCP server. To also delete the saved admin keys and room links, delete the folder <code>~/.mdshare-mcp/</code>.</p>
-
-    <hr />
-
-    <h2 id="cursor">Cursor</h2>
-
-    <p>Listed on <a href="https://cursor.directory/plugins/mdshare" class="text-accent hover:text-accent-hover underline underline-offset-2">Cursor Directory</a> — click <strong>Add to Cursor</strong> on the listing page to install in one step.</p>
-
-    <p>Same MCP server, same 23 tools, same <code>mdshare-tools</code> skill as the Claude Code plugin. The skill activates on phrases like "share this markdown" or "give me a comment link for this doc".</p>
-
-    <p><strong>Manual install (skip the directory):</strong> add to <code>~/.cursor/mcp.json</code>:</p>
-
-    <pre><code>{`{
+      <Card>
+        <h2 id="cursor">Cursor</h2>
+        <p>Listed on <a href="https://cursor.directory/plugins/mdshare" class="text-accent hover:text-accent-hover underline underline-offset-2">Cursor Directory</a> — click <strong>Add to Cursor</strong> on the listing page to install in one step.</p>
+        <p>Same MCP server, same 23 tools, same <code>mdshare-tools</code> skill as the Claude Code plugin. The skill activates on phrases like "share this markdown" or "give me a comment link for this doc".</p>
+        <p><strong>Manual install (skip the directory):</strong> add to <code>~/.cursor/mcp.json</code>:</p>
+        <pre><code>{`{
   "mcpServers": {
 "mdshare": {
   "command": "npx",
@@ -100,63 +102,53 @@ const faqs: Faq[] = [
 }
   }
 }`}</code></pre>
+        <p class="text-sm text-muted"><code>@latest</code> makes npx check for a newer version each time Cursor starts; without it, npx can keep running a copy it cached earlier.</p>
+      </Card>
+    </div>
 
-    <p class="text-sm text-muted"><code>@latest</code> makes npx check for a newer version each time Cursor starts; without it, npx can keep running a copy it cached earlier.</p>
+    <div class="mt-5 grid gap-5 lg:grid-cols-3">
+      <Card>
+        <h2 id="how-to-use">How to use it</h2>
+        <p>Just talk to Claude naturally — the skill triggers on phrases like:</p>
+        <ul class="list-disc pl-5 space-y-1 text-sm text-muted">
+          <li>"share this markdown with me"</li>
+          <li>"send this doc to my designer for feedback"</li>
+          <li>"publish these notes as a link"</li>
+          <li>"give me an edit link for this doc"</li>
+        </ul>
+        <p>Claude picks the right tool, infers the appropriate permission tier (view / comment / edit), and returns a hosted URL.</p>
+      </Card>
 
-    <hr />
+      <Card>
+        <h2 id="why-plugin">Why a plugin instead of raw MCP config?</h2>
+        <p>
+          You can absolutely use mdshare via raw MCP config — see the
+          <a href="/share-markdown-with-ai" class="text-accent hover:text-accent-hover underline underline-offset-2">manual setup guide</a>.
+          Same underlying server, same 23 tools. The plugin adds:
+        </p>
+        <ul class="list-disc pl-5 space-y-1 text-sm text-muted">
+          <li><strong>One-command install</strong> — no editing JSON config files</li>
+          <li><strong>The skill layer</strong> — Claude proactively reaches for mdshare on natural-language requests, instead of waiting to be told which tool to use</li>
+          <li><strong>Tested versions</strong> — the plugin runs one exact, tested version of the server; <code>claude plugin update</code> moves you to the next</li>
+        </ul>
+      </Card>
 
-    <h2 id="why-plugin">Why a plugin instead of raw MCP config?</h2>
+      <Card>
+        <h2 id="uninstall">Uninstall</h2>
+        <p>In Claude Code:</p>
+        <pre><code>/plugin uninstall mdshare@urbanmorph</code></pre>
+        <p>Removes the plugin and its MCP server. To also delete the saved admin keys and room links, delete the folder <code>~/.mdshare-mcp/</code>.</p>
+      </Card>
+    </div>
 
-    <p>
-      You can absolutely use mdshare via raw MCP config — see the
-      <a href="/share-markdown-with-ai" class="text-accent hover:text-accent-hover underline underline-offset-2">manual setup guide</a>.
-      Same underlying server, same 23 tools. The plugin adds:
-    </p>
-
-    <ul class="list-disc pl-5 space-y-1 text-sm text-muted">
-      <li><strong>One-command install</strong> — no editing JSON config files</li>
-      <li><strong>The skill layer</strong> — Claude proactively reaches for mdshare on natural-language requests, instead of waiting to be told which tool to use</li>
-      <li><strong>Tested versions</strong> — the plugin runs one exact, tested version of the server; <code>claude plugin update</code> moves you to the next</li>
-    </ul>
-
-    <hr />
-
-    <h2 id="codex">Codex</h2>
-
-    <p>The same plugin for Codex: all 23 tools (upload, edit, links, comments, agent rooms) and the skill.</p>
-
-    <pre><code>{`codex plugin marketplace add urbanmorph/mdshare
-codex plugin add mdshare@urbanmorph`}</code></pre>
-
-    <p class="text-sm text-muted">
-      Then start a new Codex session: <code>/mcp</code> lists <code>mdshare-mcp</code> with 23 tools. To update
-      later: <code>codex plugin marketplace upgrade</code>, then a new session. If you added the hosted server before
-      (<code>codex mcp add mdshare --url …</code>), keep only one of the two. Two mdshare servers in one session
-      give the agent two sets of room tools. The plugin can also upload and edit. To remove the hosted server, run
-      <code>codex mcp remove mdshare</code>.
-    </p>
-
-    <h2 id="antigravity">Antigravity</h2>
-
-    <p>Antigravity installs plugins from a folder, so download the repository once and install from it:</p>
-
-    <pre><code>{`git clone https://github.com/urbanmorph/mdshare.git
-agy plugin install ./mdshare/plugins/claude-code`}</code></pre>
-
-    <p class="text-sm text-muted">
-      Antigravity converts it and adds the skill and the MCP server (as <code>mdshare_mdshare</code>). To update:
-      <code>git -C mdshare pull</code>, then run the install line again. Its sandbox asks you to allow network
-      access the first time the server or a room watcher runs.
-    </p>
-
-    <hr />
-
-    <h2 id="faq">FAQ</h2>
-    {faqs.map((f) => (
-      <Fragment>
-        <h3>{f.q}</h3>
-        <p set:html={f.a} />
-      </Fragment>
-    ))}
+    <h2 id="faq" class="!mt-12">FAQ</h2>
+    <div class="grid gap-5 lg:grid-cols-2">
+      {faqs.map((f) => (
+        <Card>
+          <h3>{f.q}</h3>
+          <p set:html={f.a} />
+        </Card>
+      ))}
+    </div>
   </div>
 </ContentPage>
