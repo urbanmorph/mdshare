@@ -36,8 +36,8 @@ function ToolbarButton({
       aria-pressed={active}
       className={`min-w-[44px] h-11 sm:min-w-[32px] sm:h-8 flex items-center justify-center rounded text-sm font-semibold transition-colors touch-manipulation ${
         active
-          ? "bg-neutral-700 text-white"
-          : "text-neutral-400 hover:bg-neutral-800 hover:text-white active:bg-neutral-700"
+          ? "bg-raised-hover text-fg-strong"
+          : "text-muted hover:bg-raised hover:text-fg-strong active:bg-raised-hover"
       }`}
     >
       {children}
@@ -46,7 +46,7 @@ function ToolbarButton({
 }
 
 function Separator() {
-  return <div className="w-px h-5 bg-neutral-800 mx-0.5 sm:mx-1 shrink-0" />;
+  return <div className="w-px h-5 bg-raised mx-0.5 sm:mx-1 shrink-0" />;
 }
 
 const buttonsIn = (root: HTMLElement | null) => [...(root?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
@@ -100,7 +100,7 @@ export function Toolbar({ editor, lightMode, onToggleLight, isAdmin }: ToolbarPr
       aria-label="Formatting"
       ref={toolbarRef}
       {...toolbarKeys}
-      className="flex items-center gap-0.5 px-2 sm:px-4 py-1.5 sm:py-2 border-b border-neutral-800 bg-neutral-950 flex-wrap sm:flex-nowrap sm:overflow-x-auto sm:scrollbar-thin">
+      className="flex items-center gap-0.5 px-2 sm:px-4 py-1.5 sm:py-2 border-b border-line bg-canvas flex-wrap sm:flex-nowrap sm:overflow-x-auto sm:scrollbar-thin">
       <ToolbarButton
         onClick={() => editor.chain().focus().toggleBold().run()}
         active={active.bold}
@@ -237,19 +237,19 @@ export function Toolbar({ editor, lightMode, onToggleLight, isAdmin }: ToolbarPr
             onClick={() => editor.chain().focus().deleteColumn().run()}
             title="Delete column"
           >
-            <span className="text-xs text-red-400">-Col</span>
+            <span className="text-xs text-danger">-Col</span>
           </ToolbarButton>
           <ToolbarButton
             onClick={() => editor.chain().focus().deleteRow().run()}
             title="Delete row"
           >
-            <span className="text-xs text-red-400">-Row</span>
+            <span className="text-xs text-danger">-Row</span>
           </ToolbarButton>
           <ToolbarButton
             onClick={() => editor.chain().focus().deleteTable().run()}
             title="Delete table"
           >
-            <span className="text-xs text-red-400">&times;Tbl</span>
+            <span className="text-xs text-danger">&times;Tbl</span>
           </ToolbarButton>
         </>
       )}

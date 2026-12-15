@@ -172,7 +172,7 @@ export function TiptapEditor({
                   editor.commands.setTextSelection(to);
                 }
               }}
-              className="flex items-center gap-1.5 px-3 py-2.5 min-h-[44px] bg-neutral-900 border border-neutral-700 rounded-lg text-xs text-neutral-200 hover:bg-neutral-800 hover:border-neutral-600 shadow-lg transition-colors touch-manipulation"
+              className="flex items-center gap-1.5 px-3 py-2.5 min-h-[44px] bg-surface border border-line-strong rounded-lg text-xs text-fg hover:bg-raised hover:border-line-hover shadow-lg transition-colors touch-manipulation"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />

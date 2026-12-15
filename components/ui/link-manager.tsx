@@ -193,23 +193,23 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
   };
 
   const smallButton = "px-2 py-1.5 text-xs rounded transition-colors disabled:opacity-50";
-  const plainButton = `${smallButton} bg-neutral-800 hover:bg-neutral-700 text-neutral-300`;
+  const plainButton = `${smallButton} bg-raised hover:bg-raised-hover text-fg-soft`;
   const copyButton = (id: string) =>
-    `${smallButton} ${copied(id) ? "bg-green-800 text-green-200" : "bg-neutral-800 hover:bg-neutral-700 text-neutral-300"}`;
-  const dangerButton = `${smallButton} bg-red-900/50 hover:bg-red-800/60 text-red-300`;
+    `${smallButton} ${copied(id) ? "bg-success-line text-success-soft" : "bg-raised hover:bg-raised-hover text-fg-soft"}`;
+  const dangerButton = `${smallButton} bg-danger-tint-strong/50 hover:bg-danger-tint-hover/60 text-danger-soft`;
 
   return (
-    <div className="w-full bg-neutral-950 p-4 overflow-y-auto h-full">
-      <h2 className="text-xs font-semibold uppercase tracking-wider text-neutral-400 mb-4">
+    <div className="w-full bg-canvas p-4 overflow-y-auto h-full">
+      <h2 className="text-xs font-semibold uppercase tracking-wider text-muted mb-4">
         Share links
       </h2>
 
       {/* Document expiry — admin-only; future dates only, up to 1 year out. */}
-      <div className="bg-neutral-900 rounded-lg p-3 mb-4">
-        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 mb-2">
+      <div className="bg-surface rounded-lg p-3 mb-4">
+        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted mb-2">
           Document expiry
         </h3>
-        <p className="text-[11px] text-neutral-400 mb-2">
+        <p className="text-[11px] text-muted mb-2">
           {docExpiry
             ? `Auto-deletes ${new Date(docExpiry).toLocaleString()}`
             : "No expiry set"}
@@ -221,26 +221,26 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
           max={expiryLimits.max}
           onChange={(e) => setNewDocExpiry(e.target.value)}
           aria-label="New document expiry date"
-          className="w-full bg-neutral-950 border border-neutral-800 rounded-lg px-3 py-2.5 text-sm text-neutral-300 touch-manipulation [color-scheme:dark] mb-2"
+          className="w-full bg-canvas border border-line rounded-lg px-3 py-2.5 text-sm text-fg-soft touch-manipulation [color-scheme:dark] mb-2"
         />
         <button
           onClick={updateExpiry}
           disabled={savingExpiry || !newDocExpiry}
-          className="w-full py-2 bg-neutral-800 hover:bg-neutral-700 disabled:opacity-50 text-neutral-200 text-xs font-medium rounded-lg transition-colors touch-manipulation"
+          className="w-full py-2 bg-raised hover:bg-raised-hover disabled:opacity-50 text-fg text-xs font-medium rounded-lg transition-colors touch-manipulation"
         >
           {savingExpiry ? "Saving…" : expirySaved ? "Updated ✓" : "Update expiry"}
         </button>
-        <p className="text-[11px] text-neutral-400 mt-1.5">
+        <p className="text-[11px] text-muted mt-1.5">
           Future dates only (up to 1 year). Set a nearer date to delete sooner.
         </p>
         {expiryError && (
-          <p role="alert" className="text-[11px] text-red-400 mt-1.5">{expiryError}</p>
+          <p role="alert" className="text-[11px] text-danger mt-1.5">{expiryError}</p>
         )}
       </div>
 
       {/* Links list */}
       {listError && (
-        <p role="alert" className="text-[11px] text-red-400 mb-2">{listError}</p>
+        <p role="alert" className="text-[11px] text-danger mb-2">{listError}</p>
       )}
       <div className="space-y-2 mb-4">
         {links.map((link, i) => {
@@ -249,11 +249,11 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
           return (
             <div
               key={link.id}
-              className="bg-neutral-900 rounded-lg p-3"
+              className="bg-surface rounded-lg p-3"
               {...(i === 0 ? { "data-newest-link": "" } : {})}
             >
               <div className={`flex items-center justify-between mb-1.5 ${!link.is_active ? "opacity-60" : ""}`}>
-                <span className={`text-xs text-neutral-300 font-medium truncate ${!link.is_active ? "line-through" : ""}`}>
+                <span className={`text-xs text-fg-soft font-medium truncate ${!link.is_active ? "line-through" : ""}`}>
                   {link.label || "Untitled"}
                 </span>
                 <span
@@ -301,15 +301,15 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
               )}
 
               <div className="flex items-center justify-between mt-1.5 flex-wrap gap-1">
-                <span className="text-[11px] text-neutral-400">
+                <span className="text-[11px] text-muted">
                   {new Date(parseSqliteDate(link.created_at)).toLocaleDateString()}
                 </span>
                 <div className="flex gap-1.5">
                   {link.expires_at && (
                     <span className={`text-[11px] ${
                       new Date(parseSqliteDate(link.expires_at)) < new Date()
-                        ? "text-red-400"
-                        : "text-amber-500"
+                        ? "text-danger"
+                        : "text-warn-strong"
                     }`}>
                       {new Date(parseSqliteDate(link.expires_at)) < new Date()
                         ? "Expired"
@@ -317,7 +317,7 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
                     </span>
                   )}
                   {!link.is_active && (
-                    <span className="text-[11px] text-red-400">Revoked</span>
+                    <span className="text-[11px] text-danger">Revoked</span>
                   )}
                 </div>
               </div>
@@ -325,15 +325,15 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
           );
         })}
         {loaded && !listError && links.length === 0 && (
-          <p className="text-xs text-neutral-400 text-center py-2">
+          <p className="text-xs text-muted text-center py-2">
             No share links yet. Make one below.
           </p>
         )}
       </div>
 
       {/* Create new link */}
-      <div className="border-t border-neutral-800 pt-4">
-        <h3 className="text-xs font-semibold text-neutral-400 mb-2">
+      <div className="border-t border-line pt-4">
+        <h3 className="text-xs font-semibold text-muted mb-2">
           New link
         </h3>
         <select
@@ -341,7 +341,7 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
           onChange={(e) =>
             setNewPerm(e.target.value as "view" | "edit" | "comment")
           }
-          className="w-full bg-neutral-900 border border-neutral-800 rounded-lg px-3 py-2.5 text-sm text-neutral-300 mb-2 touch-manipulation"
+          className="w-full bg-surface border border-line rounded-lg px-3 py-2.5 text-sm text-fg-soft mb-2 touch-manipulation"
         >
           <option value="view">View</option>
           <option value="comment">Comment</option>
@@ -351,45 +351,45 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
           value={newLabel}
           onChange={(e) => setNewLabel(e.target.value)}
           placeholder="Label (optional)"
-          className="w-full bg-neutral-900 border border-neutral-800 rounded-lg px-3 py-2.5 text-sm text-neutral-300 placeholder-neutral-600 mb-2 touch-manipulation"
+          className="w-full bg-surface border border-line rounded-lg px-3 py-2.5 text-sm text-fg-soft placeholder-faint mb-2 touch-manipulation"
         />
         <label className="block mb-2">
-          <span className="text-[11px] text-neutral-400 mb-1 block">Link expires (optional; otherwise it ends with the document)</span>
+          <span className="text-[11px] text-muted mb-1 block">Link expires (optional; otherwise it ends with the document)</span>
           <input
             type="datetime-local"
             value={newExpiry}
             onChange={(e) => setNewExpiry(e.target.value)}
-            className="w-full bg-neutral-900 border border-neutral-800 rounded-lg px-3 py-2.5 text-sm text-neutral-300 touch-manipulation [color-scheme:dark]"
+            className="w-full bg-surface border border-line rounded-lg px-3 py-2.5 text-sm text-fg-soft touch-manipulation [color-scheme:dark]"
           />
         </label>
         <button
           onClick={createLink}
           disabled={creating}
-          className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:bg-neutral-800 text-white text-sm font-medium rounded-lg transition-colors touch-manipulation"
+          className="w-full py-2.5 bg-accent-fill hover:bg-accent-fill-hover disabled:bg-raised text-on-accent text-sm font-medium rounded-lg transition-colors touch-manipulation"
         >
           {creating ? <Spinner context="link" /> : "Make link"}
         </button>
         {error && (
-          <p role="alert" className="text-[11px] text-red-400 mt-2 text-center">{error}</p>
+          <p role="alert" className="text-[11px] text-danger mt-2 text-center">{error}</p>
         )}
-        <p className="text-[11px] text-neutral-400 mt-2 text-center">
+        <p className="text-[11px] text-muted mt-2 text-center">
           {copied("new") ? "Copied to clipboard" : "Auto-copied to clipboard on creation"}
         </p>
       </div>
 
       {adminKey && (
-        <div className="border-t border-neutral-800 pt-4 mt-4">
-          <h3 className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 mb-2">
+        <div className="border-t border-line pt-4 mt-4">
+          <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted mb-2">
             For developers and AI agents
           </h3>
-          <label className="block text-xs text-neutral-400 mb-1.5">Admin key</label>
+          <label className="block text-xs text-muted mb-1.5">Admin key</label>
           <div className="flex gap-1.5">
             <input
               type="text"
               readOnly
               value={adminKeyRevealed ? adminKey : `adm_${"•".repeat(24)}`}
               onFocus={(e) => e.currentTarget.blur()}
-              className="flex-1 min-w-0 bg-neutral-900 border border-neutral-800 rounded-lg px-2.5 py-1.5 text-xs font-mono text-neutral-400 truncate focus:outline-none"
+              className="flex-1 min-w-0 bg-surface border border-line rounded-lg px-2.5 py-1.5 text-xs font-mono text-muted truncate focus:outline-none"
             />
             <button
               onClick={() => setAdminKeyRevealed((v) => !v)}
@@ -402,14 +402,14 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
               {copyLabel("admin-key", "Copy")}
             </button>
           </div>
-          <p className="text-[11px] text-neutral-400 leading-relaxed mt-2">
+          <p className="text-[11px] text-muted leading-relaxed mt-2">
             Use this key with the mdshare npm package (npx -y mdshare-mcp). Never paste it into a chat.{" "}
-            <span className="text-amber-500/80">Full control</span> — anyone with this key can edit or delete the document. Don&apos;t paste it into public chats.{" "}
+            <span className="text-warn-strong/80">Full control</span> — anyone with this key can edit or delete the document. Don&apos;t paste it into public chats.{" "}
             <a
               href="/share-markdown-with-ai"
               target="_blank"
               rel="noreferrer"
-              className="text-indigo-400 hover:text-indigo-300 underline underline-offset-2"
+              className="text-accent hover:text-accent-hover underline underline-offset-2"
             >
               How to use →
             </a>

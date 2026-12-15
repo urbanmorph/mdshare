@@ -181,17 +181,17 @@ export function DocumentView({ document: doc, permission, tokenKey }: DocumentVi
       {sync.conflictDraft !== null && <ConflictBanner draft={sync.conflictDraft} onDismiss={sync.dismissConflict} />}
 
       {/* Mobile title bar */}
-      <div className="sm:hidden px-3 py-1.5 border-b border-neutral-800 bg-neutral-950">
-        <span className="text-xs text-neutral-400 truncate block">{currentTitle}</span>
+      <div className="sm:hidden px-3 py-1.5 border-b border-line bg-canvas">
+        <span className="text-xs text-muted truncate block">{currentTitle}</span>
       </div>
 
       {/* Bar for view and comment links */}
       {!editable && (
-        <div className="flex items-center justify-between px-3 sm:px-5 py-2 bg-neutral-950 border-b border-neutral-800 text-xs text-neutral-400">
+        <div className="flex items-center justify-between px-3 sm:px-5 py-2 bg-canvas border-b border-line text-xs text-muted">
           <span>{permission === "comment" ? "Comment only. Select text to comment on it." : "View only"}</span>
           <button
             onClick={toggleLightEditor}
-            className="px-2 py-1 rounded text-neutral-400 hover:bg-neutral-800 transition-colors"
+            className="px-2 py-1 rounded text-muted hover:bg-raised transition-colors"
             title="Light theme"
             aria-label="Light theme"
             aria-pressed={lightEditor}
@@ -238,7 +238,7 @@ export function DocumentView({ document: doc, permission, tokenKey }: DocumentVi
         {/* Backdrop on mobile */}
         {openPanel && (
           <div
-            className="fixed inset-0 bg-black/40 z-30 lg:hidden"
+            className="fixed inset-0 bg-scrim/40 z-30 lg:hidden"
             onClick={() => setOpenPanel(null)}
           />
         )}
@@ -253,21 +253,21 @@ export function DocumentView({ document: doc, permission, tokenKey }: DocumentVi
             fixed right-0 top-0 bottom-0 z-40
             lg:relative lg:z-auto
             w-[85vw] sm:w-80 lg:w-80
-            bg-neutral-950 border-l border-neutral-800
+            bg-canvas border-l border-line
             transform transition-transform duration-200 ease-out
             ${openPanel ? "translate-x-0" : "translate-x-full lg:hidden"}
             flex flex-col
           `}
         >
           {/* Panel header with close button */}
-          <div className="flex items-center justify-between px-4 py-3 border-b border-neutral-800 lg:hidden">
-            <h2 className="text-sm font-semibold text-neutral-300">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-line lg:hidden">
+            <h2 className="text-sm font-semibold text-fg-soft">
               {openPanel === "comments" ? "Comments" : "Share links"}
             </h2>
             <button
               onClick={() => setOpenPanel(null)}
               aria-label="Close panel"
-              className="p-2.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-400 transition-colors touch-manipulation"
+              className="p-2.5 rounded-lg bg-raised hover:bg-raised-hover text-muted transition-colors touch-manipulation"
             >
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />

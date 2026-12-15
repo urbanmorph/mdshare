@@ -42,7 +42,7 @@ export function editorExtensions({ editable }: { editable: boolean }) {
     }),
     Link.configure({
       openOnClick: !editable,
-      HTMLAttributes: { class: "text-indigo-400 underline" },
+      HTMLAttributes: { class: "text-accent underline" },
     }),
     // Inline so `text ![x](url) text` survives as well as images on their own line.
     ImageWithReason.configure({ inline: true }),

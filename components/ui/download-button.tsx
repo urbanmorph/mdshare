@@ -27,7 +27,7 @@ export function DownloadButton({ content, title }: DownloadButtonProps) {
       {/* Mobile: share button only */}
       <button
         onClick={handleShare}
-        className="p-2 bg-indigo-900/30 hover:bg-indigo-900/50 text-indigo-400 border border-indigo-800 rounded-lg transition-colors touch-manipulation sm:hidden"
+        className="p-2 bg-accent-tint-strong/30 hover:bg-accent-tint-strong/50 text-accent border border-accent-tint-line rounded-lg transition-colors touch-manipulation sm:hidden"
         title="Share"
         aria-label="Share this page"
       >
@@ -38,7 +38,7 @@ export function DownloadButton({ content, title }: DownloadButtonProps) {
       {/* Desktop: download button only */}
       <button
         onClick={() => downloadMarkdown(content, title)}
-        className="hidden sm:flex p-2 sm:px-3 sm:py-1.5 bg-green-900/30 hover:bg-green-900/50 text-green-400 border border-green-800 rounded-lg transition-colors touch-manipulation items-center"
+        className="hidden sm:flex p-2 sm:px-3 sm:py-1.5 bg-success-tint/30 hover:bg-success-tint/50 text-success border border-success-line rounded-lg transition-colors touch-manipulation items-center"
         title="Download .md"
         aria-label="Download as markdown"
       >

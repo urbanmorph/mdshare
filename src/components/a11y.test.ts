@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { contrast } from "../../lib/test-theme-tokens.ts";
 
 // Static checks for the accessibility failures Lighthouse found on the home and
 // document pages. They read the component source, like DocumentView.test.ts.
@@ -19,44 +20,22 @@ const DOCUMENT_PAGE = [
 ];
 const HOME_PAGE = ["src/components/Home.tsx", "src/components/RecentSync.tsx"];
 
-// Tailwind v4 neutral scale (sRGB fallbacks) and the page background (--background).
-const NEUTRAL: Record<number, string> = { 300: "#d4d4d4", 400: "#a3a3a3", 500: "#737373", 600: "#525252" };
-const PAGE_BG = "#0a0a0a";
-const PANEL_BG = "#171717"; // neutral-900, used for cards and kbd
-
-function luminance(hex: string): number {
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-function contrast(a: string, b: string): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
-}
-
-test("neutral-400 is the darkest neutral that passes 4.5:1 for small text on the dark UI", () => {
-  for (const bg of [PAGE_BG, PANEL_BG]) assert.ok(contrast(NEUTRAL[400], bg) >= 4.5, `400 on ${bg}`);
-  assert.ok(contrast(NEUTRAL[500], PAGE_BG) < 4.5, "500 fails, so 400 is the smallest change");
-});
-
-test("small text on the home and document pages does not use neutral-500/600", () => {
+test("small text on the home and document pages does not use the subtle or faint tokens", () => {
   // Base text colour only: hover:, disabled: and placeholder- variants are not checked by axe
   // or are lighter-on-hover states.
-  const dim = /(?<![\w:-])text-neutral-(500|600)\b/g;
+  const dim = /(?<![\w:-])text-(subtle|faint)(?![\w-])/g;
   for (const file of [...DOCUMENT_PAGE, ...HOME_PAGE]) {
     const lines = read(file).split("\n");
     const hits = lines.flatMap((l, i) => (l.match(dim) ? [`${file}:${i + 1}: ${l.trim()}`] : []));
-    assert.deepEqual(hits, [], "fails 4.5:1 on the dark background; use text-neutral-400");
+    assert.deepEqual(hits, [], "fails 4.5:1 on the dark background; use text-muted");
   }
 });
 
-test("hover states stay lighter than the neutral-400 base", () => {
-  // The base (on the element or inherited from its parent) is now neutral-400 at the darkest,
-  // so a hover of 400 or darker would show no change.
+test("hover states stay lighter than the muted base", () => {
+  // The base (on the element or inherited from its parent) is muted at the darkest,
+  // so a hover of muted or darker would show no change.
   for (const file of [...DOCUMENT_PAGE, ...HOME_PAGE]) {
-    assert.doesNotMatch(read(file), /hover:text-neutral-(400|500|600)\b/, file);
+    assert.doesNotMatch(read(file), /hover:text-(muted|subtle|faint)(?![\w-])/, file);
   }
 });
 
