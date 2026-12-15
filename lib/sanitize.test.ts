@@ -83,3 +83,23 @@ test("image counting follows the same rule as the reader's box (a site path show
   assert.equal((await sanitizeMarkdownReport("![logo](/favicon.svg)")).imagesNotShown, 0);
   assert.equal((await sanitizeMarkdownReport("![me](/Users/me/a.png)")).imagesNotShown, 1);
 });
+
+// A raw HTML block between paragraphs used to become an empty text node at the top level; the
+// markdown writer then joined the whole document into one paragraph ("# A", "B", "<!-- x -->", "C"
+// became "# ABC"). Every upload and save runs this, so the structure was lost on save.
+test("removing a raw HTML block keeps the rest of the document's blocks", async () => {
+  const blocks = ["<!-- a note -->", "<div>x</div>", "<script>alert(1)</script>", "<style>p{}</style>", "<iframe src=x></iframe>", '<p onclick="x">hi</p>'];
+  for (const html of blocks) {
+    const out = await sanitizeMarkdown(`# Title\n\nFirst paragraph.\n\n${html}\n\n- item one\n- item two\n\nLast paragraph.\n`);
+    assert.equal(out, "# Title\n\nFirst paragraph.\n\n* item one\n* item two\n\nLast paragraph.\n", html);
+  }
+});
+
+test("raw HTML inside a paragraph is removed and the paragraph stays one paragraph", async () => {
+  assert.equal(await sanitizeMarkdown("# A\n\nSome <b>bold</b> text.\n\nNext.\n"), "# A\n\nSome bold text.\n\nNext.\n");
+});
+
+test("a details block keeps the markdown inside it", async () => {
+  const out = await sanitizeMarkdown("# A\n\n<details><summary>More</summary>\n\nHidden **text**.\n\n</details>\n\nAfter.\n");
+  assert.equal(out, "# A\n\nHidden **text**.\n\nAfter.\n");
+});

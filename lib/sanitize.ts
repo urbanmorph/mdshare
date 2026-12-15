@@ -195,13 +195,14 @@ function sanitizeNode(node: Node, depth: number, seen: { imagesNotShown: number 
     }
   }
 
-  // Strip raw HTML nodes (before the depth guard too: an html node has no children to clear)
-  if (node.type === "html") {
-    seen.imagesNotShown += ((node as { value?: string }).value ?? "").match(IMG_TAG)?.length ?? 0;
-    // Replace HTML node with empty text
-    (node as { type: string; value?: string }).type = "text";
-    (node as { value?: string }).value = "";
-    return;
+  // Strip raw HTML: drop html nodes from their parent (before the depth guard too). An empty text
+  // node left in their place at the top level made the writer join every block into one paragraph.
+  if ("children" in node && Array.isArray((node as Root).children)) {
+    (node as Root).children = (node as Root).children.filter((child) => {
+      if (child.type !== "html") return true;
+      seen.imagesNotShown += ((child as { value?: string }).value ?? "").match(IMG_TAG)?.length ?? 0;
+      return false;
+    });
   }
 
   // Enforce nesting depth
