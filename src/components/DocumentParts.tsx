@@ -11,7 +11,7 @@ import type { WSStatus } from "../../lib/use-document-ws";
 export type Panel = "comments" | "links";
 
 const panelButton = (open: boolean) =>
-  `p-2 sm:px-3 sm:py-1.5 rounded-lg text-xs transition-colors ${
+  `tap inline-flex items-center justify-center p-2 sm:px-3 sm:py-1.5 rounded-lg text-xs transition-colors ${
     open ? "bg-accent-fill text-on-accent" : "bg-raised hover:bg-raised-hover text-muted"
   }`;
 
@@ -39,7 +39,7 @@ export function DocumentHeader({
   return (
     <header className="flex items-center justify-between px-3 sm:px-5 py-2.5 sm:py-3 border-b border-line bg-canvas gap-2">
       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-        <a href="/" className="text-base font-bold text-fg-strong shrink-0">
+        <a href="/" className="tap inline-flex items-center text-base font-bold text-fg-strong shrink-0">
           md<span className="text-accent">share</span>
         </a>
         <span className="text-ghost hidden sm:inline" aria-hidden="true">/</span>
@@ -243,7 +243,7 @@ function DisplayNameEditor({ name, onChangeName }: { name: string; onChangeName:
         setDraft(name);
         setEditing(true);
       }}
-      className="shrink-0 min-h-6 px-1 text-accent hover:text-accent-hover transition-colors truncate max-w-[120px] sm:max-w-[150px] text-xs"
+      className="tap shrink-0 px-1 text-accent hover:text-accent-hover transition-colors truncate max-w-[120px] sm:max-w-[150px] text-xs"
       title="Change your display name"
     >
       {name === "Anonymous" ? "Set name" : name}

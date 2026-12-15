@@ -1,5 +1,6 @@
 
 import { useState, useEffect, useRef } from "react";
+import { BUTTON_TONE } from "../../lib/button-tones";
 import { Spinner } from "@/components/ui/spinner";
 import { Badge } from "@/components/ui/badge";
 import { apiUrl } from "@/lib/api-url";
@@ -232,7 +233,7 @@ export function CommentSidebar({
           <button
             onClick={postComment}
             disabled={posting || !newComment.trim()}
-            className="w-full py-2.5 bg-accent-fill hover:bg-accent-fill-hover disabled:bg-raised disabled:text-faint text-on-accent text-sm font-medium rounded-lg transition-colors touch-manipulation"
+            className={`w-full py-2.5 disabled:bg-raised disabled:text-faint text-sm font-medium rounded-lg transition-colors touch-manipulation ${BUTTON_TONE.primary}`}
           >
             {posting ? <><Spinner context="comment" /></> : "Post comment"}
           </button>
@@ -389,7 +390,7 @@ export function CommentSidebar({
                       <button
                         onClick={() => postReply(comment.id)}
                         disabled={posting || !replyText.trim()}
-                        className="px-3 py-1.5 bg-accent-fill hover:bg-accent-fill-hover disabled:bg-raised disabled:text-faint text-on-accent text-xs rounded-lg transition-colors touch-manipulation"
+                        className={`px-3 py-1.5 disabled:bg-raised disabled:text-faint text-xs rounded-lg transition-colors touch-manipulation ${BUTTON_TONE.primary}`}
                       >
                         {posting ? "..." : "Reply"}
                       </button>

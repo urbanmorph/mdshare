@@ -55,11 +55,14 @@ test("the header links the main pages and marks the current one", () => {
   assert.match(src, />\s*New document\s*</, "a New document link");
 });
 
-test("on a phone the header links go into a menu that needs no script", () => {
+test("on a phone the header links go into a menu that opens without a script", () => {
   const src = read(HEADER);
   assert.match(src, /<details[\s>]/);
   assert.match(src, /<summary[^>]*>[\s\S]*?Menu[\s\S]*?<\/summary>/);
-  assert.doesNotMatch(src, /<script[\s>]/, "static pages ship no script for the header");
+  // the one script only closes the menu (Escape, a tap outside, a chosen link)
+  const scripts = [...src.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  assert.equal(scripts.length, 1);
+  assert.doesNotMatch(scripts[0], /setAttribute\("open"|\.open = true/, "the script never opens the menu");
 });
 
 test("the footer links privacy, GitHub and the pages that are not in the header", () => {
@@ -82,10 +85,11 @@ test("header and footer links are at least 24 px high", () => {
     assert.ok(tags.length > 0, file);
     for (const tag of tags) {
       // A link sets min-h-* itself, or uses the file's LINK class (checked below).
-      assert.match(tag, /\bmin-h-(6|7|8|9|10|11|12)\b|\{LINK\}/, `${file}: ${tag}`);
+      // tap gives 24 px for a mouse and 44 px for a finger
+      assert.match(tag, /\bmin-h-(6|7|8|9|10|11|12)\b|\btap\b|\{LINK\}/, `${file}: ${tag}`);
     }
     const shared = src.match(/const LINK = "([^"]*)"/)?.[1];
-    if (/\{LINK\}/.test(src)) assert.match(shared ?? "", /\bmin-h-(6|7|8|9|10|11|12)\b/, `${file}: LINK`);
+    if (/\{LINK\}/.test(src)) assert.match(shared ?? "", /\bmin-h-(6|7|8|9|10|11|12)\b|\btap\b/, `${file}: LINK`);
   }
 });
 

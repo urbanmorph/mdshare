@@ -1,5 +1,6 @@
 ---
 import ContentPage from "../layouts/ContentPage.astro";
+import LinkButton from "../components/LinkButton.astro";
 
 export const prerender = true;
 ---
@@ -16,18 +17,8 @@ export const prerender = true;
       The link may be mistyped or revoked, or the document expired. Ask the person who shared it for a new link.
     </p>
     <div class="flex flex-wrap justify-center gap-3">
-      <a
-        href="/"
-        class="inline-block px-5 py-2.5 bg-accent-fill hover:bg-accent-fill-hover text-on-accent text-sm font-medium rounded-lg transition-colors"
-      >
-        Make a new document
-      </a>
-      <a
-        href="/about"
-        class="inline-block px-5 py-2.5 bg-surface hover:bg-raised border border-line text-fg-soft text-sm font-medium rounded-lg transition-colors"
-      >
-        What is mdshare?
-      </a>
+      <LinkButton href="/">Make a new document</LinkButton>
+      <LinkButton href="/about" tone="secondary">What is mdshare?</LinkButton>
     </div>
   </div>
 </ContentPage>

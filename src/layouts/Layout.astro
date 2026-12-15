@@ -60,8 +60,9 @@ const ogImage = Astro.props.ogImage ?? `${siteUrl}/og.png?v=2`;
 
     <!-- Fonts: Geist is self-hosted (public/fonts + globals.css @font-face), so
          the UI font never triggers a third-party request. -->
-    <link rel="preload" href="/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/fonts/GeistMono-Variable.woff2" as="font" type="font/woff2" crossorigin />
+    <!-- Only the Latin subset of Geist (33 KB). Geist Mono is for code and loads when used: a
+         second preload competed with the CSS on slow phones. -->
+    <link rel="preload" href="/fonts/Geist-Latin.woff2" as="font" type="font/woff2" crossorigin />
     {/* Non-Latin document content renders in the reader's system fonts (see the
         --font-sans stack in globals.css) — no third-party web font is ever requested. */}
 

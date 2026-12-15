@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect } from "react";
+import { BUTTON_TONE } from "../../lib/button-tones";
 import { Spinner } from "@/components/ui/spinner";
 import { apiUrl } from "@/lib/api-url";
 import { PermissionBadge } from "@/components/ui/badge";
@@ -361,7 +362,7 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
         <button
           onClick={createLink}
           disabled={creating}
-          className="w-full py-2.5 bg-accent-fill hover:bg-accent-fill-hover disabled:bg-raised text-on-accent text-sm font-medium rounded-lg transition-colors touch-manipulation"
+          className={`w-full py-2.5 disabled:bg-raised text-sm font-medium rounded-lg transition-colors touch-manipulation ${BUTTON_TONE.primary}`}
         >
           {creating ? <Spinner context="link" /> : "Make link"}
         </button>

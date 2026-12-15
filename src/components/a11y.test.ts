@@ -150,7 +150,7 @@ test("the home page: the file picker is a button, the paste box has a name, the 
 
 test("Copy buttons are solid buttons, easy to see (agent rooms, the invite, the app picker)", () => {
   const src = read("components/ui/copy-button.tsx");
-  assert.match(src, /bg-accent-fill hover:bg-accent-fill-hover text-on-accent/);
+  assert.match(src, /BUTTON_TONE\.primary/, "the solid orange of every main button");
   assert.match(src, /bg-success-fill text-success-ink/, "a green Copied state");
 });
 
@@ -168,7 +168,8 @@ test("the icon-only More button has an aria-label, and its items have visible na
 test("the Set name button is at least 24px high", () => {
   const src = read("src/components/DocumentParts.tsx");
   const editor = src.slice(src.indexOf("function DisplayNameEditor"));
-  assert.match(editor, /min-h-6\b/);
+  // tap: 24 px for a mouse, 44 px for a finger
+  assert.match(editor, /\btap\b/);
 });
 
 // Editor and code colours in both modes are checked in src/styles/theme-modes.test.ts.

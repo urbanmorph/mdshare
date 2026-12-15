@@ -109,7 +109,7 @@ export function DocumentMenu({ content, title, permission, onOpenLinks }: Docume
         aria-controls={open ? menuId : undefined}
         aria-label="More"
         title="More"
-        className="p-2.5 rounded-lg text-muted hover:text-fg-soft hover:bg-raised transition-colors touch-manipulation"
+        className="tap inline-flex items-center justify-center p-2.5 rounded-lg text-muted hover:text-fg-soft hover:bg-raised transition-colors touch-manipulation"
       >
         <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="5" cy="12" r="2" />

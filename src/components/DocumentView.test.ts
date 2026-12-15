@@ -72,12 +72,10 @@ test("the viewer uses the server's HTML and loads the parser only for a changed 
 test("fonts don't swap after the first paint (the swap delayed the largest content to 3.1 s on a slow phone)", () => {
   const css = readFileSync(resolve(ROOT, "src/styles/globals.css"), "utf8");
   const faces = [...css.matchAll(/@font-face \{[^}]*\}/g)].map((m) => m[0]);
-  assert.equal(faces.length, 2);
+  assert.equal(faces.length, 4, "Geist and Geist Mono, each a Latin subset and the full file");
   for (const f of faces) assert.match(f, /font-display: optional;/);
   const layout = readFileSync(resolve(ROOT, "src/layouts/Layout.astro"), "utf8");
-  for (const font of ["Geist-Variable.woff2", "GeistMono-Variable.woff2"]) {
-    assert.match(layout, new RegExp(`<link rel="preload" href="/fonts/${font.replace(".", "\\.")}" as="font"`), font);
-  }
+  assert.match(layout, /<link rel="preload" href="\/fonts\/Geist-Latin\.woff2" as="font"/);
 });
 
 test("the editor renders on its first pass, so the column never collapses", () => {

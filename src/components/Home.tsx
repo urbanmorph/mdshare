@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useEffect, useSyncExternalStore } from "react";
+import { BUTTON_TONE } from "../../lib/button-tones";
 import { Spinner } from "../../components/ui/spinner";
 import { getRecentDocsSnapshot, getServerRecentDocs, subscribeRecentDocs } from "../../lib/recent-docs";
 import { RecentSync } from "./RecentSync";
@@ -162,7 +163,7 @@ export default function Home() {
                   className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors min-w-[72px] ${
                     copied("url")
                       ? "bg-success-fill text-success-ink"
-                      : "bg-accent-fill hover:bg-accent-fill-hover text-on-accent"
+                      : BUTTON_TONE.primary
                   }`}
                 >
                   {copyLabel("url", "Copy")}
@@ -206,7 +207,7 @@ export default function Home() {
 
             <a
               href={result.admin_url}
-              className="block w-full text-center py-3 bg-accent-fill hover:bg-accent-fill-hover text-on-accent font-medium rounded-lg transition-colors"
+              className={`block w-full text-center py-3 font-medium rounded-lg transition-colors ${BUTTON_TONE.primary}`}
             >
               Open document
             </a>
@@ -285,7 +286,7 @@ export default function Home() {
             onClick={handleCreate}
             disabled={loading || !content.trim()}
             aria-describedby={content.trim() ? undefined : "create-hint"}
-            className="min-h-11 px-5 rounded-xl bg-accent-fill hover:bg-accent-fill-hover disabled:bg-raised disabled:text-muted text-on-accent text-sm font-medium transition-colors"
+            className={`min-h-11 px-5 rounded-xl disabled:bg-raised disabled:text-muted text-sm font-medium transition-colors ${BUTTON_TONE.primary}`}
           >
             {loading ? <Spinner context="upload" /> : "Create share links"}
           </button>
@@ -318,7 +319,7 @@ export default function Home() {
               <a
                 key={`${doc.id}-${doc.key}`}
                 href={apiUrl(`/d/${encodeURIComponent(doc.id)}`, doc.key)}
-                className="flex items-center justify-between px-3 py-2 rounded-lg bg-surface/50 hover:bg-raised/50 transition-colors group"
+                className="tap flex items-center justify-between px-3 py-2 rounded-lg bg-surface/50 hover:bg-raised/50 transition-colors group"
               >
                 <span className="text-sm text-fg-soft group-hover:text-fg-strong truncate">
                   {doc.title}
@@ -331,7 +332,7 @@ export default function Home() {
             <button
               type="button"
               onClick={() => setShowAllRecent((v) => !v)}
-              className="mt-2 min-h-6 text-xs text-muted hover:text-fg-soft transition-colors"
+              className="tap mt-2 text-xs text-muted hover:text-fg-soft transition-colors"
             >
               {showAllRecent ? "Show fewer" : `Show all ${recentDocs.length}`}
             </button>
