@@ -40,8 +40,8 @@ if (notFound) {
   return new Response(`Not found. ${LINK_GONE}`, { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
 }
 
-const title = `${doc!.title || "Untitled"} — mdshare`;
-const description = `${doc!.title || "Untitled"} — shared via mdshare`;
+const title = `${doc!.title || "Untitled"} | mdshare`;
+const description = `${doc!.title || "Untitled"}, shared via mdshare`;
 const loc = detectScript(doc!.content || doc!.title || "");
 
 // The document's HTML, rendered here so a reader sees the text before any script runs and never

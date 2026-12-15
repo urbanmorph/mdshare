@@ -25,7 +25,7 @@ const MODES: { value: ModeChoice; label: string }[] = [
 async function shareLink(url: string, title: string): Promise<boolean> {
   if (navigator.share) {
     try {
-      await navigator.share({ title: `${title} — mdshare`, text: title, url });
+      await navigator.share({ title: `${title} | mdshare`, text: title, url });
       return false;
     } catch {
       // The share sheet was dismissed: copy the link instead.

@@ -29,19 +29,19 @@ test("only the passing statuses settle back to Ready", () => {
 test("two flashes within the delay still restore the original title", () => {
   mock.timers.enable({ apis: ["setTimeout"] });
   try {
-    const doc = { title: "Notes — mdshare" };
+    const doc = { title: "Notes | mdshare" };
     const flasher = createTitleFlasher(doc, 3000);
     flasher.flash();
-    assert.equal(doc.title, "Updated — Notes — mdshare");
+    assert.equal(doc.title, "Updated: Notes | mdshare");
     mock.timers.tick(1000);
     flasher.flash();
     mock.timers.tick(3000);
-    assert.equal(doc.title, "Notes — mdshare");
+    assert.equal(doc.title, "Notes | mdshare");
     flasher.flash();
     flasher.dispose();
-    assert.equal(doc.title, "Notes — mdshare", "dispose restores and cancels");
+    assert.equal(doc.title, "Notes | mdshare", "dispose restores and cancels");
     mock.timers.tick(5000);
-    assert.equal(doc.title, "Notes — mdshare");
+    assert.equal(doc.title, "Notes | mdshare");
   } finally {
     mock.timers.reset();
   }

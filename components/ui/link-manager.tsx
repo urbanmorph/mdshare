@@ -396,7 +396,7 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
           </div>
           <p className="text-[11px] text-muted leading-relaxed mt-2">
             Use this key with the mdshare npm package (npx -y mdshare-mcp). Never paste it into a chat.{" "}
-            <span className="text-warn-strong/80">Full control</span> — anyone with this key can edit or delete the document.{" "}
+            <span className="text-warn-strong/80">Full control:</span> anyone with this key can edit or delete the document.{" "}
             <a
               href="/share-markdown-with-ai"
               target="_blank"

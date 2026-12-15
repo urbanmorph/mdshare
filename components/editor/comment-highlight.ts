@@ -44,7 +44,7 @@ function buildTextMap(doc: ProsemirrorNode): { text: string; positions: number[]
       // Insert a space between blocks so "end of paragraph" + "start of next"
       // doesn't accidentally concatenate words
       chars.push(" ");
-      positions.push(-1); // sentinel — not a real position
+      positions.push(-1); // sentinel: not a real position
     }
   });
 

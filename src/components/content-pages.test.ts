@@ -139,3 +139,20 @@ test("the About page tells the stories as the posts did, with no em dashes", () 
   assert.doesNotMatch(body, /earn its place|The rule/);
   assert.match(body, /What it means for you/);
 });
+
+test("no em dashes anywhere a reader sees: pages, components, titles, llms.txt, mcp.json", async () => {
+  const { readdirSync, statSync } = await import("node:fs");
+  const walk = (dir: string): string[] =>
+    readdirSync(resolve(ROOT, dir)).flatMap((f) => {
+      const p = `${dir}/${f}`;
+      return statSync(resolve(ROOT, p)).isDirectory() ? walk(p) : [p];
+    });
+  const files = [...walk("src/pages"), ...walk("src/components"), ...walk("src/layouts"), ...walk("components"),
+    "public/llms.txt", "public/.well-known/mcp.json", "lib/title-flash.ts", "lib/faq.ts", "lib/docs-content.ts"]
+    .filter((f) => /\.(astro|tsx?|txt|json)$/.test(f) && !f.includes(".test."));
+  const found = files.flatMap((f) =>
+    read(f).split("\n").flatMap((line, i) =>
+      // a comment is for us, not the reader
+      line.includes("—") && !/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(line) ? [`${f}:${i + 1}`] : []));
+  assert.deepEqual(found, []);
+});

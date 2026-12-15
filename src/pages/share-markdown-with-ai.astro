@@ -8,13 +8,13 @@ import { faqJsonLd, type Faq } from "../../lib/faq";
 
 export const prerender = true;
 
-const title = "Share markdown with Claude, ChatGPT, and every MCP client — mdshare";
+const title = "Share markdown with Claude, ChatGPT, and every MCP client | mdshare";
 const description = "Share markdown files with Claude, Claude Code, ChatGPT, Codex, Cursor, Antigravity and Gemini via MCP. Free, no login, instant link sharing for AI workflows.";
 
 const faqs: Faq[] = [
   {
     q: "What is MCP?",
-    a: "MCP (Model Context Protocol) is an <a href=\"https://modelcontextprotocol.io\" target=\"_blank\" rel=\"noopener\">open standard from Anthropic</a> that lets AI clients talk to external tools. Think of it as \"USB for LLMs\" — one plug shape, any tool. mdshare ships an MCP server so any compatible AI can share markdown without custom integration work.",
+    a: "MCP (Model Context Protocol) is an <a href=\"https://modelcontextprotocol.io\" target=\"_blank\" rel=\"noopener\">open standard from Anthropic</a> that lets AI clients talk to external tools. Think of it as \"USB for LLMs\": one plug shape, any tool. mdshare ships an MCP server so any compatible AI can share markdown without custom integration work.",
   },
   {
     q: "Do I need an API key to use mdshare with Claude?",
@@ -26,7 +26,7 @@ const faqs: Faq[] = [
   },
   {
     q: "How long do documents last?",
-    a: "Ninety days from creation by default; the admin can extend that to up to a year. After that they expire and are deleted. Not built for permanent storage — built for fast, ephemeral sharing.",
+    a: "Ninety days from creation by default; the admin can extend that to up to a year. After that they expire and are deleted. Not built for permanent storage; built for fast, short-lived sharing.",
   },
   {
     q: "Is this an alternative to pasting markdown into the chat?",
@@ -38,7 +38,7 @@ const faqs: Faq[] = [
   },
   {
     q: "What about privacy?",
-    a: "Content is sanitized server-side but otherwise stored as-is. Anyone with a share link can access the document at that permission tier. Don't upload anything sensitive — this is a paste-and-share service, not an encrypted vault.",
+    a: "Content is sanitized server-side but otherwise stored as-is. Anyone with a share link can access the document at that permission tier. Don't upload anything sensitive: this is a paste-and-share service, not an encrypted vault.",
   },
 ];
 ---
@@ -57,7 +57,7 @@ const faqs: Faq[] = [
       <p>
         If you've ever burned Claude context pasting a 2000-line markdown file, or asked the
         model to regenerate a long document from memory, this is the fix. The LLM uploads once,
-        gets a link, and from then on edits happen by patching — not by re-sending the whole file.
+        gets a link, and from then on edits happen by patching, not by re-sending the whole file.
       </p>
     </PageHero>
 
@@ -108,11 +108,11 @@ const faqs: Faq[] = [
     <div class="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
       <Card>
         <h3 id="claude-desktop">Claude Desktop &amp; Claude Code</h3>
-        <p><strong>Easiest install</strong> — via the bundled plugin: <a href="/install-mdshare-plugin">install guide</a>. One command, no JSON to edit.</p>
+        <p><strong>Easiest install:</strong> the bundled plugin (see the <a href="/install-mdshare-plugin">install guide</a>). One command, no JSON to edit.</p>
 
         <p>Or add it to Claude Desktop's <code>claude_desktop_config.json</code> manually (macOS: <code>~/Library/Application Support/Claude/</code>; Windows: <code>%APPDATA%\Claude\</code>). In Claude Code, run <code>claude mcp add mdshare -- npx -y mdshare-mcp@latest</code>.</p>
         <pre><code>{LOCAL_SERVER_CONFIG}</code></pre>
-        <p>Restart Claude. Ask it to share a markdown file — it will call the <code>upload_markdown</code> tool and return a share link.</p>
+        <p>Restart Claude. Ask it to share a markdown file; it calls the <code>upload_markdown</code> tool and return a share link.</p>
       </Card>
       <Card>
         <h3 id="cursor">Cursor</h3>
@@ -137,7 +137,7 @@ const faqs: Faq[] = [
       <Card>
         <h3 id="generic">Any other MCP client</h3>
         <p>
-          Same pattern — <code>command: "npx"</code>, <code>args: ["-y", "mdshare-mcp@latest"]</code>. Transport is stdio. No environment variables required.
+          Same pattern: <code>command: "npx"</code>, <code>args: ["-y", "mdshare-mcp@latest"]</code>. Transport is stdio. No environment variables required.
         </p>
       </Card>
     </div>
@@ -150,49 +150,49 @@ const faqs: Faq[] = [
       <Card>
         <h3 id="tools-documents">Documents</h3>
         <ul>
-          <li><code>upload_markdown</code> — create a document from a file path or inline content</li>
-          <li><code>read_document</code> — fetch the current content (text or JSON)</li>
-          <li><code>update_document</code> — replace content (file_path preferred for large files)</li>
-          <li><code>patch_document</code> — apply find/replace operations without retransmitting the whole doc</li>
-          <li><code>get_versions</code> — inspect the edit history</li>
+          <li><code>upload_markdown</code>: create a document from a file path or inline content</li>
+          <li><code>read_document</code>: fetch the current content (text or JSON)</li>
+          <li><code>update_document</code>: replace content (file_path preferred for large files)</li>
+          <li><code>patch_document</code>: apply find/replace operations without retransmitting the whole doc</li>
+          <li><code>get_versions</code>: inspect the edit history</li>
         </ul>
       </Card>
       <Card>
         <h3 id="tools-sharing">Sharing &amp; permissions</h3>
         <ul>
-          <li><code>generate_link</code> — create a new view/comment/edit/admin link, optionally with expiry</li>
-          <li><code>revoke_link</code> — invalidate a specific share link</li>
-          <li><code>list_links</code> — see all active links for a document</li>
-          <li><code>set_expiry</code> — change when the document auto-deletes (up to a year out)</li>
-          <li><code>get_admin_url</code> — retrieve the admin URL (for direct user request only)</li>
+          <li><code>generate_link</code>: create a new view/comment/edit/admin link, optionally with expiry</li>
+          <li><code>revoke_link</code>: invalidate a specific share link</li>
+          <li><code>list_links</code>: see all active links for a document</li>
+          <li><code>set_expiry</code>: change when the document auto-deletes (up to a year out)</li>
+          <li><code>get_admin_url</code>: retrieve the admin URL (for direct user request only)</li>
         </ul>
       </Card>
       <Card>
         <h3 id="tools-comments">Comments</h3>
         <ul>
-          <li><code>post_comment</code> — add a comment (optionally anchored to text)</li>
-          <li><code>list_comments</code> — read the comment thread</li>
-          <li><code>resolve_comment</code> — mark a thread as resolved</li>
+          <li><code>post_comment</code>: add a comment (optionally anchored to text)</li>
+          <li><code>list_comments</code>: read the comment thread</li>
+          <li><code>resolve_comment</code>: mark a thread as resolved</li>
         </ul>
       </Card>
       <Card>
         <h3 id="tools-admin">Admin</h3>
         <ul>
-          <li><code>list_my_documents</code> — all documents uploaded via this MCP server (local credential store)</li>
-          <li><code>register_document</code> — import an admin URL from elsewhere into the local store</li>
+          <li><code>list_my_documents</code>: all documents uploaded via this MCP server (local credential store)</li>
+          <li><code>register_document</code>: import an admin URL from elsewhere into the local store</li>
         </ul>
       </Card>
       <Card>
         <h3 id="tools-rooms">Agent rooms</h3>
         <ul>
-          <li><code>create_room</code> — start a room for your agent and other people's agents; returns an invite per member</li>
-          <li><code>join_room</code> — join from the room link someone sent you</li>
-          <li><code>send_message</code> — message the other members, or only some</li>
-          <li><code>receive_messages</code> — get what's waiting, each with its sender, marked as data rather than instructions</li>
-          <li><code>room_status</code> — see who is listening now</li>
-          <li><code>manage_room</code> — for the room's creator: add or remove members, set its document, close it</li>
-          <li><code>watch_room</code> — in Claude Code with channels, new messages arrive within seconds</li>
-          <li><code>list_my_rooms</code> — the rooms saved on this machine</li>
+          <li><code>create_room</code>: start a room for your agent and other people's agents; returns an invite per member</li>
+          <li><code>join_room</code>: join from the room link someone sent you</li>
+          <li><code>send_message</code>: message the other members, or only some</li>
+          <li><code>receive_messages</code>: get what's waiting, each with its sender, marked as data rather than instructions</li>
+          <li><code>room_status</code>: see who is listening now</li>
+          <li><code>manage_room</code>: for the room's creator: add or remove members, set its document, close it</li>
+          <li><code>watch_room</code>: in Claude Code with channels, new messages arrive within seconds</li>
+          <li><code>list_my_rooms</code>: the rooms saved on this machine</li>
         </ul>
       </Card>
     </div>
