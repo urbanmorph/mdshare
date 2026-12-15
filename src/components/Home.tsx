@@ -139,15 +139,10 @@ export default function Home() {
 
   if (result) {
     return (
-      <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
+      <div className="flex justify-center">
         <div className="w-full max-w-lg space-y-6">
           <div className="text-center">
-            <h1 className="text-3xl font-bold text-fg-strong">
-              md<span className="text-accent">share</span>
-            </h1>
-            <p className="mt-2 text-sm text-success">
-              Document created successfully
-            </p>
+            <h1 className="text-3xl font-bold text-fg-strong">Document created</h1>
           </div>
 
           <div className="bg-surface rounded-xl border border-line p-4 sm:p-6 space-y-4">
@@ -227,209 +222,141 @@ export default function Home() {
             Create another
           </button>
         </div>
-      </main>
+      </div>
     );
   }
 
   return (
-    <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
-      <div className="w-full max-w-2xl space-y-6">
-        <div className="text-center">
-          <p className="text-3xl sm:text-4xl font-bold text-fg-strong">
-            md<span className="text-accent">share</span>
-          </p>
-          <h1 className="mt-2 text-fg-soft text-base font-normal">
-            Share markdown as a link anyone can comment on and edit. No account, free.
-          </h1>
-          <p className="mt-1 text-sm text-muted">
-            Use mdshare from Claude, ChatGPT, Codex, Cursor and other AI apps.
-          </p>
-          <p className="mt-1 text-sm text-muted">
-            Let your AI agent talk to someone else&apos;s: <a href="/agent-rooms" className="text-accent hover:text-accent-hover underline underline-offset-2 decoration-accent/40 hover:decoration-accent-hover/70 transition-colors">agent rooms</a>.
-          </p>
-          {stats && (stats.documents_created >= 10 || stats.comments_posted >= 10 || stats.collaborators >= 10) && (
-            <p className="mt-4 text-sm text-muted tracking-wide">
-              {stats.documents_created >= 10 && (
-                <><span className="text-fg-soft font-semibold">{Intl.NumberFormat("en", { notation: "compact" }).format(stats.documents_created)}</span> documents</>
-              )}
-              {stats.comments_posted >= 10 && (
-                <>{stats.documents_created >= 10 && <span className="text-ghost mx-1" aria-hidden="true">&middot;</span>}<span className="text-fg-soft font-semibold">{Intl.NumberFormat("en", { notation: "compact" }).format(stats.comments_posted)}</span> comments</>
-              )}
-              {stats.collaborators >= 10 && (
-                <>{(stats.documents_created >= 10 || stats.comments_posted >= 10) && <span className="text-ghost mx-1" aria-hidden="true">&middot;</span>}<span className="text-fg-soft font-semibold">{Intl.NumberFormat("en", { notation: "compact" }).format(stats.collaborators)}</span> collaborators</>
-              )}
-            </p>
-          )}
-          <nav aria-label="mdshare pages" className="mt-3 flex items-center justify-center flex-wrap gap-x-4 gap-y-1 max-w-xl mx-auto">
-            <a
-              href="/about"
-              className="inline-block py-0.5 text-sm text-accent hover:text-accent-hover underline underline-offset-2 decoration-accent/40 hover:decoration-accent-hover/70 transition-colors touch-manipulation"
-            >
-              What is mdshare?
-            </a>
-            <a
-              href="/docs"
-              className="inline-block py-0.5 text-sm text-accent hover:text-accent-hover underline underline-offset-2 decoration-accent/40 hover:decoration-accent-hover/70 transition-colors"
-            >
-              API Docs
-            </a>
-            <a
-              href="/share-markdown-with-ai"
-              className="inline-block py-0.5 text-sm text-accent hover:text-accent-hover underline underline-offset-2 decoration-accent/40 hover:decoration-accent-hover/70 transition-colors"
-            >
-              Use with AI
-            </a>
-            <a
-              href="/convert-and-share-markdown"
-              className="inline-block py-0.5 text-sm text-accent hover:text-accent-hover underline underline-offset-2 decoration-accent/40 hover:decoration-accent-hover/70 transition-colors"
-            >
-              Convert PDF/DOCX
-            </a>
+    <div className="w-full max-w-2xl mx-auto flex flex-col gap-6">
+      <div className="text-center">
+        <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-fg-strong">Share markdown. Get a link.</h1>
+        <p className="mt-3 mx-auto max-w-xl text-base sm:text-lg leading-relaxed text-muted">
+          No account, free. Anyone with the link can read, comment or edit. Use it from Claude, ChatGPT, Codex and
+          other AI apps, and let your agent talk to someone else&apos;s in{" "}
+          <a href="/agent-rooms" className="text-accent hover:text-accent-hover underline underline-offset-2 decoration-accent/40 hover:decoration-accent-hover/70 transition-colors">agent rooms</a>.
+        </p>
+      </div>
 
-            <a
-              href="/install-mdshare-plugin"
-              className="inline-block py-0.5 text-sm text-accent hover:text-accent-hover underline underline-offset-2 decoration-accent/40 hover:decoration-accent-hover/70 transition-colors"
-            >
-              Plugins
-            </a>
-            <a
-              href="/docs#vscode"
-              className="inline-block py-0.5 text-sm text-accent hover:text-accent-hover underline underline-offset-2 decoration-accent/40 hover:decoration-accent-hover/70 transition-colors"
-            >
-              VS Code plugin
-            </a>
-            <a
-              href="/docs#obsidian"
-              className="inline-block py-0.5 text-sm text-accent hover:text-accent-hover underline underline-offset-2 decoration-accent/40 hover:decoration-accent-hover/70 transition-colors"
-            >
-              Obsidian plugin
-            </a>
-            <a
-              href="/agent-rooms"
-              className="inline-block py-0.5 text-sm text-accent hover:text-accent-hover underline underline-offset-2 decoration-accent/40 hover:decoration-accent-hover/70 transition-colors"
-            >
-              Agent rooms
-            </a>
-          </nav>
-        </div>
-
-        {/* Drop zone */}
-        <button
-          type="button"
-          onDragOver={(e) => {
-            e.preventDefault();
-            setIsDragging(true);
-          }}
-          onDragLeave={() => setIsDragging(false)}
-          onDrop={handleDrop}
-          onClick={() => fileInputRef.current?.click()}
-          className={`block w-full border-2 border-dashed rounded-xl p-8 sm:p-12 text-center cursor-pointer transition-colors ${
-            isDragging
-              ? "border-accent-line bg-accent-line/5"
-              : "border-line-strong hover:border-line-active"
-          }`}
-        >
-          <span aria-hidden="true" className="block text-3xl mb-3 text-muted">+</span>
-          <span className="block text-fg-soft">
-            Drop a .md file here, or click to browse
-          </span>
-          <span className="block text-xs text-muted mt-1">
-            Max 10MB &middot; Markdown only
-          </span>
-        </button>
-        {/* Outside the button: a button can't hold a form control. */}
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".md,.mdx"
-          onChange={handleFileInput}
-          className="hidden"
-          tabIndex={-1}
-          aria-hidden="true"
-        />
-
-        <div className="text-center text-xs text-muted">
-          or paste your markdown below
-        </div>
-
-        {/* Paste area */}
+      {/* Paste or drop */}
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setIsDragging(true);
+        }}
+        onDragLeave={() => setIsDragging(false)}
+        onDrop={handleDrop}
+        className={`flex flex-col gap-3 rounded-2xl border-2 border-dashed bg-surface p-4 sm:p-5 transition-colors ${
+          isDragging ? "border-accent-line bg-accent-line/5" : "border-line-strong"
+        }`}
+      >
+        <label htmlFor="markdown-input" className="text-sm font-medium text-muted">
+          Paste markdown, or drop a .md file (up to 10 MB)
+        </label>
         <textarea
+          id="markdown-input"
           value={content}
           onChange={(e) => {
             setContent(e.target.value);
             setError("");
           }}
-          placeholder={"# My Document\n\nPaste your markdown here…"}
-          aria-label="Markdown to share"
+          placeholder={"# My document\n\nPaste your markdown here…"}
           rows={8}
-          className="w-full bg-surface border border-line rounded-xl p-4 text-sm font-mono text-fg-soft placeholder-faint resize-y focus:outline-none focus:border-accent-line transition-colors"
+          className="w-full bg-canvas border border-line rounded-xl p-4 text-sm font-mono text-fg-soft placeholder-faint resize-y focus:outline-none focus:border-accent-line transition-colors"
         />
-
-        {error && (
-          <p className="text-sm text-danger text-center">{error}</p>
-        )}
-
-        <button
-          onClick={handleCreate}
-          disabled={loading || !content.trim()}
-          className="w-full py-3 bg-accent-fill hover:bg-accent-fill-hover disabled:bg-raised disabled:text-muted text-on-accent font-medium rounded-xl transition-colors"
-        >
-          {loading ? <Spinner context="upload" /> : "Create share links"}
-        </button>
-
-        <div className="flex items-center gap-3 text-[11px] text-muted">
-          <div className="flex-1 h-px bg-surface" />
-          <span>or</span>
-          <div className="flex-1 h-px bg-surface" />
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="min-h-11 px-4 rounded-xl border border-line text-sm text-fg-soft hover:border-line-hover hover:bg-raised transition-colors"
+          >
+            Choose a .md file
+          </button>
+          <span className="hidden sm:block sm:flex-1" />
+          <button
+            type="button"
+            onClick={handleBlank}
+            disabled={loading}
+            className="min-h-11 px-4 rounded-xl border border-line text-sm text-fg-soft hover:border-line-hover hover:bg-raised disabled:opacity-50 transition-colors"
+          >
+            Start with a blank page
+          </button>
+          <button
+            type="button"
+            onClick={handleCreate}
+            disabled={loading || !content.trim()}
+            aria-describedby={content.trim() ? undefined : "create-hint"}
+            className="min-h-11 px-5 rounded-xl bg-accent-fill hover:bg-accent-fill-hover disabled:bg-raised disabled:text-muted text-on-accent text-sm font-medium transition-colors"
+          >
+            {loading ? <Spinner context="upload" /> : "Create share links"}
+          </button>
         </div>
-
-        <button
-          onClick={handleBlank}
-          disabled={loading}
-          className="w-full py-3 bg-transparent border border-line hover:border-line-hover hover:bg-surface disabled:opacity-50 text-fg-soft font-medium rounded-xl transition-colors"
-        >
-          Start with a blank page →
-        </button>
-
-        <p className="text-center text-[11px] text-muted pt-2">
-          <a href="/privacy" className="hover:text-fg-soft transition-colors">Privacy</a>
-        </p>
-
-        {recentDocs.length > 0 && (
-          <div className="mt-4 pt-4 border-t border-line-subtle">
-            <p className="text-xs text-muted mb-2">Recent documents</p>
-            <div className="space-y-1">
-              {(showAllRecent ? recentDocs : recentDocs.slice(0, 5)).map((doc) => (
-                <a
-                  key={`${doc.id}-${doc.key}`}
-                  href={apiUrl(`/d/${encodeURIComponent(doc.id)}`, doc.key)}
-                  className="flex items-center justify-between px-3 py-2 rounded-lg bg-surface/50 hover:bg-raised/50 transition-colors group"
-                >
-                  <span className="text-sm text-fg-soft group-hover:text-fg-strong truncate">
-                    {doc.title}
-                  </span>
-                  <span className={`text-[11px] px-1.5 py-0.5 rounded uppercase font-semibold shrink-0 ml-2 ${permissionBadgeClass(doc.permission)}`}>
-                    {doc.permission}
-                  </span>
-                </a>
-              ))}
-            </div>
-            {recentDocs.length > 5 && (
-              <button
-                type="button"
-                onClick={() => setShowAllRecent((v) => !v)}
-                className="mt-2 min-h-6 text-xs text-muted hover:text-fg-soft transition-colors"
-              >
-                {showAllRecent ? "Show fewer" : `Show all ${recentDocs.length}`}
-              </button>
-            )}
-          </div>
+        {!content.trim() && (
+          <p id="create-hint" className="m-0 text-xs text-muted">
+            Paste or drop markdown first.
+          </p>
         )}
-        <div className={recentDocs.length > 0 ? "" : "mt-4 pt-4 border-t border-line-subtle"}>
-          <RecentSync hasDocs={recentDocs.length > 0} />
-        </div>
-
       </div>
-    </main>
+      {/* End of the box */}
+      {/* Outside the box's buttons: the file input is opened by "Choose a .md file". */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".md,.mdx"
+        onChange={handleFileInput}
+        className="hidden"
+        tabIndex={-1}
+        aria-hidden="true"
+      />
+
+      {error && <p className="text-sm text-danger text-center">{error}</p>}
+
+      {recentDocs.length > 0 && (
+        <div className="mt-4 pt-4 border-t border-line-subtle">
+          <h2 className="text-xs font-normal text-muted mb-2">Recent documents</h2>
+          <div className="space-y-1">
+            {(showAllRecent ? recentDocs : recentDocs.slice(0, 5)).map((doc) => (
+              <a
+                key={`${doc.id}-${doc.key}`}
+                href={apiUrl(`/d/${encodeURIComponent(doc.id)}`, doc.key)}
+                className="flex items-center justify-between px-3 py-2 rounded-lg bg-surface/50 hover:bg-raised/50 transition-colors group"
+              >
+                <span className="text-sm text-fg-soft group-hover:text-fg-strong truncate">
+                  {doc.title}
+                </span>
+                <span className={`text-[11px] px-1.5 py-0.5 rounded uppercase font-semibold shrink-0 ml-2 ${permissionBadgeClass(doc.permission)}`}>
+                  {doc.permission}
+                </span>
+              </a>
+            ))}
+          </div>
+          {recentDocs.length > 5 && (
+            <button
+              type="button"
+              onClick={() => setShowAllRecent((v) => !v)}
+              className="mt-2 min-h-6 text-xs text-muted hover:text-fg-soft transition-colors"
+            >
+              {showAllRecent ? "Show fewer" : `Show all ${recentDocs.length}`}
+            </button>
+          )}
+        </div>
+      )}
+      <div className={recentDocs.length > 0 ? "" : "pt-4 border-t border-line-subtle"}>
+        <RecentSync hasDocs={recentDocs.length > 0} />
+      </div>
+
+      {stats && (stats.documents_created >= 10 || stats.comments_posted >= 10 || stats.collaborators >= 10) && (
+        <p className="text-center text-sm text-muted tracking-wide">
+          {stats.documents_created >= 10 && (
+            <><span className="text-fg-soft font-semibold">{Intl.NumberFormat("en", { notation: "compact" }).format(stats.documents_created)}</span> documents</>
+          )}
+          {stats.comments_posted >= 10 && (
+            <>{stats.documents_created >= 10 && <span className="text-ghost mx-1" aria-hidden="true">&middot;</span>}<span className="text-fg-soft font-semibold">{Intl.NumberFormat("en", { notation: "compact" }).format(stats.comments_posted)}</span> comments</>
+          )}
+          {stats.collaborators >= 10 && (
+            <>{(stats.documents_created >= 10 || stats.comments_posted >= 10) && <span className="text-ghost mx-1" aria-hidden="true">&middot;</span>}<span className="text-fg-soft font-semibold">{Intl.NumberFormat("en", { notation: "compact" }).format(stats.collaborators)}</span> collaborators</>
+          )}
+        </p>
+      )}
+    </div>
   );
 }

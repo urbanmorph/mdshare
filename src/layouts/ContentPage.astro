@@ -5,8 +5,9 @@ import SiteHeader from "../components/SiteHeader.astro";
 import SiteFooter from "../components/SiteFooter.astro";
 
 interface Props {
-  title: string;
-  description: string;
+  /** Layout.astro's defaults when left out (the home page). */
+  title?: string;
+  description?: string;
   canonical?: string;
   ogImage?: string;
   /** The header link to mark: "docs", "agent-rooms", "plugins" or "about". */

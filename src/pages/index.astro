@@ -1,10 +1,10 @@
 ---
-import Layout from "../layouts/Layout.astro";
+import ContentPage from "../layouts/ContentPage.astro";
 import Home from "../components/Home";
 
 export const prerender = true;
 ---
 
-<Layout canonical="https://mdshare.live">
+<ContentPage canonical="https://mdshare.live" mainClass="flex-1 w-full px-4 sm:px-8 py-10 sm:py-16">
   <Home client:load />
-</Layout>
+</ContentPage>

@@ -141,10 +141,12 @@ test("the document page has a main landmark", () => {
 
 test("the home page: the file picker is a button, the paste box has a name, the links are a nav", () => {
   const src = read("src/components/Home.tsx");
-  const zone = src.slice(src.indexOf("{/* Drop zone */}"), src.indexOf("{/* Paste area */}"));
-  assert.match(zone, /<button\b[^>]*type="button"/, "a div with onClick can't be reached with Tab");
-  assert.match(src, /aria-label="Markdown to share"/);
-  assert.match(src, /<nav aria-label=/);
+  const box = src.slice(src.indexOf("{/* Paste or drop */}"), src.indexOf("{/* End of the box */}"));
+  assert.match(box, /<button\b[^>]*type="button"[^>]*onClick=\{\(\) => fileInputRef/, "a div with onClick can't be reached with Tab");
+  assert.match(box, /<label htmlFor="markdown-input"/);
+  // The page links are the shared header's and footer's navs.
+  assert.match(read("src/pages/index.astro"), /<ContentPage\b/);
+  assert.match(read("src/components/SiteHeader.astro"), /<nav aria-label="Main"/);
 });
 
 test("Copy buttons announce the result to screen readers", () => {
