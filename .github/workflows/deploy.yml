@@ -4,6 +4,13 @@ on:
   push:
     branches: [main]
 
+# One deploy at a time, in push order. Two merges a few seconds apart once deployed in
+# parallel, and the older build finished last and replaced the newer one (#85 and #86).
+# A newer push waits for the running deploy; a queued older one is dropped.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -14,13 +21,25 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            mcp/package-lock.json
 
       - run: npm ci
 
       # lint failed unnoticed on main for a while (fixed in #52); now it stops a deploy
       - run: npm run lint
 
+      # Tests and types also stop a deploy. Some site tests load the npm package (mcp/),
+      # so its dependencies are installed too.
+      - run: npm ci --prefix mcp
+
+      - run: npm test
+
       - run: npx astro build
+
+      # After the build: it writes the .astro/ types that tsc reads.
+      - run: npx tsc --noEmit
 
       - name: Apply D1 migrations
         run: npx wrangler d1 migrations apply mdshare-db --remote
