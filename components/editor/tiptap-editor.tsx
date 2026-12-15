@@ -40,7 +40,9 @@ export function TiptapEditor({
   const saverRef = useRef<ReturnType<typeof createDebouncedSave> | null>(null);
 
   const editor = useEditor({
-    immediatelyRender: false,
+    // The island runs only in the browser (client:only), so the editor can render on the first
+    // pass. With false it rendered nothing for one frame, and the status bar jumped.
+    immediatelyRender: true,
     extensions: editorExtensions({ editable }),
     content,
     editable,
@@ -50,11 +52,13 @@ export function TiptapEditor({
         // character — RTL content (Arabic/Hebrew) right-aligns correctly, LTR is
         // unaffected. No UI, no language detection.
         dir: "auto",
-        // a named text box for screen readers; Tiptap's contenteditable has no role of its own
+        // a named text box for screen readers; Tiptap's contenteditable has no role of its own.
+        // Commenters can select but not type, so for them it is read-only.
         role: "textbox",
         "aria-multiline": "true",
+        "aria-readonly": editable ? "false" : "true",
         "aria-label": "Document text",
-        class: "prose prose-invert prose-sm max-w-none focus:outline-none",
+        class: "doc-prose focus:outline-none",
       },
     },
   });

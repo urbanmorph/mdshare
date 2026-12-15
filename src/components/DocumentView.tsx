@@ -11,6 +11,7 @@ import { syncRecentSoon } from "../../lib/recent-sync";
 import { useUnreadCount, seedLastSeenIfMissing, pruneLastSeen } from "../../lib/lastseen";
 import { safeGet, safeSet, safeRemove } from "../../lib/storage";
 import { downloadMarkdown } from "../../lib/download-markdown";
+import { countWords } from "../../lib/words";
 import { useDialog } from "../../lib/use-dialog";
 import { switchLightDark } from "../../lib/color-mode";
 import { DocumentHeader, NewDocBanner, ConflictBanner, AccessEndedBanner, StatusBar, type Panel } from "./DocumentParts";
@@ -84,7 +85,7 @@ export function DocumentView({ document: doc, permission, tokenKey, initialHtml 
     const m = liveContent.match(/^#\s+(.+)$/m);
     return (m ? m[1].trim() : doc.title) || "Untitled";
   }, [liveContent, doc.title]);
-  const wordCount = useMemo(() => liveContent.split(/\s+/).filter(Boolean).length, [liveContent]);
+  const wordCount = useMemo(() => countWords(liveContent), [liveContent]);
 
   useEffect(() => {
     saveRecentDoc({ id: doc.id, title: currentTitle, key: tokenKey, permission });
@@ -156,6 +157,9 @@ export function DocumentView({ document: doc, permission, tokenKey, initialHtml 
     return () => window.removeEventListener("keydown", handler);
   }, []);
 
+  // the document as read-only text: the view-only page, and what editors see while the editor loads
+  const reader = <MarkdownViewer content={liveContent} initialHtml={initialHtml ?? undefined} initialContent={doc.content} />;
+
   return (
     <div className="flex flex-col h-dvh">
       <DocumentHeader
@@ -180,7 +184,7 @@ export function DocumentView({ document: doc, permission, tokenKey, initialHtml 
         <div className="flex flex-col flex-1 min-h-0 min-w-0 editor-area">
           {canComment ? (
             // The text shows at once in the viewer while the editor loads.
-            <Suspense fallback={<MarkdownViewer content={liveContent} initialHtml={initialHtml ?? undefined} initialContent={doc.content} />}>
+            <Suspense fallback={reader}>
               <TiptapEditor
                 content={liveContent}
                 contentRevision={sync.contentRevision}
@@ -194,7 +198,7 @@ export function DocumentView({ document: doc, permission, tokenKey, initialHtml 
               />
             </Suspense>
           ) : (
-            <MarkdownViewer content={liveContent} initialHtml={initialHtml ?? undefined} initialContent={doc.content} />
+            reader
           )}
           <StatusBar
             saveStatus={sync.saveStatus}
@@ -220,6 +224,7 @@ export function DocumentView({ document: doc, permission, tokenKey, initialHtml 
           ref={panel}
           tabIndex={-1}
           role="complementary"
+          inert={!openPanel}
           aria-label={openPanel === "links" ? "Share links" : "Comments"}
           className={`focus:outline-none 
             fixed right-0 top-0 bottom-0 z-40

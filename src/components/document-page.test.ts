@@ -27,9 +27,18 @@ test("comment-only readers still get the hint, in the status bar", () => {
   assert.match(PARTS, /\{hint && /);
 });
 
-test("the text is a reading column of at most 54rem, centred", () => {
+test("the editor and the reader share one prose style, a reading column of about 75 characters", () => {
   const css = read("src/styles/globals.css");
-  assert.match(css, /\.tiptap, \.prose-viewer \{[^}]*max-width: 54rem;[^}]*margin-inline: auto;/);
+  assert.match(css, /\.doc-prose \{[^}]*max-width: 40rem;[^}]*margin-inline: auto;/);
+  // one class, so no rule has to name the editor and the reader twice
+  assert.doesNotMatch(css, /\.tiptap [^,{]+, \.prose-viewer/, "a rule lists the editor and the reader separately");
+  for (const file of ["components/editor/markdown-viewer.tsx", "src/pages/d/[id].astro", "components/editor/tiptap-editor.tsx", "src/styles/globals.css"]) {
+    assert.doesNotMatch(read(file), /prose-viewer/, `${file} still uses the old reader class`);
+  }
+  assert.match(read("components/editor/markdown-viewer.tsx"), /className="doc-prose"/);
+  assert.match(read("src/pages/d/[id].astro"), /class="doc-prose"/);
+  // the editor had Tailwind typography classes, but the plugin isn't installed
+  assert.match(read("components/editor/tiptap-editor.tsx"), /class: "doc-prose focus:outline-none"/);
 });
 
 test("download, share, theme and About are in one More menu", () => {

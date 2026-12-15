@@ -45,9 +45,9 @@ const description = `${doc!.title || "Untitled"} — shared via mdshare`;
 const loc = detectScript(doc!.content || doc!.title || "");
 
 // The document's HTML, rendered here so a reader sees the text before any script runs and never
-// downloads the parser. Above this size the Worker would spend too long on every view, so the
-// browser renders it, as before.
-const SERVER_RENDER_MAX = 256 * 1024;
+// downloads the parser. Above this size the browser renders it: the Worker would spend too long
+// on every view (about 550 ms at 256 KB), and the HTML goes out twice (fallback and island prop).
+const SERVER_RENDER_MAX = 64 * 1024;
 const initialHtml = doc!.content.length <= SERVER_RENDER_MAX ? markdownToHtml(doc!.content) : null;
 ---
 
@@ -70,7 +70,7 @@ const initialHtml = doc!.content.length <= SERVER_RENDER_MAX ? markdownToHtml(do
     {/* Shown until the island starts: the same reading column, from the server's HTML. */}
     <div slot="fallback" class="editor-area flex flex-col h-dvh">
       <div class="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 pt-16 sm:pt-20">
-        <div dir="auto" class="prose-viewer" set:html={initialHtml} />
+        <div dir="auto" class="doc-prose" set:html={initialHtml} />
       </div>
     </div>
   </DocumentView>

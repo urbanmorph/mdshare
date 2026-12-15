@@ -177,3 +177,23 @@ const CSS = read("src/styles/globals.css");
 test("the Image not shown box text passes 4.5:1, dark and light", () => {
   assert.match(CSS, /\.image-missing \{[^}]*color: var\(--ed-quote\)/, "follows the editor theme");
 });
+
+test("a commenter's editor is a read-only text box", () => {
+  const src = readFileSync(resolve(ROOT, "components/editor/tiptap-editor.tsx"), "utf8");
+  assert.match(src, /"aria-readonly": editable \? "false" : "true"/);
+});
+
+test("the closed side panel is out of reach (phones keep it in the page, off screen)", () => {
+  const src = readFileSync(resolve(ROOT, "src/components/DocumentView.tsx"), "utf8");
+  assert.match(src, /role="complementary"[\s\S]{0,200}inert=\{!openPanel\}/);
+});
+
+test("the Comments button's name carries the count", () => {
+  const src = readFileSync(resolve(ROOT, "src/components/DocumentParts.tsx"), "utf8");
+  assert.match(src, /aria-label=\{commentsLabel\(commentCount, unreadCount\)\}/);
+});
+
+test("a refused save says why, not 'check your connection'", () => {
+  const src = readFileSync(resolve(ROOT, "lib/use-document-sync.ts"), "utf8");
+  assert.match(src, /if \(!res\.ok\) \{\s*showStatus\(refusedStatus\(res\.status\)\);/);
+});
