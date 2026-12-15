@@ -1,0 +1,152 @@
+import { useEffect, useId, useRef, useState } from "react";
+import { downloadMarkdown } from "../../lib/download-markdown";
+import { menuIndex } from "../../lib/focus-keys";
+
+interface DocumentMenuProps {
+  /** The markdown as this tab shows it. */
+  content: string;
+  title: string;
+  lightMode: boolean;
+  onToggleLight: () => void;
+}
+
+/** Opens the system share sheet, or copies the page link where there is none. True when copied. */
+async function sharePage(title: string): Promise<boolean> {
+  const url = window.location.href;
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: `${title} — mdshare`, text: title, url });
+      return false;
+    } catch {
+      // The share sheet was dismissed: copy the link instead.
+    }
+  }
+  return navigator.clipboard?.writeText(url).then(() => true, () => false) ?? false;
+}
+
+const ITEM =
+  "flex w-full min-h-11 sm:min-h-9 items-center rounded-md px-3 text-left text-sm text-fg-soft hover:bg-raised focus:bg-raised focus:outline-none";
+
+/** The "⋯" menu of the document header (menu button pattern): download, share, theme, About. */
+export function DocumentMenu({ content, title, lightMode, onToggleLight }: DocumentMenuProps) {
+  const [open, setOpen] = useState(false);
+  const [notice, setNotice] = useState("");
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+
+  const items = () => [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+  const close = (refocus: boolean) => {
+    setOpen(false);
+    if (refocus) button.current?.focus();
+  };
+
+  // Focus the first item when the menu opens; close it on a click outside.
+  useEffect(() => {
+    if (!open) return;
+    items()[0]?.focus();
+    const outside = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const id = setTimeout(() => setNotice(""), 3000);
+    return () => clearTimeout(id);
+  }, [notice]);
+
+  const onMenuKey = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      close(true);
+      return;
+    }
+    if (e.key === "Tab") {
+      setOpen(false);
+      return;
+    }
+    const list = items();
+    const next = menuIndex(list.length, list.indexOf(document.activeElement as HTMLElement), e.key);
+    if (next === null) return;
+    e.preventDefault();
+    list[next].focus();
+  };
+
+  // Runs an item's action, then closes the menu and returns focus to its button.
+  const choose = (action: () => void) => {
+    action();
+    close(true);
+  };
+
+  return (
+    <div ref={root} className="relative">
+      <button
+        ref={button}
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" && !open) {
+            e.preventDefault();
+            setOpen(true);
+          }
+        }}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        aria-label="More"
+        title="More"
+        className="p-2.5 rounded-lg text-muted hover:text-fg-soft hover:bg-raised transition-colors touch-manipulation"
+      >
+        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="5" cy="12" r="2" />
+          <circle cx="12" cy="12" r="2" />
+          <circle cx="19" cy="12" r="2" />
+        </svg>
+      </button>
+      {open && (
+        <div
+          ref={menu}
+          id={menuId}
+          role="menu"
+          aria-label="More"
+          onKeyDown={onMenuKey}
+          className="absolute right-0 top-full z-50 mt-1 w-56 rounded-lg border border-line bg-surface p-1 shadow-lg"
+        >
+          <button type="button" role="menuitem" tabIndex={-1} className={ITEM} onClick={() => choose(() => downloadMarkdown(content, title))}>
+            Download markdown
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            tabIndex={-1}
+            className={ITEM}
+            onClick={() =>
+              choose(() => {
+                sharePage(title).then((copied) => copied && setNotice("Link copied"));
+              })
+            }
+          >
+            Share this page
+          </button>
+          <button type="button" role="menuitem" tabIndex={-1} className={ITEM} onClick={() => choose(onToggleLight)}>
+            {lightMode ? "Dark theme" : "Light theme"}
+          </button>
+          <a role="menuitem" tabIndex={-1} href="/about" className={ITEM}>
+            About mdshare
+          </a>
+        </div>
+      )}
+      {/* "Link copied" after Share falls back to the clipboard: shown, and read out. */}
+      <span
+        aria-live="polite"
+        className={notice ? "absolute right-0 top-full z-50 mt-1 whitespace-nowrap rounded-md border border-line bg-surface px-3 py-1.5 text-xs text-fg-soft" : "sr-only"}
+      >
+        {notice}
+      </span>
+    </div>
+  );
+}

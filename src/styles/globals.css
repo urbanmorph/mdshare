@@ -252,6 +252,8 @@ select:focus-visible {
 
 /* Shared prose styles for editor and viewer */
 .tiptap, .prose-viewer { color: var(--ed-text); line-height: 1.7; overflow-wrap: break-word; word-break: break-word; }
+/* The reading column: about 860 px, centred; the page around it still scrolls. */
+.tiptap, .prose-viewer { max-width: 54rem; margin-inline: auto; }
 .tiptap .ProseMirror { overflow-x: hidden; width: 100%; max-width: 100%; }
 .prose-viewer { overflow-x: hidden; }
 .prose-viewer { font-size: 0.9375rem; }

@@ -1,0 +1,55 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// The shared document page: one header bar, a reading column, and a "More" menu for
+// download, share, theme and About. These tests read the source, like a11y.test.ts.
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const read = (file: string) => readFileSync(resolve(ROOT, file), "utf8");
+const VIEW = read("src/components/DocumentView.tsx");
+const PARTS = read("src/components/DocumentParts.tsx");
+const MENU = "components/ui/document-menu.tsx";
+
+test("one header bar: no View-only bar and no separate phone title bar", () => {
+  assert.doesNotMatch(VIEW, /"View only"/, "the badge already says View");
+  assert.doesNotMatch(VIEW, /Mobile title bar/);
+  assert.doesNotMatch(VIEW, /sm:hidden px-3 py-1\.5 border-b/);
+  // The title shows in the header on every screen.
+  assert.match(PARTS, /<span className="[^"]*\btruncate\b[^"]*">\{title\}<\/span>/);
+  assert.doesNotMatch(PARTS, /<span className="[^"]*hidden sm:inline[^"]*">\{title\}<\/span>/);
+});
+
+test("comment-only readers still get the hint, in the status bar", () => {
+  assert.match(VIEW, /hint=\{permission === "comment" \? "Select text to comment on it\." : undefined\}/);
+  assert.match(PARTS, /\{hint && /);
+});
+
+test("the text is a reading column of at most 54rem, centred", () => {
+  const css = read("src/styles/globals.css");
+  assert.match(css, /\.tiptap, \.prose-viewer \{[^}]*max-width: 54rem;[^}]*margin-inline: auto;/);
+});
+
+test("download, share, theme and About are in one More menu", () => {
+  assert.ok(!existsSync(resolve(ROOT, "components/ui/download-button.tsx")), "the icon buttons are gone");
+  assert.match(PARTS, /<DocumentMenu\b/);
+  assert.doesNotMatch(PARTS, /href="\/about"/, "About is a menu item");
+  const menu = read(MENU);
+  for (const label of ["Download markdown", "Share this page", "About mdshare"]) assert.ok(menu.includes(label), label);
+  assert.match(menu, /lightMode \? "Dark theme" : "Light theme"/);
+});
+
+test("the More menu follows the menu button pattern", () => {
+  const menu = read(MENU);
+  assert.match(menu, /aria-haspopup="menu"/);
+  assert.match(menu, /aria-expanded=\{open\}/);
+  assert.match(menu, /aria-label="More"/);
+  assert.match(menu, /role="menu"/);
+  assert.match(menu, /role="menuitem"/);
+  assert.match(menu, /menuIndex\(/, "arrow keys move between items");
+  assert.match(menu, /"Escape"/, "Escape closes it");
+  assert.match(menu, /\.focus\(\)/, "focus moves into the menu and back to the button");
+  assert.match(menu, /min-h-11/, "44 px items on a phone");
+});
