@@ -1,3 +1,4 @@
+import { CLIENTS, type Client, type RoomSummary } from "./room.ts";
 /**
  * Increment a cumulative stat counter.
  * These survive document deletion — they're lifetime totals.
@@ -11,6 +12,17 @@ export function incrementStatStatement(db: D1Database, key: string, amount = 1):
   return db.prepare("UPDATE stats SET value = value + ? WHERE key = ?").bind(amount, key);
 }
 
+/** Writes a room's anonymous summary (lib/room.ts summary): one row per room, updated in place. */
+export function roomSummaryStatement(db: D1Database, s: RoomSummary, now: number): D1PreparedStatement {
+  const { id, created_day, ended, ...rest } = s;
+  return db
+    .prepare(
+      `INSERT INTO room_summaries (id, created_day, ended, updated_at, summary) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET ended = excluded.ended, updated_at = excluded.updated_at, summary = excluded.summary`
+    )
+    .bind(id, created_day, ended, new Date(now).toISOString(), JSON.stringify(rest));
+}
+
 type RoomStats = {
   created: number;
   active: number;
@@ -19,7 +31,8 @@ type RoomStats = {
   delivery_rate: number | null;
   hop_limit_trips: number;
   throttled_calls: number;
-  calls_by_app: { claude: number; chatgpt: number; codex: number; cursor: number; antigravity: number; gemini: number; other: number };
+  /** room calls by app group (lib/room.ts CLIENTS) */
+  calls_by_app: Record<Client, number>;
 };
 
 export async function getStats(db: D1Database): Promise<{
@@ -46,7 +59,7 @@ export async function getStats(db: D1Database): Promise<{
       delivery_rate: confirmed + expired ? Math.round((confirmed / (confirmed + expired)) * 1000) / 1000 : null,
       hop_limit_trips: n("room_hop_limit"),
       throttled_calls: n("room_throttled"),
-      calls_by_app: { claude: n("room_calls_claude"), chatgpt: n("room_calls_chatgpt"), codex: n("room_calls_codex"), cursor: n("room_calls_cursor"), antigravity: n("room_calls_antigravity"), gemini: n("room_calls_gemini"), other: n("room_calls_other") },
+      calls_by_app: Object.fromEntries(CLIENTS.map((c) => [c, n(`room_calls_${c}`)])) as Record<Client, number>,
     },
   };
 }

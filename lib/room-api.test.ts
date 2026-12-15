@@ -278,3 +278,56 @@ test("check on a room that doesn't exist is a 404, like every other call", async
   const res = await roomRequest(new Room(sqlite()), "nope", new Request("https://room/check", { headers: { "x-room-key": "mbr_x" } }), T0);
   assert.equal(res.status, 404);
 });
+
+test("each room keeps an anonymous summary: apps, the conversation, limits and errors", async () => {
+  const { room, id, call } = await newRoom();
+  await call("status", "mbr_host", { client: "claude_code" }, T0);
+  await call("receive", "mbr_ravi", { client: "codex" }, T0 + 1_000);
+  assert.equal((await call("send", "mbr_host", { body: { text: "hello" }, client: "claude_code" }, T0 + 60_000)).status, 201);
+  assert.equal((await call("send", "mbr_ravi", { body: { text: "hi back" }, client: "codex" }, T0 + 120_000)).status, 201);
+  assert.equal((await call("send", "mbr_host", { body: { text: "x".repeat(9_000) }, client: "claude_code" }, T0 + 130_000)).status, 413);
+  assert.equal((await call("send", "mbr_ravi", { body: { text: "to nobody", to: ["Nobody"] }, client: "codex" }, T0 + 140_000)).status, 400);
+  assert.equal((await call("status", "mbr_wrong_link")).status, 404);
+  const got = (await (await call("receive", "mbr_ravi", { client: "codex" }, T0 + 150_000)).json()) as { cursor: number };
+  await call("receive", "mbr_ravi", { query: `?since=${got.cursor}`, client: "codex" }, T0 + 160_000);
+
+  const s = room.summary(T0 + 3_600_000, null);
+  // anonymous: no room id, no member names, no message text
+  const text = JSON.stringify(s);
+  for (const secret of [id, "Sathya", "Ravi", "hello", "hi back", "mbr_"]) assert.ok(!text.includes(secret), secret);
+  assert.match(s.id, /^[0-9a-f-]{36}$/);
+  assert.equal(s.created_day, "2026-12-12");
+  assert.equal(s.ended, null);
+  assert.equal(s.lifetime_hours, 1);
+  assert.equal(s.active_minutes, 1, "first message to last");
+  assert.deepEqual(s.apps, { claude_code: 1, codex: 1 }, "one member in each app");
+  assert.equal(s.members_added, 2);
+  assert.equal(s.members_used, 2);
+  assert.equal(s.senders, 2);
+  assert.equal(s.messages_sent, 2);
+  assert.equal(s.messages_read, 1, "Ravi confirmed the host's message");
+  assert.equal(s.turns, 2);
+  assert.equal(s.reply_avg_seconds, 60);
+  assert.equal(s.max_message_bytes, 7);
+  assert.equal(s.limits.too_large, 1);
+  assert.equal(s.errors["413"], 1);
+  assert.equal(s.errors["400"], 1);
+  assert.equal(s.errors.wrong_link, 1);
+  assert.ok(s.calls.claude_code >= 3 && s.calls.codex >= 4, JSON.stringify(s.calls));
+});
+
+test("a room's last summary says how it ended", async () => {
+  const { room } = await newRoom();
+  const closed = room.summary(T0 + 2 * 3_600_000, "closed");
+  assert.equal(closed.ended, "closed");
+  assert.equal(closed.ended_day, "2026-12-12");
+  assert.equal(room.summary(T0, null).id, closed.id, "one row per room, updated in place");
+});
+
+test("the room's Durable Object writes its summary with each stats flush, and how it ended before it's wiped", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../worker/agent-room.ts", import.meta.url), "utf8");
+  assert.match(src, /roomSummaryStatement\(db, this\.room\.summary\(now, ended\), now\)/);
+  assert.match(src, /this\.wipe\("Room deleted", "expired"\)/);
+  assert.match(src, /closed: \(\) => this\.wipe\("Room closed", "closed"\)/);
+});
