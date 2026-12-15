@@ -17,6 +17,12 @@ export function rovingIndex(count: number, current: number, key: string): number
   }
 }
 
+/** The item a menu key moves to (Down, Up, Home, End), or null for other keys. -1 = no item has focus. */
+export function menuIndex(count: number, current: number, key: string): number | null {
+  const toolbarKey = { ArrowDown: "ArrowRight", ArrowUp: "ArrowLeft", Home: "Home", End: "End" }[key];
+  return toolbarKey ? rovingIndex(count, current, toolbarKey) : null;
+}
+
 /** Where Tab must go to stay inside a dialog, or null when the browser's own move stays inside. */
 export function trapIndex(count: number, current: number, shift: boolean): number | null {
   if (count === 0) return null;

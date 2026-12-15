@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { DownloadButton } from "../../components/ui/download-button";
+import { DocumentMenu } from "../../components/ui/document-menu";
 import type { Permission } from "../../lib/tokens";
 import { statusTone, type SaveStatus } from "../../lib/save-status";
 import type { WSStatus } from "../../lib/use-document-ws";
@@ -37,6 +37,8 @@ export function DocumentHeader({
   unreadCount,
   openPanel,
   onTogglePanel,
+  lightMode,
+  onToggleLight,
 }: {
   title: string;
   content: string;
@@ -47,6 +49,8 @@ export function DocumentHeader({
   unreadCount: number;
   openPanel: Panel | null;
   onTogglePanel: (panel: Panel) => void;
+  lightMode: boolean;
+  onToggleLight: () => void;
 }) {
   return (
     <header className="flex items-center justify-between px-3 sm:px-5 py-2.5 sm:py-3 border-b border-line bg-canvas gap-2">
@@ -55,7 +59,7 @@ export function DocumentHeader({
           md<span className="text-accent">share</span>
         </a>
         <span className="text-ghost hidden sm:inline" aria-hidden="true">/</span>
-        <span className="text-sm text-fg-soft truncate hidden sm:inline">{title}</span>
+        <span className="min-w-0 text-sm text-fg-soft truncate">{title}</span>
         {viewers.length > 0 && (
           <span className="hidden sm:flex items-center gap-1.5 text-[11px] text-success shrink-0" title={viewers.map((v) => v.name).join(", ")}>
             <span className="w-1.5 h-1.5 rounded-full bg-success animate-pulse" />
@@ -97,17 +101,7 @@ export function DocumentHeader({
             <span className="hidden sm:inline">Links</span>
           </button>
         )}
-        <DownloadButton content={content} title={title} />
-        <a
-          href="/about"
-          className="p-2.5 rounded-lg text-muted hover:text-fg-soft hover:bg-raised transition-colors touch-manipulation"
-          title="About mdshare"
-          aria-label="About mdshare"
-        >
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-        </a>
+        <DocumentMenu content={content} title={title} lightMode={lightMode} onToggleLight={onToggleLight} />
       </div>
     </header>
   );
@@ -183,12 +177,15 @@ export function StatusBar({
   wordCount,
   displayName,
   onChangeName,
+  hint,
 }: {
   saveStatus: SaveStatus;
   wsStatus: WSStatus;
   wordCount: number;
   displayName: string;
   onChangeName: (name: string) => void;
+  /** One line for this reader, such as how to comment. */
+  hint?: string;
 }) {
   return (
     <div className="flex items-center justify-between px-3 sm:px-5 py-1.5 border-t border-line text-xs text-fg-soft bg-canvas gap-2">
@@ -222,6 +219,7 @@ export function StatusBar({
           </span>
         )}
       </span>
+      {hint && <span className="min-w-0 truncate text-muted">{hint}</span>}
       <span className="hidden sm:inline text-muted">{wordCount} words</span>
       <DisplayNameEditor name={displayName} onChangeName={onChangeName} />
     </div>

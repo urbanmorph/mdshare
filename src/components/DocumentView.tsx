@@ -174,32 +174,13 @@ export function DocumentView({ document: doc, permission, tokenKey }: DocumentVi
         unreadCount={unreadCount}
         openPanel={openPanel}
         onTogglePanel={togglePanel}
+        lightMode={lightEditor}
+        onToggleLight={toggleLightEditor}
       />
 
       {showNewBanner && <NewDocBanner onDismiss={() => setShowNewBanner(false)} />}
       {sync.accessEnded && <AccessEndedBanner />}
       {sync.conflictDraft !== null && <ConflictBanner draft={sync.conflictDraft} onDismiss={sync.dismissConflict} />}
-
-      {/* Mobile title bar */}
-      <div className="sm:hidden px-3 py-1.5 border-b border-line bg-canvas">
-        <span className="text-xs text-muted truncate block">{currentTitle}</span>
-      </div>
-
-      {/* Bar for view and comment links */}
-      {!editable && (
-        <div className="flex items-center justify-between px-3 sm:px-5 py-2 bg-canvas border-b border-line text-xs text-muted">
-          <span>{permission === "comment" ? "Comment only. Select text to comment on it." : "View only"}</span>
-          <button
-            onClick={toggleLightEditor}
-            className="px-2 py-1 rounded text-muted hover:bg-raised transition-colors"
-            title="Light theme"
-            aria-label="Light theme"
-            aria-pressed={lightEditor}
-          >
-            {lightEditor ? "☾" : "☀"}
-          </button>
-        </div>
-      )}
 
       {/* Main content area */}
       <main className="flex flex-1 min-h-0 overflow-hidden relative">
@@ -231,6 +212,7 @@ export function DocumentView({ document: doc, permission, tokenKey }: DocumentVi
             wordCount={wordCount}
             displayName={displayName}
             onChangeName={setDisplayName}
+            hint={permission === "comment" ? "Select text to comment on it." : undefined}
           />
         </div>
 

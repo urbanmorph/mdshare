@@ -151,10 +151,11 @@ test("Copy buttons announce the result to screen readers", () => {
   assert.match(read("components/ui/copy-button.tsx"), /aria-live="polite"/);
 });
 
-test("icon-only Share and Download buttons have aria-label, not only a title", () => {
-  const src = read("components/ui/download-button.tsx");
-  assert.match(src, /aria-label="Share this page"/);
-  assert.match(src, /aria-label="Download as markdown"/);
+test("the icon-only More button has an aria-label, and its items have visible names", () => {
+  const src = read("components/ui/document-menu.tsx");
+  assert.match(src, /aria-label="More"/);
+  assert.match(src, />\s*Download markdown\s*</);
+  assert.match(src, />\s*Share this page\s*</);
 });
 
 test("the Set name button is at least 24px high", () => {
