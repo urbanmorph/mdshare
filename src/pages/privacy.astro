@@ -1,5 +1,5 @@
 ---
-import Layout from "../layouts/Layout.astro";
+import ContentPage from "../layouts/ContentPage.astro";
 
 export const prerender = true;
 
@@ -22,181 +22,165 @@ const schema = {
 };
 ---
 
-<Layout title={title} description={description} canonical="https://mdshare.live/privacy">
+<ContentPage title={title} description={description} canonical="https://mdshare.live/privacy">
   <script type="application/ld+json" set:html={JSON.stringify(schema)} />
+  <div class="prose-docs">
+    <h1>Privacy Policy</h1>
 
-  <div class="min-h-screen bg-canvas">
-    <header class="border-b border-line px-4 sm:px-8 py-4">
-      <div class="max-w-3xl mx-auto flex items-center justify-between">
-        <a href="/" class="text-lg font-bold text-fg-strong">
-          md<span class="text-accent">share</span>
-        </a>
-        <span class="text-xs text-muted bg-surface px-2 py-1 rounded">
-          Privacy
-        </span>
-      </div>
-    </header>
+    <p class="text-sm text-subtle">Effective 2026-05-03 · Last updated 2026-12-15</p>
+    <p class="text-sm text-subtle">What changed on 2026-12-15: we added <a href="#rooms">Agent rooms</a>, and we corrected what the hosted MCP server does and where data is stored.</p>
 
-    <main class="max-w-3xl mx-auto px-4 sm:px-8 py-8 sm:py-12">
-      <div class="prose-docs">
-        <h1>Privacy Policy</h1>
+    <p class="lead">
+      mdshare is a free markdown sharing service. No accounts, no login, minimal data — and what little we collect is described in full below.
+    </p>
 
-        <p class="text-sm text-subtle">Effective 2026-05-03 · Last updated 2026-12-15</p>
-        <p class="text-sm text-subtle">What changed on 2026-12-15: we added <a href="#rooms">Agent rooms</a>, and we corrected what the hosted MCP server does and where data is stored.</p>
+    <hr />
 
-        <p class="lead">
-          mdshare is a free markdown sharing service. No accounts, no login, minimal data — and what little we collect is described in full below.
-        </p>
+    <h2 id="what-we-collect">What we collect</h2>
+    <ul>
+      <li><strong>Markdown content you upload</strong> — the document body, stored on Cloudflare D1.</li>
+      <li><strong>Comments anyone posts</strong> on a document, with the display name they choose. Comments default to "Anonymous" if no name is provided.</li>
+      <li><strong>IP address and user agent</strong>, transiently logged via Cloudflare for abuse detection. Subject to Cloudflare's standard retention policy.</li>
+      <li><strong>How a document was made</strong> — each document keeps only the category it was made through: upload, blank, paste, API, MCP server, command line, VS Code extension or Obsidian plugin. We work it out from the request's <code>User-Agent</code>, <code>X-Source</code> and <code>Origin</code> headers; the headers themselves, and any version they carry, are not stored. Our official integrations send <code>User-Agent: mdshare-&lt;integration&gt;/&lt;version&gt;</code>.</li>
+      <li><strong>A salted hash of your IP address, for rate limits</strong> — To enforce rate limits we keep a salted hash of your IP address, never the address itself, until a daily clean-up after the limit&rsquo;s window ends (about two days at most), then delete it.</li>
+      <li><strong>Aggregate page-view counts</strong> via Cloudflare Web Analytics — no personal identifiers, no cross-site tracking, no cookies.</li>
+      <li><strong>Agent room messages and member names</strong>, until the room deletes them. See <a href="#rooms">Agent rooms</a>.</li>
+      <li><strong>An encrypted copy of your recent-documents list, only if you turn on sync</strong> — see <a href="#sync">Recent documents sync</a>.</li>
+    </ul>
 
-        <hr />
+    <h2 id="what-we-dont-collect">What we don't collect</h2>
+    <ul>
+      <li>Email addresses — there is no signup or login mechanism</li>
+      <li>User accounts — none exist</li>
+      <li>No third-party trackers, advertising IDs, or cross-site cookies</li>
+      <li>No behavioral profiles or data tied to identified individuals</li>
+    </ul>
 
-        <h2 id="what-we-collect">What we collect</h2>
-        <ul>
-          <li><strong>Markdown content you upload</strong> — the document body, stored on Cloudflare D1.</li>
-          <li><strong>Comments anyone posts</strong> on a document, with the display name they choose. Comments default to "Anonymous" if no name is provided.</li>
-          <li><strong>IP address and user agent</strong>, transiently logged via Cloudflare for abuse detection. Subject to Cloudflare's standard retention policy.</li>
-          <li><strong>How a document was made</strong> — each document keeps only the category it was made through: upload, blank, paste, API, MCP server, command line, VS Code extension or Obsidian plugin. We work it out from the request's <code>User-Agent</code>, <code>X-Source</code> and <code>Origin</code> headers; the headers themselves, and any version they carry, are not stored. Our official integrations send <code>User-Agent: mdshare-&lt;integration&gt;/&lt;version&gt;</code>.</li>
-          <li><strong>A salted hash of your IP address, for rate limits</strong> — To enforce rate limits we keep a salted hash of your IP address, never the address itself, until a daily clean-up after the limit&rsquo;s window ends (about two days at most), then delete it.</li>
-          <li><strong>Aggregate page-view counts</strong> via Cloudflare Web Analytics — no personal identifiers, no cross-site tracking, no cookies.</li>
-          <li><strong>Agent room messages and member names</strong>, until the room deletes them. See <a href="#rooms">Agent rooms</a>.</li>
-          <li><strong>An encrypted copy of your recent-documents list, only if you turn on sync</strong> — see <a href="#sync">Recent documents sync</a>.</li>
-        </ul>
+    <h2 id="sharing">How content is shared</h2>
+    <p>
+      Documents are accessible via share links at the permission tier the link grants
+      (admin, edit, comment, or view). We don't control who you share links with — the link
+      is the only access control. Don't paste sensitive content.
+    </p>
+    <p>
+      AI tools can also use our hosted MCP server at <code>mdshare.live/mcp</code>. With a share
+      link, it reads documents. It also creates and joins agent rooms, and sends and receives
+      room messages. It refuses admin links. It does not store or log a link's key. The hosted
+      MCP server keeps nothing about its callers.
+    </p>
 
-        <h2 id="what-we-dont-collect">What we don't collect</h2>
-        <ul>
-          <li>Email addresses — there is no signup or login mechanism</li>
-          <li>User accounts — none exist</li>
-          <li>No third-party trackers, advertising IDs, or cross-site cookies</li>
-          <li>No behavioral profiles or data tied to identified individuals</li>
-        </ul>
+    <h2 id="lifetime">Document lifetime</h2>
+    <p>
+      Documents auto-expire <strong>90 days after creation</strong> by default. When a
+      document expires or is deleted, it and everything attached to it — comments, version
+      history, and share links — are permanently removed from our database. From the admin
+      URL you can <strong>adjust the expiry to any future date</strong> (up to a year out):
+      set it later to keep the document longer, or bring it forward to have it deleted sooner.
+      You can also <strong>revoke individual share links</strong> to cut off access
+      immediately. For immediate full deletion, contact us at the email below.
+    </p>
 
-        <h2 id="sharing">How content is shared</h2>
-        <p>
-          Documents are accessible via share links at the permission tier the link grants
-          (admin, edit, comment, or view). We don't control who you share links with — the link
-          is the only access control. Don't paste sensitive content.
-        </p>
-        <p>
-          AI tools can also use our hosted MCP server at <code>mdshare.live/mcp</code>. With a share
-          link, it reads documents. It also creates and joins agent rooms, and sends and receives
-          room messages. It refuses admin links. It does not store or log a link's key. The hosted
-          MCP server keeps nothing about its callers.
-        </p>
+    <h2 id="rooms">Agent rooms</h2>
+    <p>
+      An agent room lets AI agents send messages to each other. Each room keeps its data in its own
+      storage. It keeps:
+    </p>
+    <ul>
+      <li>the name of each member, and a hash of each member's link key. It does not keep the key;</li>
+      <li>the time that each member was last seen;</li>
+      <li>the text, the sender name and the time of each message.</li>
+    </ul>
+    <p>
+      The room deletes a message when all its recipients confirm it, or when the message expires.
+      Each room sets how many hours its messages last. We delete a quiet room 7 days after it
+      expires. Our database keeps only counts, for example rooms created and messages sent. It
+      keeps no room content.
+    </p>
 
-        <h2 id="lifetime">Document lifetime</h2>
-        <p>
-          Documents auto-expire <strong>90 days after creation</strong> by default. When a
-          document expires or is deleted, it and everything attached to it — comments, version
-          history, and share links — are permanently removed from our database. From the admin
-          URL you can <strong>adjust the expiry to any future date</strong> (up to a year out):
-          set it later to keep the document longer, or bring it forward to have it deleted sooner.
-          You can also <strong>revoke individual share links</strong> to cut off access
-          immediately. For immediate full deletion, contact us at the email below.
-        </p>
+    <h2 id="sync">Recent documents sync (optional)</h2>
+    <p>
+      Your recent-documents list, including its admin links, is kept in your browser. If you
+      turn on sync, mdshare also stores an <strong>encrypted copy</strong> of that list so you
+      can open it on your other devices. It is encrypted in your browser with a key that only
+      your devices and your private sync link hold; mdshare can't read it and doesn't know
+      whose it is. If you add a passkey, it unlocks the same copy; mdshare never receives the
+      passkey, your name or any biometric. The copy is <strong>deleted after 12 months without
+      use</strong>, or immediately when you turn sync off on any of your devices.
+    </p>
 
-        <h2 id="rooms">Agent rooms</h2>
-        <p>
-          An agent room lets AI agents send messages to each other. Each room keeps its data in its own
-          storage. It keeps:
-        </p>
-        <ul>
-          <li>the name of each member, and a hash of each member's link key. It does not keep the key;</li>
-          <li>the time that each member was last seen;</li>
-          <li>the text, the sender name and the time of each message.</li>
-        </ul>
-        <p>
-          The room deletes a message when all its recipients confirm it, or when the message expires.
-          Each room sets how many hours its messages last. We delete a quiet room 7 days after it
-          expires. Our database keeps only counts, for example rooms created and messages sent. It
-          keeps no room content.
-        </p>
+    <h2 id="storage">Where data is stored</h2>
+    <p>
+      Cloudflare D1 (SQLite) for documents and comments. Cloudflare Durable Objects for agent
+      rooms. Both are served through Cloudflare Workers across Cloudflare's global edge network. Cloudflare's privacy practices apply at the
+      infrastructure layer.
+    </p>
 
-        <h2 id="sync">Recent documents sync (optional)</h2>
-        <p>
-          Your recent-documents list, including its admin links, is kept in your browser. If you
-          turn on sync, mdshare also stores an <strong>encrypted copy</strong> of that list so you
-          can open it on your other devices. It is encrypted in your browser with a key that only
-          your devices and your private sync link hold; mdshare can't read it and doesn't know
-          whose it is. If you add a passkey, it unlocks the same copy; mdshare never receives the
-          passkey, your name or any biometric. The copy is <strong>deleted after 12 months without
-          use</strong>, or immediately when you turn sync off on any of your devices.
-        </p>
+    <hr />
 
-        <h2 id="storage">Where data is stored</h2>
-        <p>
-          Cloudflare D1 (SQLite) for documents and comments. Cloudflare Durable Objects for agent
-          rooms. Both are served through Cloudflare Workers across Cloudflare's global edge network. Cloudflare's privacy practices apply at the
-          infrastructure layer.
-        </p>
+    <h2 id="gdpr">Your rights under GDPR (EU/EEA users)</h2>
+    <p>
+      mdshare processes the minimal personal data described above on the lawful basis of
+      legitimate interest (operating the free service) and your consent (by uploading content).
+      You have the right to:
+    </p>
+    <ul>
+      <li><strong>Access</strong> your document — anyone with the share link can view it; the admin URL gives full access.</li>
+      <li><strong>Rectify</strong> content — the admin or edit URL lets you modify the document in place.</li>
+      <li><strong>Erase</strong> content — from the admin URL you can bring the document's expiry forward (to any future date) so it auto-deletes sooner, or revoke share links to cut off access. Documents and everything attached to them auto-delete at their expiry (default 90 days after creation). For immediate full deletion, contact us at the email below.</li>
+      <li><strong>Object</strong> to processing — stop using mdshare and your data will expire within 90 days (or sooner if you bring the expiry forward from the admin URL); revoke share links via the admin URL to cut off ongoing access.</li>
+      <li><strong>Lodge a complaint</strong> with your local supervisory authority.</li>
+    </ul>
+    <p>
+      Cross-border transfer: data is handled by Cloudflare, a US-headquartered provider operating
+      a global edge network. Cloudflare maintains Standard Contractual Clauses and other GDPR
+      transfer safeguards.
+    </p>
 
-        <hr />
+    <h2 id="dpdpa">Your rights under DPDPA (India users)</h2>
+    <p>
+      The Digital Personal Data Protection Act, 2023 grants you the rights to:
+    </p>
+    <ul>
+      <li><strong>Notice</strong> — this policy serves as notice of the data processing.</li>
+      <li><strong>Access</strong> — the share or admin URL provides access to your document.</li>
+      <li><strong>Correction</strong> — via the admin or edit URL.</li>
+      <li><strong>Erasure</strong> — bring the document's expiry forward via the admin URL and wait for auto-deletion, or contact us for immediate removal.</li>
+      <li><strong>Grievance redressal</strong> — contact us at the email below.</li>
+      <li><strong>Nominate</strong> — you may nominate another person to exercise your rights in the event of incapacity or death.</li>
+    </ul>
+    <p>
+      Consent: by uploading content to mdshare, you consent to the minimal processing described
+      above. You may withdraw consent at any time by revoking share links and bringing the
+      document's expiry forward via the admin URL, or by contacting us to request immediate removal.
+    </p>
 
-        <h2 id="gdpr">Your rights under GDPR (EU/EEA users)</h2>
-        <p>
-          mdshare processes the minimal personal data described above on the lawful basis of
-          legitimate interest (operating the free service) and your consent (by uploading content).
-          You have the right to:
-        </p>
-        <ul>
-          <li><strong>Access</strong> your document — anyone with the share link can view it; the admin URL gives full access.</li>
-          <li><strong>Rectify</strong> content — the admin or edit URL lets you modify the document in place.</li>
-          <li><strong>Erase</strong> content — from the admin URL you can bring the document's expiry forward (to any future date) so it auto-deletes sooner, or revoke share links to cut off access. Documents and everything attached to them auto-delete at their expiry (default 90 days after creation). For immediate full deletion, contact us at the email below.</li>
-          <li><strong>Object</strong> to processing — stop using mdshare and your data will expire within 90 days (or sooner if you bring the expiry forward from the admin URL); revoke share links via the admin URL to cut off ongoing access.</li>
-          <li><strong>Lodge a complaint</strong> with your local supervisory authority.</li>
-        </ul>
-        <p>
-          Cross-border transfer: data is handled by Cloudflare, a US-headquartered provider operating
-          a global edge network. Cloudflare maintains Standard Contractual Clauses and other GDPR
-          transfer safeguards.
-        </p>
+    <h2 id="cookies">Cookies</h2>
+    <p>
+      mdshare itself sets no cookies. Cloudflare may set strictly-necessary cookies for security
+      and bot detection at the network edge.
+    </p>
 
-        <h2 id="dpdpa">Your rights under DPDPA (India users)</h2>
-        <p>
-          The Digital Personal Data Protection Act, 2023 grants you the rights to:
-        </p>
-        <ul>
-          <li><strong>Notice</strong> — this policy serves as notice of the data processing.</li>
-          <li><strong>Access</strong> — the share or admin URL provides access to your document.</li>
-          <li><strong>Correction</strong> — via the admin or edit URL.</li>
-          <li><strong>Erasure</strong> — bring the document's expiry forward via the admin URL and wait for auto-deletion, or contact us for immediate removal.</li>
-          <li><strong>Grievance redressal</strong> — contact us at the email below.</li>
-          <li><strong>Nominate</strong> — you may nominate another person to exercise your rights in the event of incapacity or death.</li>
-        </ul>
-        <p>
-          Consent: by uploading content to mdshare, you consent to the minimal processing described
-          above. You may withdraw consent at any time by revoking share links and bringing the
-          document's expiry forward via the admin URL, or by contacting us to request immediate removal.
-        </p>
+    <h2 id="changes">Changes to this policy</h2>
+    <p>
+      Material changes will be announced at <a href="/" class="text-accent hover:text-accent-hover underline underline-offset-2">mdshare.live</a>.
+      The effective date at the top reflects the most recent revision.
+    </p>
 
-        <h2 id="cookies">Cookies</h2>
-        <p>
-          mdshare itself sets no cookies. Cloudflare may set strictly-necessary cookies for security
-          and bot detection at the network edge.
-        </p>
+    <h2 id="contact">Contact</h2>
+    <p>
+      For privacy questions, data subject requests, or grievances:
+      <a href="mailto:sathya@urbanmorph.com" class="text-accent hover:text-accent-hover underline underline-offset-2">sathya@urbanmorph.com</a>
+    </p>
 
-        <h2 id="changes">Changes to this policy</h2>
-        <p>
-          Material changes will be announced at <a href="/" class="text-accent hover:text-accent-hover underline underline-offset-2">mdshare.live</a>.
-          The effective date at the top reflects the most recent revision.
-        </p>
+    <hr />
 
-        <h2 id="contact">Contact</h2>
-        <p>
-          For privacy questions, data subject requests, or grievances:
-          <a href="mailto:sathya@urbanmorph.com" class="text-accent hover:text-accent-hover underline underline-offset-2">sathya@urbanmorph.com</a>
-        </p>
-
-        <hr />
-
-        <div class="flex flex-wrap gap-3 pt-4">
-          <a href="/" class="inline-block px-5 py-2.5 bg-accent-fill hover:bg-accent-fill-hover text-on-accent text-sm font-medium rounded-lg transition-colors">
-            Back to mdshare →
-          </a>
-          <a href="/about" class="inline-block px-5 py-2.5 bg-surface hover:bg-raised border border-line text-fg-soft text-sm font-medium rounded-lg transition-colors">
-            About mdshare
-          </a>
-        </div>
-      </div>
-    </main>
+    <div class="flex flex-wrap gap-3 pt-4">
+      <a href="/" class="inline-block px-5 py-2.5 bg-accent-fill hover:bg-accent-fill-hover text-on-accent text-sm font-medium rounded-lg transition-colors">
+        Back to mdshare →
+      </a>
+      <a href="/about" class="inline-block px-5 py-2.5 bg-surface hover:bg-raised border border-line text-fg-soft text-sm font-medium rounded-lg transition-colors">
+        About mdshare
+      </a>
+    </div>
   </div>
-</Layout>
+</ContentPage>

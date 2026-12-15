@@ -1,26 +1,33 @@
 ---
-import Layout from "../layouts/Layout.astro";
+import ContentPage from "../layouts/ContentPage.astro";
 
 export const prerender = true;
 ---
 
-<Layout
+<ContentPage
   title="Not found — mdshare"
   description="This link doesn't open a page or document. It may be mistyped or revoked, or the document expired."
+  mainClass="flex-1 flex items-center justify-center p-4 sm:p-8"
 >
-  <main class="flex-1 flex items-center justify-center p-4 sm:p-8">
-    <div class="text-center max-w-md">
-      <h1 class="text-6xl font-bold text-fg-strong mb-2">404</h1>
-      <p class="text-lg text-fg-soft mb-6">Not found</p>
-      <p class="text-sm text-muted mb-8">
-        The link may be mistyped or revoked, or the document expired. Ask the person who shared it for a new link.
-      </p>
+  <div class="text-center max-w-md">
+    <h1 class="text-6xl font-bold text-fg-strong mb-2">404</h1>
+    <p class="text-lg text-fg-soft mb-6">Not found</p>
+    <p class="text-sm text-muted mb-8">
+      The link may be mistyped or revoked, or the document expired. Ask the person who shared it for a new link.
+    </p>
+    <div class="flex flex-wrap justify-center gap-3">
       <a
         href="/"
         class="inline-block px-5 py-2.5 bg-accent-fill hover:bg-accent-fill-hover text-on-accent text-sm font-medium rounded-lg transition-colors"
       >
-        Go to mdshare
+        Make a new document
+      </a>
+      <a
+        href="/about"
+        class="inline-block px-5 py-2.5 bg-surface hover:bg-raised border border-line text-fg-soft text-sm font-medium rounded-lg transition-colors"
+      >
+        What is mdshare?
       </a>
     </div>
-  </main>
-</Layout>
+  </div>
+</ContentPage>
