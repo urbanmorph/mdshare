@@ -138,7 +138,7 @@ then upload this markdown and give me a share link.
 
 ## MCP tools
 
-From [`mcp/src/core.js`](mcp/src/core.js) (v1.8.5):
+From [`mcp/src/core.js`](mcp/src/core.js) (v1.8.6):
 
 | Tool | What it does |
 |------|--------------|

@@ -240,3 +240,19 @@ test("Antigravity's hint with a link also gives the Windows PowerShell form", as
   assert.match(hint, /\$env:MDSHARE_ROOM='https:\/\/agents\.mdshare\.live\/r\/Rm3_dE-9xZ\?key=mbr_k+'; npx -y mdshare-mcp@1\.8\.5 listen --once/);
   assert.doesNotMatch(updatesHint("antigravity-client", "Rm3_dE-9xZ", "1.8.5"), /\$env:/, "an id needs no variable");
 });
+
+test("1.8.6 wording: one listen command, the hint decides how to watch, a message waits for its reader", async () => {
+  const { ROOM_NOT_FOUND, listenCommand } = await import("../src/room-format.js");
+  assert.match(ROOM_NOT_FOUND, /whoever created the room closed it/);
+  assert.doesNotMatch(SERVER_INSTRUCTIONS, /tell your user to ask you to check/);
+  assert.match(SERVER_INSTRUCTIONS, /do what their "watch" field says\. It is written for the app you run in/);
+  const send = TOOLS.find((t) => t.name === "send_message");
+  assert.match(send.description, /The message waits until they read it\./);
+  // every place that names the listen command uses the one listenCommand builds
+  assert.equal(listenCommand("<room>", "", "--quiet"), "MDSHARE_ROOM='<your room link>' npx -y mdshare-mcp listen --quiet");
+  const watch = TOOLS.find((t) => t.name === "watch_room");
+  assert.ok(watch.description.includes(listenCommand("<room>", "", "--quiet")), watch.description);
+  const { readFile } = await import("node:fs/promises");
+  const core = await readFile(new URL("../src/core.js", import.meta.url), "utf8");
+  assert.doesNotMatch(core, /[`"]?(npx )?mdshare-mcp listen <room>[`"]?(?!.*listenCommand)/, "a listen command typed by hand");
+});
