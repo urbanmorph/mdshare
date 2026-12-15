@@ -1,14 +1,19 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { downloadMarkdown } from "../../lib/download-markdown";
 import { menuIndex } from "../../lib/focus-keys";
+import { useModeChoice, type ModeChoice } from "../../lib/color-mode";
 
 interface DocumentMenuProps {
   /** The markdown as this tab shows it. */
   content: string;
   title: string;
-  lightMode: boolean;
-  onToggleLight: () => void;
 }
+
+const MODES: { value: ModeChoice; label: string }[] = [
+  { value: "system", label: "Match system" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
 
 /** Opens the system share sheet, or copies the page link where there is none. True when copied. */
 async function sharePage(title: string): Promise<boolean> {
@@ -28,7 +33,8 @@ const ITEM =
   "flex w-full min-h-11 sm:min-h-9 items-center rounded-md px-3 text-left text-sm text-fg-soft hover:bg-raised focus:bg-raised focus:outline-none";
 
 /** The "⋯" menu of the document header (menu button pattern): download, share, theme, About. */
-export function DocumentMenu({ content, title, lightMode, onToggleLight }: DocumentMenuProps) {
+export function DocumentMenu({ content, title }: DocumentMenuProps) {
+  const [choice, setChoice] = useModeChoice();
   const [open, setOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const root = useRef<HTMLDivElement>(null);
@@ -36,7 +42,7 @@ export function DocumentMenu({ content, title, lightMode, onToggleLight }: Docum
   const menu = useRef<HTMLDivElement>(null);
   const menuId = useId();
 
-  const items = () => [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+  const items = () => [...(menu.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])];
   const close = (refocus: boolean) => {
     setOpen(false);
     if (refocus) button.current?.focus();
@@ -132,9 +138,23 @@ export function DocumentMenu({ content, title, lightMode, onToggleLight }: Docum
           >
             Share this page
           </button>
-          <button type="button" role="menuitem" tabIndex={-1} className={ITEM} onClick={() => choose(onToggleLight)}>
-            {lightMode ? "Dark theme" : "Light theme"}
-          </button>
+          <div role="group" aria-label="Theme" className="my-1 border-y border-line py-1">
+            <p aria-hidden="true" className="px-3 pt-1 pb-0.5 text-xs text-muted">Theme</p>
+            {MODES.map(({ value, label }) => (
+              <button
+                key={value}
+                type="button"
+                role="menuitemradio"
+                aria-checked={choice === value}
+                tabIndex={-1}
+                className={`${ITEM} justify-between`}
+                onClick={() => choose(() => setChoice(value))}
+              >
+                {label}
+                {choice === value && <span aria-hidden="true" className="text-accent">✓</span>}
+              </button>
+            ))}
+          </div>
           <a role="menuitem" tabIndex={-1} href="/about" className={ITEM}>
             About mdshare
           </a>

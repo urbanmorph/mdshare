@@ -38,7 +38,7 @@ test("download, share, theme and About are in one More menu", () => {
   assert.doesNotMatch(PARTS, /href="\/about"/, "About is a menu item");
   const menu = read(MENU);
   for (const label of ["Download markdown", "Share this page", "About mdshare"]) assert.ok(menu.includes(label), label);
-  assert.match(menu, /lightMode \? "Dark theme" : "Light theme"/);
+  assert.match(menu, /"Match system"/, "the theme choice (System, Light, Dark)");
 });
 
 test("the More menu follows the menu button pattern", () => {
@@ -48,6 +48,7 @@ test("the More menu follows the menu button pattern", () => {
   assert.match(menu, /aria-label="More"/);
   assert.match(menu, /role="menu"/);
   assert.match(menu, /role="menuitem"/);
+  assert.match(menu, /role="menuitemradio"/);
   assert.match(menu, /menuIndex\(/, "arrow keys move between items");
   assert.match(menu, /"Escape"/, "Escape closes it");
   assert.match(menu, /\.focus\(\)/, "focus moves into the menu and back to the button");

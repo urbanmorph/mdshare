@@ -12,6 +12,7 @@ import { useUnreadCount, seedLastSeenIfMissing, pruneLastSeen } from "../../lib/
 import { safeGet, safeSet, safeRemove } from "../../lib/storage";
 import { downloadMarkdown } from "../../lib/download-markdown";
 import { useDialog } from "../../lib/use-dialog";
+import { switchLightDark } from "../../lib/color-mode";
 import { DocumentHeader, NewDocBanner, ConflictBanner, AccessEndedBanner, StatusBar, type Panel } from "./DocumentParts";
 
 // The editor is most of the page's JavaScript; view-only readers never download it.
@@ -30,20 +31,11 @@ interface DocumentViewProps {
 /** Whether this page was opened from "create", which adds ?new=1 to the admin link. */
 const isNewDocUrl = () => new URLSearchParams(window.location.search).get("new") === "1";
 
-/** Light or dark editor, remembered in this browser. */
-function useLightEditor() {
-  const [light, setLight] = useState(() => safeGet("editorLight") === "true");
-  useEffect(() => safeSet("editorLight", String(light)), [light]);
-  const toggle = useCallback(() => setLight((v) => !v), []);
-  return [light, toggle] as const;
-}
-
 export function DocumentView({ document: doc, permission, tokenKey, initialHtml }: DocumentViewProps) {
   const editable = permission === "admin" || permission === "edit";
   // Commenters and editors get the Tiptap editor; view-only readers get the plain viewer.
   const canComment = editable || permission === "comment";
   const { name: displayName, setName: setDisplayName } = useDisplayName();
-  const [lightEditor, toggleLightEditor] = useLightEditor();
 
   const [openPanel, setOpenPanel] = useState<Panel | null>(() => {
     if (isNewDocUrl() && permission === "admin") return "links";
@@ -146,7 +138,7 @@ export function DocumentView({ document: doc, permission, tokenKey, initialHtml 
     const key = e.key.toLowerCase();
     if (e.shiftKey && key === "j") {
       e.preventDefault();
-      toggleLightEditor();
+      switchLightDark();
     } else if (key === "\\") {
       e.preventDefault();
       if (canComment) togglePanel("comments");
@@ -176,8 +168,6 @@ export function DocumentView({ document: doc, permission, tokenKey, initialHtml 
         unreadCount={unreadCount}
         openPanel={openPanel}
         onTogglePanel={togglePanel}
-        lightMode={lightEditor}
-        onToggleLight={toggleLightEditor}
       />
 
       {showNewBanner && <NewDocBanner onDismiss={() => setShowNewBanner(false)} />}
@@ -187,7 +177,7 @@ export function DocumentView({ document: doc, permission, tokenKey, initialHtml 
       {/* Main content area */}
       <main className="flex flex-1 min-h-0 overflow-hidden relative">
         {/* Editor — always rendered, flex-1 */}
-        <div className={`flex flex-col flex-1 min-h-0 min-w-0 editor-area${lightEditor ? " editor-light" : ""}`}>
+        <div className="flex flex-col flex-1 min-h-0 min-w-0 editor-area">
           {canComment ? (
             // The text shows at once in the viewer while the editor loads.
             <Suspense fallback={<MarkdownViewer content={liveContent} initialHtml={initialHtml ?? undefined} initialContent={doc.content} />}>

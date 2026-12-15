@@ -16,7 +16,7 @@ const SHORTCUTS = [
   { keys: `${mod}+K`, action: "Insert/edit link" },
   { keys: `${mod}+Z`, action: "Undo" },
   { keys: `${mod}+Shift+Z`, action: "Redo" },
-  { keys: `${mod}+Shift+J`, action: "Toggle light/dark editor" },
+  { keys: `${mod}+Shift+J`, action: "Switch light and dark" },
   { keys: `${mod}+\\`, action: "Show or hide comments" },
   { keys: `${mod}+D`, action: "Download .md" },
 ];
