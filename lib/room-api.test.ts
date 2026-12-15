@@ -261,3 +261,20 @@ test("wait: the room closed while waiting answers 'not found'", async () => {
   const { call } = await newRoom({ delivered() {}, removed() {}, closed: async () => {}, waitFor: async () => null });
   assert.equal((await call("wait", "mbr_ravi")).status, 404);
 });
+
+test("check: says whether a link opens the room, and leaves no trace (the invite page)", async () => {
+  const { room, call } = await newRoom();
+  const before = JSON.stringify(room.peekStats());
+  assert.equal((await call("check", "mbr_ravi", { client: "claude-code" })).status, 200);
+  assert.equal((await call("check", "mbr_nobody")).status, 404, "a wrong key");
+  assert.equal((await call("check", null)).status, 404, "no key");
+  // nothing recorded: no usage count, no app, and Ravi still hasn't been seen
+  assert.equal(JSON.stringify(room.peekStats()), before);
+  const status = (await (await call("status", "mbr_host")).json()) as { members: { label: string; last_seen: string | null }[] };
+  assert.equal(status.members.find((m) => m.label === "Ravi")!.last_seen, null);
+});
+
+test("check on a room that doesn't exist is a 404, like every other call", async () => {
+  const res = await roomRequest(new Room(sqlite()), "nope", new Request("https://room/check", { headers: { "x-room-key": "mbr_x" } }), T0);
+  assert.equal(res.status, 404);
+});

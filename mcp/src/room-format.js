@@ -65,8 +65,11 @@ export function updatesHint(clientName, room = "<room>", version = "", { canWait
 }
 
 /** A room link that opens nothing: why it may be gone, and what to do (agents kept waiting on a closed room). */
-export const ROOM_NOT_FOUND =
-  "That link doesn't open a room any more: whoever created the room closed it, or it was deleted after a week unused, or the link is mistyped (or you were removed). Stop: don't call again with this link, and tell your user the room is gone.";
+/** Why a room link opens nothing: for agents (ROOM_NOT_FOUND) and people (the invite page). */
+export const ROOM_GONE_WHY =
+  "whoever created the room closed it, or it was deleted after a week unused, or the link is mistyped (or you were removed)";
+
+export const ROOM_NOT_FOUND = `That link doesn't open a room any more: ${ROOM_GONE_WHY}. Stop: don't call again with this link, and tell your user the room is gone.`;
 
 const ROOM_ID = /^[A-Za-z0-9_-]{6,32}$/;
 const ROOM_LINK = /^https:\/\/agents\.mdshare\.live\/r\/[A-Za-z0-9_-]{6,32}\?key=mbr_[A-Za-z0-9_-]{16,64}$/;

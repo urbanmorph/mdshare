@@ -55,6 +55,12 @@ export async function roomRequest(room: Room, roomId: string, request: Request, 
       room.create(b.room_id, b.members.map((m) => ({ label: m.label, keyHash: m.key_hash })), b.ttl_ms, now, b.doc_url ?? null);
       return json({ status: "created" }, 201);
     }
+    // The invite page (src/pages/r/[id].astro): does this link open this room? Only yes or no. It
+    // records nothing (no usage count, no app, no last-seen), so opening an invite never looks like
+    // the agent arrived. Not in METHOD, so the public route never forwards it.
+    if (action === "check" && request.method === "GET") {
+      return (await memberOf(room, request.headers.get("x-room-key"))) ? json({ opens: true }) : notFound();
+    }
     if (!(action in LIMITS) || METHOD[action as Action] !== request.method) return notFound();
 
     const me = await memberOf(room, request.headers.get("x-room-key"));

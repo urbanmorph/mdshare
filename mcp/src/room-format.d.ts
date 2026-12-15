@@ -9,3 +9,4 @@ export function formatReceive(data: Json & { messages: { seq: number; from: stri
 export const formatStatus: typeof formatSend;
 export function formatManage(data: Json): Json;
 export const ROOM_NOT_FOUND: string;
+export const ROOM_GONE_WHY: string;

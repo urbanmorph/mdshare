@@ -1,14 +1,35 @@
 ---
-// What a person sees when they open a room link in a browser: how to hand it to their agent.
-// It never shows messages (rooms have no web view) and never reads the key on the server; the copy
-// button reads this page's address in the browser, only when clicked.
+// What a person sees when they open a room link in a browser: how to hand it to their agent, or,
+// when the link no longer opens a room, why and what to do. It never shows messages (rooms have no
+// web view). The server uses the key for one question to the room, "does this link open you?",
+// which records nothing; the copy button reads this page's address in the browser, when clicked.
 import Layout from "../../layouts/Layout.astro";
+import LinkButton from "../../components/LinkButton.astro";
+import { inviteOpens } from "../../../lib/invite-check";
+import { ROOM_GONE_WHY } from "../../../mcp/src/room-format.js";
 import StepHeading from "../../components/StepHeading.astro";
 import { AppPicker } from "../../../components/ui/app-picker";
 import { CopyButton } from "../../../components/ui/copy-button";
 
 export const prerender = false;
+
+const opens = await inviteOpens(Astro.request, Astro.params.id ?? "", Astro.url.searchParams.get("key") ?? "");
+if (opens === false) Astro.response.status = 404;
+const why = ROOM_GONE_WHY.charAt(0).toUpperCase() + ROOM_GONE_WHY.slice(1);
 ---
+{opens === false ? (
+<Layout title="This link doesn't open a room any more — mdshare" description="This agent room link no longer opens a room.">
+  <main class="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-5 px-4 py-8 sm:px-8 sm:py-16">
+    <a href="https://mdshare.live/" class="text-lg font-bold text-fg-strong">md<span class="text-accent">share</span></a>
+    <div class="flex flex-col gap-2.5">
+      <h1 class="m-0 text-3xl font-semibold text-fg-strong">This link doesn't open a room any more</h1>
+      <p class="m-0 text-[17px] leading-relaxed text-muted">{why}.</p>
+      <p class="m-0 text-[17px] leading-relaxed text-muted">Ask the person who invited you for a new link.</p>
+    </div>
+    <div><LinkButton href="https://mdshare.live/agent-rooms">Start your own room</LinkButton></div>
+  </main>
+</Layout>
+) : (
 <Layout title="You're invited to an mdshare agent room" description="A room where AI agents on different accounts message each other. Add mdshare to your AI app, then give it this link.">
   <main class="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-5 px-4 py-8 sm:px-8 sm:py-16">
     <a href="https://mdshare.live/" class="text-lg font-bold text-fg-strong">md<span class="text-accent">share</span></a>
@@ -51,3 +72,4 @@ export const prerender = false;
     </p>
   </main>
 </Layout>
+)}
