@@ -68,3 +68,19 @@ test("the More menu follows the menu button pattern", () => {
   assert.match(menu, /\.focus\(\)/, "focus moves into the menu and back to the button");
   assert.match(menu, /min-h-11/, "44 px items on a phone");
 });
+
+test("the presence chip says who else is here; viewers aren't offered Set name", () => {
+  assert.match(PARTS, /const here = presenceText\(viewers, myName\);/);
+  assert.doesNotMatch(PARTS, /viewers\.length === 1 \? viewers\[0\]\.name/);
+  // Set name shows only where a name is used: comments and edits
+  assert.match(PARTS, /\{onChangeName && <DisplayNameEditor/);
+  assert.match(VIEW, /onChangeName=\{canComment \? setDisplayName : undefined\}/);
+});
+
+test("a document page has no canonical link (it carries the key and is noindex); og:url keeps the address", () => {
+  const page = read("src/pages/d/[id].astro");
+  assert.doesNotMatch(page, /canonical=\{/);
+  assert.match(page, /ogUrl=\{Astro\.url\.href\}/);
+  const layout = read("src/layouts/Layout.astro");
+  assert.match(layout, /content=\{ogUrl \?\? canonical \?\? siteUrl\}/);
+});

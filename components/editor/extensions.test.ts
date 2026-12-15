@@ -147,3 +147,13 @@ test("editor: an unchanged image isn't rebuilt (no reload or flicker when a high
   assert.equal((v.dom.firstChild as HTMLElement).className, "image-missing", "changed attrs: re-rendered");
   assert.equal(v.update({ type: {}, attrs: {} } as never), false, "another node type: not ours");
 });
+
+test("keeps a table's column alignment", () => {
+  const md = "| Left | Centre | Right | Plain |\n| :--- | :---: | ---: | --- |\n| a | b | c | d |\n\nAfter";
+  assert.equal(roundTrip(md), md);
+});
+
+test("a table with no alignment still writes plain ---", () => {
+  const md = "| a | b |\n| --- | --- |\n| 1 | 2 |\n\nAfter";
+  assert.equal(roundTrip(md), md);
+});

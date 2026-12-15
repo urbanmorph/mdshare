@@ -129,3 +129,12 @@ test("an age in words, shared by comments and recent documents", async () => {
   assert.equal(ageText(2 * 86_400_000), "2d ago");
   assert.equal(timeAgo("2026-01-02 03:04:05", Date.parse("2026-01-02T06:04:05Z")), "3h ago");
 });
+
+test("the presence chip names the others here, never you", async () => {
+  const { presenceText } = await import("./presence-text.ts");
+  assert.equal(presenceText([{ name: "Anonymous" }], "Anonymous"), null, "only you");
+  assert.equal(presenceText([], "Asha"), null);
+  assert.equal(presenceText([{ name: "Asha" }, { name: "Ravi" }], "Asha"), "Ravi is here");
+  assert.equal(presenceText([{ name: "Ravi" }, { name: "Mei" }], "Asha"), "Ravi and 1 other are here");
+  assert.equal(presenceText([{ name: "Ravi" }, { name: "Mei" }, { name: "Jo" }], "Asha"), "Ravi and 2 others are here");
+});
