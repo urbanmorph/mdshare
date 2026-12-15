@@ -2,10 +2,8 @@ import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import Link from "@tiptap/extension-link";
 import Image from "@tiptap/extension-image";
-import { Table } from "@tiptap/extension-table";
 import { TableRow } from "@tiptap/extension-table-row";
-import { TableCell } from "@tiptap/extension-table-cell";
-import { TableHeader } from "@tiptap/extension-table-header";
+import { AlignedTable, AlignedTableCell, AlignedTableHeader } from "./table-align.ts";
 import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
 import { common, createLowlight } from "lowlight";
 import { Markdown } from "tiptap-markdown";
@@ -46,13 +44,13 @@ export function editorExtensions({ editable }: { editable: boolean }) {
     }),
     // Inline so `text ![x](url) text` survives as well as images on their own line.
     ImageWithReason.configure({ inline: true }),
-    Table.configure({
+    AlignedTable.configure({
       resizable: false,
       HTMLAttributes: { class: "md-table" },
     }),
     TableRow,
-    TableCell,
-    TableHeader,
+    AlignedTableCell,
+    AlignedTableHeader,
     Markdown,
     CommentHighlight,
   ];

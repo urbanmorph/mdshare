@@ -2,6 +2,7 @@ import { useState } from "react";
 import { DocumentMenu } from "../../components/ui/document-menu";
 import { Badge, PermissionBadge } from "../../components/ui/badge";
 import { commentsLabel } from "../../lib/lastseen";
+import { presenceText } from "../../lib/presence-text";
 import type { Permission } from "../../lib/tokens";
 import { statusTone, type SaveStatus } from "../../lib/save-status";
 import type { WSStatus } from "../../lib/use-document-ws";
@@ -21,6 +22,7 @@ export function DocumentHeader({
   permission,
   canComment,
   viewers,
+  myName,
   commentCount,
   unreadCount,
   openPanel,
@@ -31,11 +33,14 @@ export function DocumentHeader({
   permission: Permission;
   canComment: boolean;
   viewers: { name: string }[];
+  /** This reader's display name, left out of the presence chip. */
+  myName: string;
   commentCount: number;
   unreadCount: number;
   openPanel: Panel | null;
   onTogglePanel: (panel: Panel) => void;
 }) {
+  const here = presenceText(viewers, myName);
   return (
     <header className="flex items-center justify-between px-3 sm:px-5 py-2.5 sm:py-3 border-b border-line bg-canvas gap-2">
       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -44,10 +49,10 @@ export function DocumentHeader({
         </a>
         <span className="text-ghost hidden sm:inline" aria-hidden="true">/</span>
         <span className="min-w-0 text-sm text-fg-soft truncate">{title}</span>
-        {viewers.length > 0 && (
+        {here && (
           <span className="hidden sm:flex items-center gap-1.5 text-[11px] text-fg-soft shrink-0" title={viewers.map((v) => v.name).join(", ")}>
-            <span className="w-1.5 h-1.5 rounded-full bg-success animate-pulse" />
-            {viewers.length === 1 ? viewers[0].name : `${viewers.length} online`}
+            <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-success animate-pulse" />
+            {here}
           </span>
         )}
         <PermissionBadge permission={permission} />
@@ -161,7 +166,8 @@ export function StatusBar({
   wsStatus: WSStatus;
   wordCount: number;
   displayName: string;
-  onChangeName: (name: string) => void;
+  /** Leave out where the reader can't comment or edit: a name is used only there. */
+  onChangeName?: (name: string) => void;
   /** One line for this reader, such as how to comment. */
   hint?: string;
 }) {
@@ -199,7 +205,7 @@ export function StatusBar({
       </span>
       {hint && <span className="min-w-0 truncate text-muted">{hint}</span>}
       <span className="hidden sm:inline text-muted">{wordCount} words</span>
-      <DisplayNameEditor name={displayName} onChangeName={onChangeName} />
+      {onChangeName && <DisplayNameEditor name={displayName} onChangeName={onChangeName} />}
     </div>
   );
 }

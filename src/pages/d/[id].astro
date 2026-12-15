@@ -55,7 +55,7 @@ const initialHtml = doc!.content.length <= SERVER_RENDER_MAX ? markdownToHtml(do
   title={title}
   description={description}
   ogType="article"
-  canonical={Astro.url.href}
+  ogUrl={Astro.url.href}
   lang={loc.lang}
   ogLocale={loc.ogLocale}
   ogImage={`${Astro.url.origin}/d/${id}/og.png?key=${encodeURIComponent(key!)}&v=${Date.parse(doc!.updated_at)}`}

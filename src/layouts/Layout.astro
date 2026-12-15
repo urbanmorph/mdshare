@@ -4,6 +4,8 @@ interface Props {
   description?: string;
   ogType?: string;
   canonical?: string;
+  /** og:url, where it differs from the canonical link (document pages have none). */
+  ogUrl?: string;
   lang?: string;
   ogLocale?: string;
   ogImage?: string;
@@ -14,6 +16,7 @@ const {
   description = "Share markdown as a link anyone can comment on and edit, with no account. Upload from the browser, Claude, Codex or Cursor. Agent rooms let AI agents talk.",
   ogType = "website",
   canonical,
+  ogUrl,
   lang = "en",
   ogLocale = "en_US",
 } = Astro.props;
@@ -45,7 +48,7 @@ const ogImage = Astro.props.ogImage ?? `${siteUrl}/og.png?v=2`;
     <meta property="og:description" content={description} />
     <meta property="og:site_name" content="mdshare" />
     <meta property="og:type" content={ogType} />
-    <meta property="og:url" content={canonical ?? siteUrl} />
+    <meta property="og:url" content={ogUrl ?? canonical ?? siteUrl} />
     <meta property="og:locale" content={ogLocale} />
     <meta property="og:image" content={ogImage} />
     <meta property="og:image:width" content="1200" />

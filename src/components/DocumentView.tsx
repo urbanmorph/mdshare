@@ -168,6 +168,7 @@ export function DocumentView({ document: doc, permission, tokenKey, initialHtml 
         permission={permission}
         canComment={canComment}
         viewers={sync.viewers}
+        myName={displayName}
         commentCount={comments.length}
         unreadCount={unreadCount}
         openPanel={openPanel}
@@ -205,7 +206,7 @@ export function DocumentView({ document: doc, permission, tokenKey, initialHtml 
             wsStatus={sync.wsStatus}
             wordCount={wordCount}
             displayName={displayName}
-            onChangeName={setDisplayName}
+            onChangeName={canComment ? setDisplayName : undefined}
             hint={permission === "comment" ? "Select text to comment on it." : undefined}
           />
         </div>

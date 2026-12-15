@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { boxFailedImages } from "./image-box";
+import { firstRender, needsParser, type Rendered } from "./viewer-state";
 
 type Render = (content: string) => string | null;
 
@@ -16,11 +17,9 @@ interface MarkdownViewerProps {
 }
 
 export function MarkdownViewer({ content, initialHtml, initialContent }: MarkdownViewerProps) {
-  const [rendered, setRendered] = useState(() =>
-    initialHtml !== undefined && initialContent !== undefined ? { content: initialContent, html: initialHtml } : null,
-  );
+  const [rendered, setRendered] = useState<Rendered>(() => firstRender(initialHtml, initialContent));
   useEffect(() => {
-    if (rendered?.content === content) return;
+    if (!needsParser(rendered, content)) return;
     let current = true;
     loadParser().then((render) => current && setRendered({ content, html: render(content) }));
     return () => {
