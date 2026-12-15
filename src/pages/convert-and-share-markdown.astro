@@ -1,5 +1,5 @@
 ---
-import Layout from "../layouts/Layout.astro";
+import ContentPage from "../layouts/ContentPage.astro";
 import { faqJsonLd, type Faq } from "../../lib/faq";
 
 export const prerender = true;
@@ -39,221 +39,188 @@ const faqs: Faq[] = [
 ];
 ---
 
-<Layout title={title} description={description} canonical="https://mdshare.live/convert-and-share-markdown">
+<ContentPage title={title} description={description} canonical="https://mdshare.live/convert-and-share-markdown">
   <script type="application/ld+json" set:html={JSON.stringify(faqJsonLd(faqs))} />
+  <div class="prose-docs">
+    <h1>Convert with markitdown or pandoc, share with mdshare</h1>
 
-  <div class="min-h-screen bg-canvas">
-    <header class="border-b border-line px-4 sm:px-8 py-4">
-      <div class="max-w-3xl mx-auto flex items-center justify-between">
-        <a href="/" class="text-lg font-bold text-fg-strong">
-          md<span class="text-accent">share</span>
-        </a>
-        <span class="text-xs text-muted bg-surface px-2 py-1 rounded">
-          Workflows
-        </span>
-      </div>
-    </header>
+    <p class="lead">
+      <strong>markitdown</strong> and <strong>pandoc</strong> turn anything into markdown.
+      <strong>mdshare</strong> turns markdown into a link. Together they cover the full path
+      from "PDF on disk" to "URL in someone's inbox" — no login, no account, no upload UI.
+    </p>
 
-    <main class="max-w-3xl mx-auto px-4 sm:px-8 py-8 sm:py-12">
-      <div class="prose-docs">
-        <h1>Convert with markitdown or pandoc, share with mdshare</h1>
+    <p>
+      Each tool stays focused: converters convert, mdshare shares. Pipe one into the other and
+      you get a one-line workflow that works for humans at a terminal and for AI agents calling
+      tools.
+    </p>
 
-        <p class="lead">
-          <strong>markitdown</strong> and <strong>pandoc</strong> turn anything into markdown.
-          <strong>mdshare</strong> turns markdown into a link. Together they cover the full path
-          from "PDF on disk" to "URL in someone's inbox" — no login, no account, no upload UI.
-        </p>
+    <hr />
 
-        <p>
-          Each tool stays focused: converters convert, mdshare shares. Pipe one into the other and
-          you get a one-line workflow that works for humans at a terminal and for AI agents calling
-          tools.
-        </p>
+    <h2 id="markitdown">markitdown → mdshare</h2>
 
-        <hr />
+    <p>
+      <a href="https://github.com/microsoft/markitdown" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">markitdown</a>
+      is Microsoft's converter for PDF, DOCX, PPTX, XLSX, HTML, audio (with transcription), and
+      images. Install it with <code>pip install markitdown[all]</code>.
+    </p>
 
-        <h2 id="markitdown">markitdown → mdshare</h2>
+    <p>One-liner — convert and share:</p>
 
-        <p>
-          <a href="https://github.com/microsoft/markitdown" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">markitdown</a>
-          is Microsoft's converter for PDF, DOCX, PPTX, XLSX, HTML, audio (with transcription), and
-          images. Install it with <code>pip install markitdown[all]</code>.
-        </p>
-
-        <p>One-liner — convert and share:</p>
-
-        <pre><code>{`markitdown report.pdf | curl -X POST \\
+    <pre><code>{`markitdown report.pdf | curl -X POST \\
   -H "Content-Type: text/markdown" \\
   --data-binary @- \\
   https://mdshare.live/api/documents`}</code></pre>
 
-        <p>The response is JSON with a <code>share_url</code> field. Open it, send it to a teammate,
-          paste it into Slack — that's the whole flow.</p>
+    <p>The response is JSON with a <code>share_url</code> field. Open it, send it to a teammate,
+      paste it into Slack — that's the whole flow.</p>
 
-        <p>If you want the URL extracted directly:</p>
+    <p>If you want the URL extracted directly:</p>
 
-        <pre><code>{`markitdown report.pdf | curl -sX POST \\
+    <pre><code>{`markitdown report.pdf | curl -sX POST \\
   -H "Content-Type: text/markdown" \\
   --data-binary @- \\
   https://mdshare.live/api/documents \\
   | jq -r .share_url`}</code></pre>
 
-        <hr />
+    <hr />
 
-        <h2 id="pandoc">pandoc → mdshare</h2>
+    <h2 id="pandoc">pandoc → mdshare</h2>
 
-        <p>
-          <a href="https://pandoc.org" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">pandoc</a>
-          handles a wider format matrix (LaTeX, EPUB, RST, OPML, org-mode, Jupyter notebooks, and
-          more). Use GitHub-flavored markdown as the output target — it round-trips cleanly through
-          mdshare's renderer.
-        </p>
+    <p>
+      <a href="https://pandoc.org" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">pandoc</a>
+      handles a wider format matrix (LaTeX, EPUB, RST, OPML, org-mode, Jupyter notebooks, and
+      more). Use GitHub-flavored markdown as the output target — it round-trips cleanly through
+      mdshare's renderer.
+    </p>
 
-        <pre><code>{`pandoc thesis.tex -t gfm | curl -X POST \\
+    <pre><code>{`pandoc thesis.tex -t gfm | curl -X POST \\
   -H "Content-Type: text/markdown" \\
   --data-binary @- \\
   https://mdshare.live/api/documents`}</code></pre>
 
-        <p>For DOCX with images, <code>--extract-media</code> saves the images in a local folder.
-          Local images do not show in mdshare. Put the images online, and change their links in
-          <code>spec.md</code> to <code>https</code> addresses before you upload:</p>
+    <p>For DOCX with images, <code>--extract-media</code> saves the images in a local folder.
+      Local images do not show in mdshare. Put the images online, and change their links in
+      <code>spec.md</code> to <code>https</code> addresses before you upload:</p>
 
-        <pre><code>{`pandoc spec.docx -t gfm --extract-media=./media -o spec.md
+    <pre><code>{`pandoc spec.docx -t gfm --extract-media=./media -o spec.md
 # review spec.md, then:
 curl -X POST -H "Content-Type: text/markdown" \\
   --data-binary @spec.md \\
   https://mdshare.live/api/documents`}</code></pre>
 
-        <hr />
+    <hr />
 
-        <h2 id="docling">Docling → mdshare</h2>
+    <h2 id="docling">Docling → mdshare</h2>
 
-        <p>
-          <a href="https://github.com/docling-project/docling" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">Docling</a>
-          (IBM) is purpose-built for RAG pipelines — PDF, DOCX, PPTX, HTML, images, with strong
-          table and layout recovery. Install with <code>pip install docling</code>.
-        </p>
+    <p>
+      <a href="https://github.com/docling-project/docling" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">Docling</a>
+      (IBM) is purpose-built for RAG pipelines — PDF, DOCX, PPTX, HTML, images, with strong
+      table and layout recovery. Install with <code>pip install docling</code>.
+    </p>
 
-        <pre><code>{`docling report.pdf --to md --output - | curl -X POST \\
+    <pre><code>{`docling report.pdf --to md --output - | curl -X POST \\
   -H "Content-Type: text/markdown" \\
   --data-binary @- \\
   https://mdshare.live/api/documents`}</code></pre>
 
-        <hr />
+    <hr />
 
-        <h2 id="marker">Marker → mdshare</h2>
+    <h2 id="marker">Marker → mdshare</h2>
 
-        <p>
-          <a href="https://github.com/datalab-to/marker" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">Marker</a>
-          is the go-to PDF→markdown converter for LLM ingestion — fast, accurate on math and
-          tables, GPU-accelerated. Install with <code>pip install marker-pdf</code>.
-        </p>
+    <p>
+      <a href="https://github.com/datalab-to/marker" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">Marker</a>
+      is the go-to PDF→markdown converter for LLM ingestion — fast, accurate on math and
+      tables, GPU-accelerated. Install with <code>pip install marker-pdf</code>.
+    </p>
 
-        <pre><code>{`marker_single paper.pdf --output_dir ./out
+    <pre><code>{`marker_single paper.pdf --output_dir ./out
 curl -X POST -H "Content-Type: text/markdown" \\
   --data-binary @./out/paper/paper.md \\
   https://mdshare.live/api/documents`}</code></pre>
 
-        <hr />
+    <hr />
 
-        <h2 id="firecrawl">Firecrawl → mdshare</h2>
+    <h2 id="firecrawl">Firecrawl → mdshare</h2>
 
-        <p>
-          <a href="https://www.firecrawl.dev" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">Firecrawl</a>
-          scrapes any URL and returns clean markdown — strips nav, ads, and boilerplate. Useful for
-          turning a blog post or doc page into a shareable artifact you can annotate.
-        </p>
+    <p>
+      <a href="https://www.firecrawl.dev" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">Firecrawl</a>
+      scrapes any URL and returns clean markdown — strips nav, ads, and boilerplate. Useful for
+      turning a blog post or doc page into a shareable artifact you can annotate.
+    </p>
 
-        <pre><code>{`curl -sX POST https://api.firecrawl.dev/v1/scrape \\
+    <pre><code>{`curl -sX POST https://api.firecrawl.dev/v1/scrape \\
   -H "Authorization: Bearer $FIRECRAWL_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"url":"https://example.com/post","formats":["markdown"]}' \\
   | jq -r .data.markdown \\
   | curl -X POST -H "Content-Type: text/markdown" \\
-      --data-binary @- https://mdshare.live/api/documents`}</code></pre>
+  --data-binary @- https://mdshare.live/api/documents`}</code></pre>
 
-        <hr />
+    <hr />
 
-        <h2 id="jina-reader">Jina Reader → mdshare</h2>
+    <h2 id="jina-reader">Jina Reader → mdshare</h2>
 
-        <p>
-          <a href="https://jina.ai/reader" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">Jina Reader</a>
-          is a free URL→markdown service — prefix any URL with <code>r.jina.ai/</code> and you get
-          clean markdown back. No API key needed for basic use.
-        </p>
+    <p>
+      <a href="https://jina.ai/reader" target="_blank" rel="noopener" class="text-accent hover:text-accent-hover underline underline-offset-2">Jina Reader</a>
+      is a free URL→markdown service — prefix any URL with <code>r.jina.ai/</code> and you get
+      clean markdown back. No API key needed for basic use.
+    </p>
 
-        <pre><code>{`curl -s https://r.jina.ai/https://example.com/post \\
+    <pre><code>{`curl -s https://r.jina.ai/https://example.com/post \\
   | curl -X POST -H "Content-Type: text/markdown" \\
-      --data-binary @- https://mdshare.live/api/documents`}</code></pre>
+  --data-binary @- https://mdshare.live/api/documents`}</code></pre>
 
-        <hr />
+    <hr />
 
-        <h2 id="ai">From an AI agent (MCP)</h2>
+    <h2 id="ai">From an AI agent (MCP)</h2>
 
-        <p>
-          If you're driving this from Claude, Codex, Cursor, Antigravity or another MCP client, install the
-          mdshare MCP server once:
-        </p>
+    <p>
+      If you're driving this from Claude, Codex, Cursor, Antigravity or another MCP client, install the
+      mdshare MCP server once:
+    </p>
 
-        <pre><code>npx -y mdshare-mcp@latest</code></pre>
+    <pre><code>npx -y mdshare-mcp@latest</code></pre>
 
-        <p>
-          Then ask the agent to convert and share. It runs <code>markitdown</code>,
-          <code>pandoc</code>, <code>docling</code>, or <code>marker</code> via shell, then calls
-          <code>upload_markdown</code> with a
-          <code>file_path</code> argument — the markdown never enters the conversation context, so
-          a 200-page PDF costs the same tokens as a haiku.
-        </p>
+    <p>
+      Then ask the agent to convert and share. It runs <code>markitdown</code>,
+      <code>pandoc</code>, <code>docling</code>, or <code>marker</code> via shell, then calls
+      <code>upload_markdown</code> with a
+      <code>file_path</code> argument — the markdown never enters the conversation context, so
+      a 200-page PDF costs the same tokens as a haiku.
+    </p>
 
-        <p>
-          Full setup for every supported client: <a href="/share-markdown-with-ai" class="text-accent hover:text-accent-hover underline underline-offset-2">Share markdown with AI</a>.
-        </p>
+    <p>
+      Full setup for every supported client: <a href="/share-markdown-with-ai" class="text-accent hover:text-accent-hover underline underline-offset-2">Share markdown with AI</a>.
+    </p>
 
-        <hr />
+    <hr />
 
-        <h2 id="why">Why split conversion and sharing?</h2>
+    <h2 id="why">Why split conversion and sharing?</h2>
 
-        <p>
-          markitdown and pandoc are both excellent at what they do — there's no good reason to
-          rebuild conversion server-side, and plenty of reasons not to (MIME parsing, security
-          surface, format drift). mdshare's job ends and begins at "here's some markdown, give me
-          a link." Keeping the layers separate means each one stays small and the pipe between them
-          stays a single character.
-        </p>
+    <p>
+      markitdown and pandoc are both excellent at what they do — there's no good reason to
+      rebuild conversion server-side, and plenty of reasons not to (MIME parsing, security
+      surface, format drift). mdshare's job ends and begins at "here's some markdown, give me
+      a link." Keeping the layers separate means each one stays small and the pipe between them
+      stays a single character.
+    </p>
 
-        <p>
-          The same logic runs in reverse — if you already have markdown, mdshare doesn't care where
-          it came from. Hand-written, generated by an LLM, exported from Notion or Obsidian, piped
-          out of pandoc — same endpoint, same response shape, same shareable link.
-        </p>
+    <p>
+      The same logic runs in reverse — if you already have markdown, mdshare doesn't care where
+      it came from. Hand-written, generated by an LLM, exported from Notion or Obsidian, piped
+      out of pandoc — same endpoint, same response shape, same shareable link.
+    </p>
 
-        <hr />
+    <hr />
 
-        <h2 id="faq">FAQ</h2>
-        {faqs.map((f) => (
-          <Fragment>
-            <h3>{f.q}</h3>
-            <p set:html={f.a} />
-          </Fragment>
-        ))}
-
-        <hr />
-
-        <nav aria-label="mdshare pages" class="flex items-center justify-center flex-wrap gap-x-3 gap-y-1 pt-4">
-          <a href="/" class="inline-block py-0.5 text-sm text-accent hover:text-accent-hover underline underline-offset-2 decoration-accent/40 hover:decoration-accent-hover/70 transition-colors">Try mdshare →</a>
-          <span class="text-ghost" aria-hidden="true">|</span>
-          <a href="/about" class="inline-block py-0.5 text-sm text-accent hover:text-accent-hover underline underline-offset-2 decoration-accent/40 hover:decoration-accent-hover/70 transition-colors">What is mdshare?</a>
-          <span class="text-ghost" aria-hidden="true">|</span>
-          <a href="/docs" class="inline-block py-0.5 text-sm text-accent hover:text-accent-hover underline underline-offset-2 decoration-accent/40 hover:decoration-accent-hover/70 transition-colors">API Docs</a>
-          <span class="text-ghost" aria-hidden="true">|</span>
-          <a href="/share-markdown-with-ai" class="inline-block py-0.5 text-sm text-accent hover:text-accent-hover underline underline-offset-2 decoration-accent/40 hover:decoration-accent-hover/70 transition-colors">Use with AI</a>
-          <span class="text-ghost" aria-hidden="true">|</span>
-          <a href="/install-mdshare-plugin" class="inline-block py-0.5 text-sm text-accent hover:text-accent-hover underline underline-offset-2 decoration-accent/40 hover:decoration-accent-hover/70 transition-colors">Plugins</a>
-        </nav>
-        <p class="text-center text-[11px] text-faint pt-3">
-          <a href="/privacy" class="hover:text-muted transition-colors">Privacy</a>
-        </p>
-      </div>
-    </main>
+    <h2 id="faq">FAQ</h2>
+    {faqs.map((f) => (
+      <Fragment>
+        <h3>{f.q}</h3>
+        <p set:html={f.a} />
+      </Fragment>
+    ))}
   </div>
-</Layout>
+</ContentPage>

@@ -1,0 +1,20 @@
+---
+// The footer of every content page: the pages that are not in the header, privacy and the source.
+const LINKS = [
+  { href: "/share-markdown-with-ai", label: "Use with AI" },
+  { href: "/convert-and-share-markdown", label: "Convert PDF or DOCX" },
+  { href: "/privacy", label: "Privacy" },
+  { href: "https://github.com/urbanmorph/mdshare", label: "GitHub" },
+];
+const LINK = "min-h-6 inline-flex items-center text-sm text-muted hover:text-fg transition-colors";
+---
+
+<footer class="mt-auto border-t border-line px-4 sm:px-8">
+  <nav aria-label="More pages" class="max-w-5xl mx-auto py-6">
+    <ul class="flex flex-wrap justify-center sm:justify-start gap-x-5 gap-y-1">
+      {LINKS.map((l) => (
+        <li><a href={l.href} class={LINK}>{l.label}</a></li>
+      ))}
+    </ul>
+  </nav>
+</footer>

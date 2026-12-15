@@ -1,0 +1,29 @@
+---
+// The layout of the content pages: the shared header, then the page, then the shared footer.
+import Layout from "./Layout.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+import SiteFooter from "../components/SiteFooter.astro";
+
+interface Props {
+  title: string;
+  description: string;
+  canonical?: string;
+  ogImage?: string;
+  /** The header link to mark: "docs", "agent-rooms", "plugins" or "about". */
+  current?: string;
+  /** Classes for the main area. The default is the reading column. */
+  mainClass?: string;
+}
+const { current, mainClass = "w-full max-w-3xl mx-auto px-4 sm:px-8 py-8 sm:py-12", ...page } = Astro.props;
+---
+
+<Layout {...page}>
+  <div class="min-h-screen flex flex-col bg-canvas">
+    <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-30 rounded-md bg-surface px-3 py-2 text-sm text-fg-strong">Skip to the page</a>
+    <SiteHeader current={current} />
+    <main id="main" class={mainClass}>
+      <slot />
+    </main>
+    <SiteFooter />
+  </div>
+</Layout>
