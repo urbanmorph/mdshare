@@ -190,7 +190,7 @@ export default function Home() {
             </div>
 
             <p className="text-[11px] text-muted text-center">
-              You can find these again under Share links in your document.
+              Bookmark the admin link. The admin key is also under Share links in your document.
             </p>
 
             {result.expires_at && (

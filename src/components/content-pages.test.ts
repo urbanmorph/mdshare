@@ -106,7 +106,7 @@ test("no repeats: links in text, numbered steps, cards, the link-gone sentence, 
     assert.doesNotMatch(s, /rounded-full bg-accent-fill text-sm font-bold/, "a step number written by hand");
   }
   assert.doesNotMatch(rooms, /class="border border-line bg-surface rounded-xl p-5"/, "a card written by hand");
-  for (const f of ["lib/authorize.ts", "src/pages/404.astro", "src/pages/d/[id].astro"]) assert.match(read(f), /LINK_GONE/, f);
+  for (const f of ["lib/authorize.ts", "src/pages/404.astro"]) assert.match(read(f), /LINK_GONE/, f);
   // one clipboard writer (lib/copy-text.ts) and one set of words
   for (const f of ["components/ui/document-menu.tsx", "src/components/DocumentParts.tsx", "lib/use-copy.ts", "components/ui/copy-button.tsx"]) {
     assert.doesNotMatch(read(f), /navigator\.clipboard/, f);

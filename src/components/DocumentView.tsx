@@ -10,6 +10,8 @@ import { saveRecentDoc } from "../../lib/recent-docs";
 import { syncRecentSoon } from "../../lib/recent-sync";
 import { useUnreadCount, seedLastSeenIfMissing, pruneLastSeen } from "../../lib/lastseen";
 import { safeGet, safeSet, safeRemove } from "../../lib/storage";
+import { initialPanel, openCommentCount } from "../../lib/panel-state";
+import { useWideScreen } from "../../lib/use-wide-screen";
 import { downloadMarkdown } from "../../lib/download-markdown";
 import { countWords } from "../../lib/words";
 import { useDialog } from "../../lib/use-dialog";
@@ -38,15 +40,14 @@ export function DocumentView({ document: doc, permission, tokenKey, initialHtml 
   const canComment = editable || permission === "comment";
   const { name: displayName, setName: setDisplayName } = useDisplayName();
 
-  const [openPanel, setOpenPanel] = useState<Panel | null>(() => {
-    if (isNewDocUrl() && permission === "admin") return "links";
-    const saved = safeGet("openPanel");
-    if (saved === "links" && permission === "admin") return "links";
-    if (saved === "comments" && canComment) return "comments";
-    return null;
-  });
-  // Focus moves into a panel opened from its button; Escape inside it closes it.
-  const panel = useDialog<HTMLDivElement>(openPanel !== null, () => setOpenPanel(null), { trap: false });
+  const wide = useWideScreen();
+  const [openPanel, setOpenPanel] = useState<Panel | null>(() =>
+    initialPanel({ isNew: isNewDocUrl(), saved: safeGet("openPanel"), isAdmin: permission === "admin", canComment, wide }),
+  );
+  // Focus moves into a panel opened from its button. On a phone the panel is a drawer over the
+  // document, so it is a modal: Tab stays in it and Escape closes it. Beside the document on a
+  // wide screen, Escape closes it only from inside it.
+  const panel = useDialog<HTMLDivElement>(openPanel !== null, () => setOpenPanel(null), { trap: !wide });
   useEffect(() => {
     if (openPanel) safeSet("openPanel", openPanel);
     else safeRemove("openPanel");
@@ -168,7 +169,7 @@ export function DocumentView({ document: doc, permission, tokenKey, initialHtml 
         permission={permission}
         canComment={canComment}
         others={sync.others}
-        commentCount={comments.length}
+        commentCount={openCommentCount(comments)}
         unreadCount={unreadCount}
         openPanel={openPanel}
         onTogglePanel={togglePanel}
@@ -237,10 +238,8 @@ export function DocumentView({ document: doc, permission, tokenKey, initialHtml 
           `}
         >
           {/* Panel header with close button */}
-          <div className="flex items-center justify-between px-4 py-3 border-b border-line lg:hidden">
-            <h2 className="text-sm font-semibold text-fg-soft">
-              {openPanel === "comments" ? "Comments" : "Share links"}
-            </h2>
+          {/* the panel's own heading names it; this bar only closes it */}
+          <div className="flex items-center justify-end px-4 py-2 border-b border-line lg:hidden">
             <button
               onClick={() => setOpenPanel(null)}
               aria-label="Close panel"

@@ -235,31 +235,31 @@ export function Toolbar({ editor, isAdmin }: ToolbarProps) {
             onClick={() => editor.chain().focus().addColumnAfter().run()}
             title="Add column"
           >
-            <span className="text-xs">+Col</span>
+            <span className="text-xs">Add column</span>
           </ToolbarButton>
           <ToolbarButton
             onClick={() => editor.chain().focus().addRowAfter().run()}
             title="Add row"
           >
-            <span className="text-xs">+Row</span>
+            <span className="text-xs">Add row</span>
           </ToolbarButton>
           <ToolbarButton
             onClick={() => editor.chain().focus().deleteColumn().run()}
             title="Delete column"
           >
-            <span className="text-xs text-danger">-Col</span>
+            <span className="text-xs text-danger">Delete column</span>
           </ToolbarButton>
           <ToolbarButton
             onClick={() => editor.chain().focus().deleteRow().run()}
             title="Delete row"
           >
-            <span className="text-xs text-danger">-Row</span>
+            <span className="text-xs text-danger">Delete row</span>
           </ToolbarButton>
           <ToolbarButton
             onClick={() => editor.chain().focus().deleteTable().run()}
             title="Delete table"
           >
-            <span className="text-xs text-danger">&times;Tbl</span>
+            <span className="text-xs text-danger">Delete table</span>
           </ToolbarButton>
         </Group>
       )}

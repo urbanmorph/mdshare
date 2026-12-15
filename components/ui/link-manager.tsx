@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect } from "react";
+import { PanelHeading } from "./panel-heading";
 import { BUTTON_TONE } from "../../lib/button-tones";
 import { copyTone } from "../../lib/copy-text";
 import { Spinner } from "@/components/ui/spinner";
@@ -202,15 +203,11 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
 
   return (
     <div className="w-full bg-canvas p-4 overflow-y-auto h-full">
-      <h2 className="text-xs font-semibold uppercase tracking-wider text-muted mb-4">
-        Share links
-      </h2>
+      <PanelHeading className="mb-4">Share links</PanelHeading>
 
       {/* Document expiry — admin-only; future dates only, up to 1 year out. */}
       <div className="bg-surface rounded-lg p-3 mb-4">
-        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted mb-2">
-          Document expiry
-        </h3>
+        <PanelHeading as="h3" className="mb-2">Document expiry</PanelHeading>
         <p className="text-[11px] text-muted mb-2">
           {docExpiry
             ? `Auto-deletes ${new Date(docExpiry).toLocaleString()}`
@@ -300,7 +297,7 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
 
               <div className="flex items-center justify-between mt-1.5 flex-wrap gap-1">
                 <span className="text-[11px] text-muted">
-                  {new Date(parseSqliteDate(link.created_at)).toLocaleDateString()}
+                  Made {new Date(parseSqliteDate(link.created_at)).toLocaleDateString()}
                 </span>
                 <div className="flex gap-1.5">
                   {link.expires_at && (
@@ -331,10 +328,9 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
 
       {/* Create new link */}
       <div className="border-t border-line pt-4">
-        <h3 className="text-xs font-semibold text-muted mb-2">
-          New link
-        </h3>
+        <PanelHeading as="h3" className="mb-2">New link</PanelHeading>
         <select
+          aria-label="What the new link can do"
           value={newPerm}
           onChange={(e) =>
             setNewPerm(e.target.value as "view" | "edit" | "comment")
@@ -377,9 +373,7 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
 
       {adminKey && (
         <div className="border-t border-line pt-4 mt-4">
-          <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted mb-2">
-            For developers and AI agents
-          </h3>
+          <PanelHeading as="h3" className="mb-2">For developers and AI agents</PanelHeading>
           <label className="block text-xs text-muted mb-1.5">Admin key</label>
           <div className="flex gap-1.5">
             <input

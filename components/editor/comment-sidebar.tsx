@@ -1,5 +1,8 @@
 
 import { useState, useEffect, useRef } from "react";
+import { PanelHeading } from "../ui/panel-heading";
+import { mod } from "../ui/shortcuts-help";
+import { openCommentCount } from "../../lib/panel-state";
 import { BUTTON_TONE } from "../../lib/button-tones";
 import { Spinner } from "@/components/ui/spinner";
 import { Badge } from "@/components/ui/badge";
@@ -52,7 +55,8 @@ export function CommentSidebar({
   onClosePanel,
 }: CommentSidebarProps) {
   const selectedText = pendingAnchor?.text ?? "";
-  const submitKey = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘↵" : "Ctrl+↵";
+  // The key to post, for keyboards only: a phone posts with the button.
+  const postKey = matchMedia("(pointer: fine)").matches ? ` (${mod}+Enter to post)` : "";
   const [newComment, setNewComment] = useState("");
   const [posting, setPosting] = useState(false);
   // A failed post, reply or resolve, shown under the form until the next attempt.
@@ -161,9 +165,7 @@ export function CommentSidebar({
   return (
     <div className="w-full bg-canvas p-4 overflow-y-auto flex flex-col h-full">
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
-          Comments ({unresolvedComments.length})
-        </h2>
+        <PanelHeading>Comments ({openCommentCount(comments)})</PanelHeading>
         {resolvedComments.length > 0 && (
           <button
             onClick={() => setShowResolved(!showResolved)}
@@ -187,6 +189,7 @@ export function CommentSidebar({
                 onClick={onClearSelection}
                 className="tap inline-flex items-center justify-center text-muted hover:text-fg-soft text-xs shrink-0 px-1"
                 title="Remove selection"
+                aria-label="Remove the selected text"
               >
                 &times;
               </button>
@@ -206,7 +209,7 @@ export function CommentSidebar({
                 }}
                 className="text-accent hover:text-accent-hover underline underline-offset-2 transition-colors"
               >
-                Anonymous (tap to set name)
+                Anonymous (set your name)
               </button>
             ) : (
               <span className="text-fg-soft">{displayName}</span>
@@ -224,8 +227,8 @@ export function CommentSidebar({
             }}
             placeholder={
               selectedText
-                ? `Comment on the selected text… (${submitKey} to post)`
-                : `Add a comment… (${submitKey} to post)`
+                ? `Comment on the selected text…${postKey}`
+                : `Add a comment…${postKey}`
             }
             rows={3}
             className="w-full bg-surface border border-line rounded-lg px-3 py-2.5 text-sm text-fg-soft placeholder-faint resize-none mb-2 touch-manipulation"
@@ -262,7 +265,7 @@ export function CommentSidebar({
           if (topLevel.length === 0 && displayComments.length === 0) {
             return (
               <p className="text-xs text-muted text-center py-4">
-                {comments.length > 0 ? "All comments resolved" : "Select text to comment on it."}
+                {comments.length > 0 ? "All comments resolved" : selectedText ? "No comments yet." : "Select text to comment on it."}
               </p>
             );
           }
@@ -382,7 +385,7 @@ export function CommentSidebar({
                           if (replyText.trim() && !posting) postReply(comment.id);
                         }
                       }}
-                      placeholder={`Reply to ${comment.author_name}… (${submitKey} to post)`}
+                      placeholder={`Reply to ${comment.author_name}…${postKey}`}
                       rows={2}
                       className="w-full bg-surface border border-line rounded-lg px-3 py-2 text-xs text-fg-soft placeholder-faint resize-none mb-1 touch-manipulation"
                     />
