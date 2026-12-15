@@ -1,6 +1,7 @@
 import { test, mock, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { createDebouncedSave } from "./debounced-save.ts";
+import { readFileSync } from "node:fs";
+import { createDebouncedSave, isPersonEdit } from "./debounced-save.ts";
 
 beforeEach(() => mock.timers.enable({ apis: ["setTimeout"] }));
 afterEach(() => mock.timers.reset());
@@ -46,4 +47,17 @@ test("cancel drops the pending save", () => {
   saver.cancel();
   mock.timers.tick(5000);
   assert.deepEqual(saves, []);
+});
+
+// Opening a document must not save it. Tiptap reports an "update" for changes its own rules make
+// (TrailingNode adds an empty paragraph after a final list, table or code block). Those ride on a
+// transaction that did not change the document itself; a person's edit always does.
+test("only an edit by the person counts, not a change the editor's rules appended", () => {
+  assert.equal(isPersonEdit({ transaction: { docChanged: true } }), true, "typing");
+  assert.equal(isPersonEdit({ transaction: { docChanged: false } }), false, "a rule appended the change");
+});
+
+test("the editor schedules a save only for a person's edit", () => {
+  const src = readFileSync(new URL("./tiptap-editor.tsx", import.meta.url), "utf8");
+  assert.match(src, /const onEdit = \(e: \{ transaction: \{ docChanged: boolean \} \}\) => \{\s*if \(isPersonEdit\(e\)\) saver\.schedule\(\);/);
 });

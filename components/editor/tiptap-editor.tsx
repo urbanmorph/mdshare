@@ -6,7 +6,7 @@ import { Toolbar } from "./toolbar";
 import { promptForLink } from "./toolbar-state";
 import { editorExtensions, getMarkdown } from "./extensions";
 import { setCommentAnchors, type CommentAnchor } from "./comment-highlight";
-import { createDebouncedSave, type SaveOptions } from "./debounced-save";
+import { createDebouncedSave, isPersonEdit, type SaveOptions } from "./debounced-save";
 
 const SAVE_DELAY_MS = 3000;
 
@@ -67,8 +67,11 @@ export function TiptapEditor({
     if (!editor || !editable) return;
     const saver = createDebouncedSave(() => getMarkdown(editor), (md, opts) => save(md, opts), SAVE_DELAY_MS);
     saverRef.current = saver;
-    // "update" fires for local edits only: remote content is applied with emitUpdate: false.
-    const onEdit = () => saver.schedule();
+    // "update" fires for local changes: remote content is applied with emitUpdate: false. A change
+    // the editor's rules made on their own (no edit by the person) is not saved.
+    const onEdit = (e: { transaction: { docChanged: boolean } }) => {
+      if (isPersonEdit(e)) saver.schedule();
+    };
     const flushKeepalive = () => saver.flush({ keepalive: true });
     const onVisibility = () => {
       if (document.visibilityState === "hidden") flushKeepalive();
