@@ -5,10 +5,26 @@ import { fileURLToPath } from "node:url";
 
 const CSS = resolve(dirname(fileURLToPath(import.meta.url)), "../src/styles/globals.css");
 
-/** Every `--color-<name>` in the `@theme` block (not `@theme inline`) of globals.css. */
-export function themeTokens(css = readFileSync(CSS, "utf8")): Map<string, string> {
+export const STYLESHEET = () => readFileSync(CSS, "utf8");
+
+/** The `--x: value;` declarations of the first block that starts with `selector {`. */
+export function declarations(css: string, selector: string, prefix: string): Map<string, string> {
+  const at = css.indexOf(`\n${selector} {`); // at the start of a line, so ".x" doesn't match "[…] .x"
+  if (at < 0) return new Map();
+  const start = at + 1;
+  const body = css.slice(start, css.indexOf("\n}", start));
+  return new Map([...body.matchAll(new RegExp(`--${prefix}([a-z0-9-]+):\\s*([^;]+);`, "g"))].map((m) => [m[1], m[2].trim()]));
+}
+
+/**
+ * Every `--color-<name>` in the `@theme` block (not `@theme inline`) of globals.css. With a theme
+ * name, the `[data-theme="<name>"]` values replace the default ones.
+ */
+export function themeTokens(css = STYLESHEET(), theme?: string): Map<string, string> {
   const block = css.match(/@theme\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
-  return new Map([...block.matchAll(/--color-([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+  const base = new Map([...block.matchAll(/--color-([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+  if (!theme) return base;
+  return new Map([...base, ...declarations(css, `[data-theme="${theme}"]`, "color-")]);
 }
 
 /** Linear sRGB channels of `#rgb`, `#rrggbb` or `oklch(L% C h)`, clamped to the sRGB gamut. */

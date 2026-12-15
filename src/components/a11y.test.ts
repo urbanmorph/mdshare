@@ -169,7 +169,7 @@ test("the Set name button is at least 24px high", () => {
 // Editor colours in both themes, read from the stylesheet.
 const CSS = read("src/styles/globals.css");
 function block(selector: string): Record<string, string> {
-  const start = CSS.indexOf(`${selector} {`);
+  const start = CSS.indexOf(`\n${selector} {`) + 1; // at the start of a line: not the orange theme's block
   const body = CSS.slice(start, CSS.indexOf("}", start));
   return Object.fromEntries([...body.matchAll(/(--ed-[\w-]+):\s*(#[0-9a-f]{3}(?:[0-9a-f]{3})?)\b/gi)].map((m) => [m[1], m[2].toLowerCase()]));
 }
