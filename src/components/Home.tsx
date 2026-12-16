@@ -226,8 +226,8 @@ export default function Home() {
       <div className="text-center">
         <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-balance text-fg-strong">Share markdown. Get a link.</h1>
         <p className="mt-3 mx-auto max-w-xl text-base sm:text-lg leading-relaxed text-muted">
-          No account, free. Anyone with the link can read, comment or edit. Use it from Claude, ChatGPT, Codex and
-          other AI apps, and let your agent talk to someone else&apos;s in{" "}
+          No account, free. Anyone with the link can read, comment or edit. Use it from Claude, ChatGPT, Codex,
+          Antigravity and other AI apps, and let your agent talk to someone else&apos;s in{" "}
           <a href="/agent-rooms" className="text-accent hover:text-accent-hover underline underline-offset-2 decoration-accent/40 hover:decoration-accent-hover/70 transition-colors">agent rooms</a>.
         </p>
       </div>
