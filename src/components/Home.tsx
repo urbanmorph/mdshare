@@ -166,7 +166,7 @@ export default function Home() {
       <div className="flex justify-center">
         <div className="w-full max-w-lg space-y-6">
           <div className="text-center">
-            <h1 className="text-3xl font-bold text-fg-strong">Document created</h1>
+            <h2 className="text-3xl font-bold text-fg-strong">Document created</h2>
           </div>
 
           <div className="bg-surface rounded-xl border border-line p-4 sm:p-6 space-y-4">
@@ -243,16 +243,8 @@ export default function Home() {
   }
 
   return (
-    <div className="w-full max-w-2xl mx-auto flex flex-col gap-6">
-      <div className="text-center">
-        <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-balance text-fg-strong">Share markdown. Get a link.</h1>
-        <p className="mt-3 mx-auto max-w-xl text-base sm:text-lg leading-relaxed text-muted">
-          No account, free. Anyone with the link can read, comment or edit. Use it from Claude, ChatGPT, Codex,
-          Antigravity and other AI apps, and let your agent talk to someone else&apos;s in{" "}
-          <a href="/agent-rooms" className="text-accent hover:text-accent-hover underline underline-offset-2 decoration-accent/40 hover:decoration-accent-hover/70 transition-colors">agent rooms</a>.
-        </p>
-      </div>
-
+    <div className="w-full flex flex-col gap-6">
+      {/* The page (src/pages/index.astro) has the headline: this is the box under it. */}
       {/* Paste or drop */}
       <div
         onDragOver={(e) => {

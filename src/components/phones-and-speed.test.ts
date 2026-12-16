@@ -24,7 +24,7 @@ test("every small control on a phone uses it", () => {
   const uses: [string, RegExp][] = [
     ["src/components/SiteHeader.astro", /<a href="\/" class="tap /],
     ["src/components/SiteFooter.astro", /const LINK = "tap /],
-    ["src/components/DocumentParts.tsx", /const panelButton = \(open: boolean\) =>\s*`tap /],
+    ["lib/button-tones.ts", /export const panelButton = \(open: boolean\) =>\s*`tap /],
     ["src/components/DocumentParts.tsx", /<a href="\/" className="tap /],
     ["src/components/DocumentParts.tsx", /setEditing\(true\);\s*\}\}\s*className="tap /],
     ["components/ui/document-menu.tsx", /aria-label="More"\s*title="More"\s*className="tap /],

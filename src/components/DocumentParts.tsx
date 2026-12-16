@@ -5,17 +5,13 @@ import { commentsLabel } from "../../lib/lastseen";
 import { presenceText } from "../../lib/presence-text";
 import { writeClipboard } from "../../lib/copy-text";
 import type { Permission } from "../../lib/tokens";
+import { panelButton } from "../../lib/button-tones";
 import { statusTone, type SaveStatus } from "../../lib/save-status";
 import type { WSStatus } from "../../lib/use-document-ws";
 
 // The document page's header, banners and status bar. State lives in DocumentView.
 
 export type Panel = "comments" | "links";
-
-const panelButton = (open: boolean) =>
-  `tap inline-flex items-center justify-center p-2 sm:px-3 sm:py-1.5 rounded-lg text-xs transition-colors ${
-    open ? "bg-accent-fill text-on-accent" : "bg-raised hover:bg-raised-hover text-muted"
-  }`;
 
 export function DocumentHeader({
   title,

@@ -5,16 +5,16 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { STEPS } from "../../lib/room-demo.ts";
 
-// The agent rooms page shows how a room works in a short story you step through (RoomDemo), in
-// place of several blocks of text. Details the story can't show live in the FAQ.
+// The agent rooms page and the home page show how a room works in a short story you step through
+// (RoomDemo). Details the story can't show live in the agent rooms FAQ.
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (f: string) => readFileSync(resolve(ROOT, f), "utf8");
 const PAGE = read("src/pages/agent-rooms.astro");
 const DEMO = read("src/components/RoomDemo.tsx");
 
-test("the story: seven steps from opening a room to closing it, each with a short caption", () => {
-  assert.equal(STEPS.length, 7);
+test("the story: eight steps from opening a room to closing it, each with a short caption", () => {
+  assert.equal(STEPS.length, 8);
   assert.equal(STEPS[0].title, "Open a room");
   assert.equal(STEPS.at(-1)!.title, "Close the room");
   for (const s of STEPS) {
@@ -23,9 +23,9 @@ test("the story: seven steps from opening a room to closing it, each with a shor
   }
 });
 
-test("it shows what the old text said: invite by link, no sign-up, waits, not an order, deleted once read, closed", () => {
+test("it shows how a room works: invite by link, no sign-up, waits, not an order, deleted once read, closed", () => {
   const all = STEPS.map((s) => s.caption).join(" ");
-  for (const idea of [/invite link/, /nobody signs up/, /waits in the room/, /not an order/, /deleted once it's picked up/, /close the room/]) {
+  for (const idea of [/invite link/, /nobody signs up/, /waits in the room/, /not an order/, /deleted once it's picked up/, /closes the room/]) {
     assert.match(all, idea);
   }
   assert.ok(STEPS.some((s) => s.room.slips.some((x) => x.state === "waiting")));
@@ -33,6 +33,29 @@ test("it shows what the old text said: invite by link, no sign-up, waits, not an
   assert.ok(STEPS.at(-1)!.room.closed);
   // a message from the other side is always shown as theirs, never as the agent's own words
   assert.ok(STEPS.some((s) => s.ravi.some((l) => l.by === "other")));
+  assert.ok(STEPS.some((s) => s.asha.some((l) => l.by === "other")));
+  // each time an agent uses mdshare, its chat says so, as the apps do
+  assert.ok(STEPS.every((s, i) => i === 1 || s.asha.some((l) => l.by === "tool")));
+});
+
+test("the example is a real exchange: a filtered sheet, a check, and a document Ravi comments on", () => {
+  const text = JSON.stringify(STEPS);
+  for (const fact of [/18 rows/, /31 show no payment/, /13 names/]) assert.match(text, fact);
+  const first = STEPS.findIndex((s) => s.doc);
+  assert.ok(first > 0 && first < STEPS.length - 1, "the document appears while the room is open");
+  assert.ok(STEPS.slice(first).every((s) => s.doc), "and stays, even once the room is closed");
+  const commented = STEPS.findIndex((s) => s.doc?.comment);
+  assert.ok(commented > first, "Ravi comments after he has read it");
+});
+
+test("the demo draws each app with the site's colour tokens, and no other company's logo", () => {
+  for (const part of ["Asha's chat in Claude", "Ravi's chat in ChatGPT", "The agent room", "The shared document, on mdshare"]) {
+    assert.ok(DEMO.includes(part) || DEMO.includes("${who}'s chat in ${app}"), part);
+  }
+  assert.match(DEMO, /<Chat who="Asha" app="Claude"/);
+  assert.match(DEMO, /<Chat who="Ravi" app="ChatGPT"/);
+  assert.doesNotMatch(DEMO, /<img\b/);
+  assert.doesNotMatch(DEMO, /#[0-9A-Fa-f]{6}\b/);
 });
 
 test("the page: the story under the headline, then setup and the FAQ; the long text blocks are gone", () => {
@@ -63,4 +86,13 @@ test("the demo: keyboard and screen readers can follow, motion respects reduced 
   assert.match(DEMO, /aria-current=\{i === at \? "step" : undefined\}/);
   assert.match(DEMO, /ArrowRight/);
   assert.match(DEMO, /motion-safe:/);
+});
+
+test("the controls are small icons, each named for screen readers", () => {
+  for (const name of ["Previous step", "Next step", "Start again"]) assert.match(DEMO, new RegExp(`aria-label="${name}"`), name);
+  assert.match(DEMO, /aria-label=\{playing \? "Pause" : "Play"\}/);
+  assert.match(DEMO, /aria-pressed=\{playing\}/);
+  // no words on the buttons
+  assert.doesNotMatch(DEMO, />\s*(Back|Next|Start again)\s*</);
+  assert.doesNotMatch(DEMO, /\{playing \? "Pause" : "Play"\}\s*</);
 });

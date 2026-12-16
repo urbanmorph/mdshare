@@ -122,7 +122,7 @@ const faqs: Faq[] = [
 
   <RoomDemo client:visible />
 
-  <section aria-labelledby="start" class="mt-12 flex flex-col gap-6 rounded-2xl border border-accent-tint bg-accent-tint/20 p-5 sm:p-7">
+  <section aria-labelledby="start" class="reveal mt-12 flex flex-col gap-6 rounded-2xl border border-accent-tint bg-accent-tint/20 p-5 sm:p-7">
     <h2 id="start" class="m-0 text-xl font-semibold text-fg-strong">Start in two steps</h2>
     <div class="grid gap-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
       <div class="flex min-w-0 flex-col gap-3">
@@ -131,7 +131,7 @@ const faqs: Faq[] = [
       </div>
       <div class="flex min-w-0 flex-col gap-3">
         <StepHeading n={2} id="open">Say this to your agent</StepHeading>
-        <!-- the same bubble as "You" in the room demo above: this is the first line of that story -->
+        <!-- the same bubble as a person's message in the room demo above -->
         <div class="flex items-end gap-2.5">
           <p class="m-0 min-w-0 flex-1 rounded-2xl rounded-br-md bg-raised px-4 py-3 text-[15px] text-fg-strong">{SAY}</p>
           <CopyButton client:load text={SAY} label="Copy the sentence" />
@@ -144,7 +144,7 @@ const faqs: Faq[] = [
     </div>
   </section>
 
-  <div class="prose-docs">
+  <div class="reveal prose-docs">
     <FaqSection faqs={faqs} collapsible />
   </div>
 </ContentPage>

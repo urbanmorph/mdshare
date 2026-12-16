@@ -28,7 +28,7 @@ const NEW_LINK = `inline-flex items-center rounded-md px-3 text-sm font-medium t
             <a href={p.href} aria-current={p.key === current ? "page" : undefined} class:list={[LINK, "min-h-9", LINK_STATE(p.key)]}>{p.label}</a>
           </li>
         ))}
-        <li class="ml-2"><a href="/" class:list={[NEW_LINK, "min-h-9"]}>New document</a></li>
+        <li class="ml-2"><a href="/new" class:list={[NEW_LINK, "min-h-9"]}>New document</a></li>
       </ul>
       <details data-menu class="sm:hidden relative">
         <summary class="min-h-11 inline-flex cursor-pointer list-none items-center rounded-md border border-line px-3 text-sm text-fg-soft [&::-webkit-details-marker]:hidden">
@@ -40,7 +40,7 @@ const NEW_LINK = `inline-flex items-center rounded-md px-3 text-sm font-medium t
               <a href={p.href} aria-current={p.key === current ? "page" : undefined} class:list={[LINK, "min-h-11 w-full", LINK_STATE(p.key)]}>{p.label}</a>
             </li>
           ))}
-          <li class="mt-1"><a href="/" class:list={[NEW_LINK, "min-h-11 w-full"]}>New document</a></li>
+          <li class="mt-1"><a href="/new" class:list={[NEW_LINK, "min-h-11 w-full"]}>New document</a></li>
         </ul>
       </details>
     </nav>
