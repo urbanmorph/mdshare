@@ -6,13 +6,21 @@ import { roomRestarting } from "../../../../../lib/room-stub";
 import { METHOD } from "../../../../../lib/room-api";
 import { ROOM_ID, MEMBER_KEY, clientOf } from "../../../../../lib/room";
 import { generateMemberKey } from "../../../../../lib/tokens";
+import { getDB, rateLimitSalt } from "../../../../../lib/db";
+import { checkDurableRateLimit, rateLimitResponse } from "../../../../../lib/rate-limit";
+import { clientIp } from "../../../../../lib/request";
+import { FILE_LIMITS } from "../../../../../lib/room-files";
 
 export const prerender = false;
 
 const MAX_BODY = 64 * 1024;
+/** A file upload (lib/room-files.ts): the largest file, plus room for nothing else. */
+const MAX_UPLOAD = FILE_LIMITS.documentBytes;
+/** Files one person may upload a day, across all rooms (durable, so it holds across the edge). */
+const UPLOADS_PER_DAY = 200;
 const notFound = () => Response.json({ error: "Not found" }, { status: 404 });
 
-/** send / receive / status / manage (host actions) for a member of an agent room: checked here, run in the room's Durable Object. */
+/** send / receive / status / manage (host actions) / upload / file for a member of an agent room: checked here, run in the room's Durable Object. */
 export const ALL: APIRoute = async ({ request, params }) => {
   // Before anything reaches a Durable Object, so made-up room ids and keys are throttled too.
   // Generous: hosted MCP calls share the AI provider's IPs; each member is limited in the room.
@@ -22,21 +30,32 @@ export const ALL: APIRoute = async ({ request, params }) => {
   const action = params.action!;
   const key = new URL(request.url).searchParams.get("key") ?? "";
   if (!ROOM_ID.test(id) || !MEMBER_KEY.test(key) || (METHOD as Record<string, string>)[action] !== request.method) return notFound();
-  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) {
-    return Response.json({ error: "Request too large" }, { status: 413 });
+  const upload = action === "upload";
+  const max = upload ? MAX_UPLOAD : MAX_BODY;
+  const tooLarge = () =>
+    Response.json({ error: upload ? `The file is too large: at most ${MAX_UPLOAD / 1024 / 1024} MB.` : "Request too large" }, { status: 413 });
+  if (Number(request.headers.get("content-length") ?? 0) > max) return tooLarge();
+  if (upload) {
+    const daily = await checkDurableRateLimit(getDB(), clientIp(request), "room-upload-daily", { max: UPLOADS_PER_DAY, windowSec: 86400 }, rateLimitSalt());
+    if (!daily.allowed) return rateLimitResponse(daily);
   }
   // content-length can be absent (chunked), so the body read is capped too
-  let body = request.method === "POST" ? await request.text() : undefined;
-  if (body !== undefined && body.length > MAX_BODY) return Response.json({ error: "Request too large" }, { status: 413 });
-  if (action === "manage") body = manageBody(body!); // the room checks a doc_url, after the creator check
+  let body: string | ArrayBuffer | undefined = request.method !== "POST" ? undefined : upload ? await request.arrayBuffer() : await request.text();
+  if (body !== undefined && (typeof body === "string" ? body.length : body.byteLength) > max) return tooLarge();
+  if (action === "manage") body = manageBody(body as string); // the room checks a doc_url, after the creator check
   // only the room's own parameters go on (never the key, which travels in a header)
   const from = new URL(request.url).searchParams;
   const query = new URLSearchParams();
-  for (const p of ["since", "seconds"]) if (from.get(p) !== null) query.set(p, from.get(p)!);
+  for (const p of ["since", "seconds", "file", "peek"]) if (from.get(p) !== null) query.set(p, from.get(p)!);
   try {
     return await roomStub(id).fetch(`https://room/${action}${query.size ? `?${query}` : ""}`, {
       method: request.method,
-      headers: { "x-room-key": key, "x-room-client": clientOf(`${request.headers.get("x-room-client") ?? ""} ${request.headers.get("user-agent") ?? ""}`) },
+      headers: {
+        "x-room-key": key,
+        "x-room-client": clientOf(`${request.headers.get("x-room-client") ?? ""} ${request.headers.get("user-agent") ?? ""}`),
+        // an upload's file name, short (lib/room-files.ts cleans it)
+        ...(upload ? { "x-file-name": (request.headers.get("x-file-name") ?? "").slice(0, 600) } : {}),
+      },
       body,
     });
   } catch (err) {

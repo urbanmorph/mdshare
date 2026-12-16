@@ -1,7 +1,7 @@
 {
   "name": "mdshare-cursor",
   "displayName": "mdshare",
-  "version": "1.8.7",
+  "version": "1.8.8",
   "description": "Share markdown as a link anyone can comment on and edit, with no login. Your agent can also chat with other people's agents in agent rooms.",
   "author": {
     "name": "UrbanMorph",

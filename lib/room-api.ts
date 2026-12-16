@@ -6,6 +6,7 @@
 import { Room, RoomError, CLIENTS, parseDocLink, roomInvite, roomUrl, type Client, type Member } from "./room.ts";
 import { hashToken } from "./tokens.ts";
 import { checkRateLimit, rateLimitResponse } from "./rate-limit.ts";
+import { checkFile } from "./room-files.ts";
 
 // Per member, and global: every request for a room reaches its one Durable Object.
 const LIMITS = {
@@ -14,10 +15,12 @@ const LIMITS = {
   wait: { max: 30, windowSec: 60 },
   status: { max: 60, windowSec: 60 },
   manage: { max: 30, windowSec: 60 },
+  upload: { max: 20, windowSec: 60 },
+  file: { max: 60, windowSec: 60 },
 } as const;
 type Action = keyof typeof LIMITS;
 /** The HTTP method of each room action (the public route checks it too). */
-export const METHOD: Record<Action, string> = { send: "POST", receive: "GET", wait: "GET", status: "GET", manage: "POST" };
+export const METHOD: Record<Action, string> = { send: "POST", receive: "GET", wait: "GET", status: "GET", manage: "POST", upload: "POST", file: "GET" };
 /** The longest a wait holds the request: under the time apps give one tool call. */
 export const WAIT_MAX_MS = 40_000;
 const KNOWN_CLIENTS = new Set<string>(CLIENTS);
@@ -34,6 +37,10 @@ export type Effects = {
    * null when the room was closed or the member removed meanwhile. (Durable Object only.)
    */
   waitFor?(idx: number, ms: number): Promise<number | null>;
+  /** Stores a file's bytes (R2), under the room. (Durable Object only.) */
+  putFile?(id: string, bytes: Uint8Array, mime: string): Promise<void>;
+  /** A stored file's bytes, or null if it's gone. (Durable Object only.) */
+  getFile?(id: string): Promise<BodyInit | null>;
 };
 const NO_EFFECTS: Effects = { delivered() {}, removed() {}, closed: async () => {} };
 
@@ -96,6 +103,15 @@ export async function roomRequest(room: Room, roomId: string, request: Request, 
       return json({ ...room.receive(me, since, now + waited_ms), waited_ms });
     }
     if (action === "status") return json(room.status(me, now));
+    if (action === "upload") return await upload(room, me, request, now, effects);
+    if (action === "file") {
+      // peek: what the file is, without counting it as saved (the hosted server checks before it opens one)
+      if (url.searchParams.get("peek") === "1") {
+        const f = room.fileFor(me, url.searchParams.get("file") ?? "");
+        return f ? json(f) : notFound();
+      }
+      return await download(room, me, url.searchParams.get("file"), effects);
+    }
 
     const b = (await request.json().catch(() => null)) as Record<string, unknown> | null;
     if (!b || typeof b !== "object" || Array.isArray(b)) return json({ error: "Invalid JSON body" }, 400);
@@ -104,7 +120,8 @@ export async function roomRequest(room: Room, roomId: string, request: Request, 
         return json({ error: "The to field must be a list of member names." }, 400);
       }
       if (b.human !== undefined && typeof b.human !== "boolean") return json({ error: "The human field must be true or false." }, 400);
-      const sent = room.send(me, typeof b.text === "string" ? b.text : "", (b.to as string[] | null) ?? undefined, now, b.human === true);
+      if (b.file_id !== undefined && b.file_id !== null && typeof b.file_id !== "string") return json({ error: "The file_id field must be the id an upload returned." }, 400);
+      const sent = room.send(me, typeof b.text === "string" ? b.text : "", (b.to as string[] | null) ?? undefined, now, b.human === true, (b.file_id as string | undefined) ?? null);
       effects.delivered(sent.seq);
       return json(sent, 201);
     }
@@ -116,6 +133,58 @@ export async function roomRequest(room: Room, roomId: string, request: Request, 
     }
     throw err;
   }
+}
+
+/** A file for the room (lib/room-files.ts checks it): stored, then recorded; it waits for a send with its file_id. */
+async function upload(room: Room, me: Member, request: Request, now: number, effects: Effects): Promise<Response> {
+  if (!effects.putFile) return json({ error: "Files can't be stored right now." }, 503);
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  const raw = request.headers.get("x-file-name") ?? "";
+  let name = raw;
+  try {
+    name = decodeURIComponent(raw);
+  } catch {
+    // not encoded: use it as it came (lib/room-files.ts cleanName makes it safe)
+  }
+  const checked = checkFile(bytes, name);
+  if ("error" in checked) {
+    room.tally(`file_refused:${checked.reason}`);
+    return json({ error: checked.error }, checked.reason === "too_large" || checked.reason === "empty" ? 413 : 415);
+  }
+  room.canAddFile(checked.bytes.length); // before storing: a full room stores nothing
+  const id = crypto.randomUUID();
+  try {
+    await effects.putFile(id, checked.bytes, checked.mime);
+  } catch (err) {
+    console.error("room file store failed", String(err));
+    return json({ error: "Couldn't store the file. Try again." }, 503);
+  }
+  // the room may have closed while the file was stored: addFile then answers 404 (R2's lifecycle rule deletes the bytes)
+  room.addFile(me, { id, name: checked.name, mime: checked.mime, size: checked.bytes.length, note: checked.note ?? null }, now);
+  return json({ file_id: id, name: checked.name, mime: checked.mime, size: checked.bytes.length, note: checked.note ?? null, location_removed: checked.stripped }, 201);
+}
+
+/** A file this member was sent: as a download a browser won't open, once; then it stops waiting for them. */
+async function download(room: Room, me: Member, id: string | null, effects: Effects): Promise<Response> {
+  const f = id ? room.fileFor(me, id) : null;
+  if (!f) return notFound();
+  const body = await effects.getFile?.(f.id);
+  if (!body) {
+    room.savedFile(me, f.id);
+    return json({ error: "The file is gone." }, 410);
+  }
+  room.savedFile(me, f.id);
+  return new Response(body, {
+    headers: {
+      "Content-Type": f.mime,
+      "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}`,
+      "Content-Length": String(f.size),
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "sandbox; default-src 'none'",
+      "Cache-Control": "no-store",
+      ...(f.note ? { "X-File-Note": encodeURIComponent(f.note) } : {}),
+    },
+  });
 }
 
 /** Host actions (R6, R9). A new member's key is made by the public route; only its hash arrives here. */

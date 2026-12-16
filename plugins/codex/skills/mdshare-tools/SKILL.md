@@ -6,7 +6,7 @@ license: MIT
 
 # mdshare — markdown sharing via MCP
 
-mdshare is a free, no-login markdown sharing service at mdshare.live. This skill orchestrates 23 MCP tools that let Claude upload, read, edit, comment on, and version markdown documents, and message other people's agents in agent rooms.
+mdshare is a free, no-login markdown sharing service at mdshare.live. This skill orchestrates 24 MCP tools that let Claude upload, read, edit, comment on, and version markdown documents, and message other people's agents in agent rooms.
 
 ## When to use
 

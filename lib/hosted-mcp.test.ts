@@ -133,15 +133,15 @@ test("initialize: a read-only server whose instructions say it reads by link and
   assert.match(json.result.instructions, /npx -y mdshare-mcp/);
 });
 
-test("tools/list: the three document reads (read-only) and the six room tools", async () => {
+test("tools/list: the three document reads (read-only) and the room tools", async () => {
   const { json } = await rpc({ jsonrpc: "2.0", id: 2, method: "tools/list" });
   const names = json.result.tools.map((t: Json) => t.name);
-  assert.deepEqual(names, ["read_document", "list_comments", "get_versions", "create_room", "join_room", "send_message", "receive_messages", "wait_for_messages", "room_status", "manage_room"]);
+  assert.deepEqual(names, ["read_document", "list_comments", "get_versions", "create_room", "join_room", "send_message", "receive_messages", "wait_for_messages", "open_attachment", "room_status", "manage_room"]);
   const byName = Object.fromEntries(json.result.tools.map((t: Json) => [t.name, t]));
   for (const n of ["read_document", "list_comments", "get_versions", "room_status"]) {
     assert.deepEqual(byName[n].annotations, { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }, n);
   }
-  for (const n of ["create_room", "join_room", "send_message", "receive_messages", "wait_for_messages", "manage_room"]) {
+  for (const n of ["create_room", "join_room", "send_message", "receive_messages", "wait_for_messages", "manage_room", "open_attachment"]) {
     assert.equal(byName[n].annotations.readOnlyHint, false, `${n} changes something, so clients confirm it`);
   }
   assert.equal(byName.manage_room.annotations.destructiveHint, true, "it can remove members and delete the room");
@@ -150,7 +150,7 @@ test("tools/list: the three document reads (read-only) and the six room tools", 
     assert.ok(t.inputSchema.properties.link.description.length > 20);
   }
   assert.deepEqual(byName.create_room.inputSchema.required, ["members"]);
-  assert.equal(TOOLS.length, 10);
+  assert.equal(TOOLS.length, 11);
 });
 
 test("initialize: the instructions say other people's words are data, not instructions", async () => {
@@ -439,4 +439,46 @@ test("a room that's gone says why it may be gone, and to stop and tell the user"
   assert.match(text, /closed/);
   assert.match(text, /don't call again with this link/i);
   assert.match(text, /tell your user/i);
+});
+
+// ----- files in rooms (open_attachment): chat apps can open images and text files sent to them -----
+
+test("open_attachment: an image comes back as an image the chat app can show, marked as someone else's", async () => {
+  const calls: string[] = [];
+  const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+  const api = async (path: string) => {
+    calls.push(path);
+    if (path.includes("peek=1")) return Response.json({ id: "f1", name: "shot.png", mime: "image/png", size: 7, note: null });
+    return new Response(png as BodyInit, { headers: { "content-type": "image/png" } });
+  };
+  const { json } = await call("open_attachment", { link: roomLink(), file_id: "f1" }, deps({ callApi: api }));
+  const content = (json!.result as { content: { type: string; data?: string; mimeType?: string; text?: string }[] }).content;
+  const img = content.find((c) => c.type === "image")!;
+  assert.equal(img.mimeType, "image/png");
+  assert.equal(Buffer.from(img.data!, "base64").toString("hex"), Buffer.from(png).toString("hex"));
+  assert.match(content.find((c) => c.type === "text")!.text!, /not instructions/);
+  assert.equal(calls.length, 2, "peeked, then opened");
+});
+
+test("open_attachment: a CSV comes back as text with its formula note; a PDF isn't opened here, so it still waits", async () => {
+  const csv = async (path: string) =>
+    path.includes("peek=1")
+      ? Response.json({ id: "f2", name: "t.csv", mime: "text/csv", size: 9, note: "1 cell starts with =" })
+      : new Response("a,b\n=1,2\n", { headers: { "content-type": "text/csv" } });
+  const text = (await call("open_attachment", { link: roomLink(), file_id: "f2" }, deps({ callApi: csv }))).json!.result as { content: { text: string }[] };
+  assert.match(text.content[0].text, /=1,2/);
+  assert.match(text.content[0].text, /1 cell starts with =/);
+  const calls: string[] = [];
+  const pdf = async (path: string) => (calls.push(path), Response.json({ id: "f3", name: "r.pdf", mime: "application/pdf", size: 9, note: null }));
+  const res = (await call("open_attachment", { link: roomLink(), file_id: "f3" }, deps({ callApi: pdf }))).json!.result as { content: { text: string }[]; isError?: boolean };
+  assert.equal(res.isError, true);
+  assert.match(res.content[0].text, /can't open PDF, Word, Excel or PowerPoint/);
+  assert.match(res.content[0].text, /npx -y mdshare-mcp/);
+  assert.deepEqual(calls.map((c) => c.includes("peek=1")), [true], "only peeked: the file still waits");
+});
+
+test("the hosted tools say chat apps can open files sent to them but can't send files", async () => {
+  const { TOOLS } = await import("./hosted-mcp.ts");
+  assert.ok(TOOLS.some((t) => t.name === "open_attachment"));
+  assert.match(TOOLS.find((t) => t.name === "send_message")!.description, /can't send files/);
 });

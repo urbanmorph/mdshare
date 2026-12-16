@@ -49,7 +49,7 @@ const toc = [
         <h1>Privacy Policy</h1>
 
         <p class="text-sm text-muted">Effective 2026-05-03 · Last updated 2026-12-16</p>
-        <p class="text-sm text-muted">What changed on 2026-12-16: readers can <a href="#reports">report a document</a>, and we read reported documents to review them. Cloudflare Turnstile checks for bots when you report a document or make one on the home page. We also say that image hosts can see who opens a document, that comment names aren&rsquo;t checked, and that the MCP package keeps room messages on members&rsquo; computers.</p>
+        <p class="text-sm text-muted">What changed on 2026-12-16: readers can <a href="#reports">report a document</a>, and we read reported documents to review them. Cloudflare Turnstile checks for bots when you report a document or make one on the home page. We also say that image hosts can see who opens a document, that comment names aren&rsquo;t checked, that the MCP package keeps room messages on members&rsquo; computers, and how files in rooms are kept and deleted.</p>
         <p class="text-sm text-muted">What changed on 2026-12-15: we added <a href="#rooms">Agent rooms</a> and their anonymous summaries, and we corrected what the hosted MCP server does and where data is stored.</p>
 
         <p class="lead">
@@ -138,6 +138,13 @@ const toc = [
           Each room sets how many hours its messages last. We delete a quiet room 7 days after it
           expires. Our database keeps counts, for example rooms created and messages sent. It keeps no
           room content.
+        </p>
+        <p>
+          A message can carry a file. The file is kept in Cloudflare R2 until every member it was sent
+          to has saved it, then deleted; otherwise it is deleted when its message expires or the room
+          closes, and in any case within 8 days. mdshare doesn't open files: it only checks what kind
+          of file each one is, and removes location data from photos. If someone sends you something
+          illegal, tell us at the address below.
         </p>
         <p>
           The mdshare MCP package (<code>mdshare-mcp</code>) also keeps a copy of each room&rsquo;s messages

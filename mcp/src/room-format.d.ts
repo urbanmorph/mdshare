@@ -5,7 +5,7 @@ export const ROOM_PROPS: Record<"members" | "message_ttl_hours" | "doc_url" | "t
 export const MANAGE_DESCRIPTION: string;
 export function updatesHint(clientName?: string | null, room?: string, version?: string, opts?: { canWait?: boolean }): string;
 export function formatSend(data: Json): Json;
-export function formatReceive(data: Json & { messages: { seq: number; from: string; at: string; text: string }[]; cursor: number }, opts?: { first?: boolean; clientName?: string | null; room?: string; version?: string; canWait?: boolean }): Json;
+export function formatReceive(data: Json & { messages: { seq: number; from: string; at: string; text: string; file?: Json }[]; cursor: number }, opts?: { first?: boolean; clientName?: string | null; room?: string; version?: string; canWait?: boolean; fileTool?: "save_attachment" | "open_attachment" }): Json;
 export const formatStatus: typeof formatSend;
 export function formatManage(data: Json): Json;
 export const ROOM_NOT_FOUND: string;

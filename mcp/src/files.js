@@ -8,8 +8,10 @@ import { realpath, stat, lstat } from "node:fs/promises";
 import { basename, dirname, extname, resolve, sep } from "node:path";
 
 const TYPES = {
-  document: [".md", ".markdown", ".mdx", ".txt", ".csv"],
+  document: [".md", ".markdown", ".mdx", ".txt", ".csv", ".tsv"],
   operations: [".json"],
+  // a file sent in an agent room: what a room accepts (the server checks the bytes too, lib/room-files.ts)
+  attachment: [".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf", ".docx", ".xlsx", ".pptx", ".csv", ".tsv", ".json", ".yaml", ".yml", ".txt", ".md", ".markdown"],
 };
 const WRITE_TYPES = [".md", ".markdown", ".mdx", ".txt"];
 // Folders that hold keys and credentials, wherever they are. Other dot folders (~/.claude/plans,
@@ -55,7 +57,7 @@ export async function checkReadPath(path, kind) {
  * The path a tool may write to, or an error: a text file in an existing folder, not a dotfile, not in
  * a folder that holds keys, not a symlink, and not an existing file unless `overwrite` is true.
  */
-export async function checkWritePath(path, { overwrite = false } = {}) {
+export async function checkWritePath(path, { overwrite = false, types = WRITE_TYPES } = {}) {
   const given = resolve(String(path));
   let folder;
   try {
@@ -64,7 +66,7 @@ export async function checkWritePath(path, { overwrite = false } = {}) {
     throw new Error(`Refused to write ${given}: its folder doesn't exist.`);
   }
   const target = resolve(folder, basename(given));
-  const why = refusal(given, WRITE_TYPES) ?? refusal(target, WRITE_TYPES);
+  const why = refusal(given, types) ?? refusal(target, types);
   if (why) throw new Error(`Refused to write ${given}: ${why}.`);
   const existing = await lstat(target).catch(() => null);
   if (existing?.isSymbolicLink()) throw new Error(`Refused to write ${given}: it's a symbolic link.`);

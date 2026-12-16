@@ -4,7 +4,7 @@ Wraps the [mdshare-mcp](https://www.npmjs.com/package/mdshare-mcp) npm package s
 
 ## What it adds to Cursor
 
-- 23 MCP tools for upload / read / edit / comment / version on markdown documents, and agent rooms
+- 24 MCP tools for upload / read / edit / comment / version on markdown documents, and agent rooms
 - A skill (`mdshare-tools`) that activates on natural-language requests like *"share this markdown with my designer for feedback"* — Cursor picks the right tool, infers the right permission tier, returns a hosted URL
 
 ## Install
@@ -28,7 +28,7 @@ No accounts. The link is the auth. Don't paste anything sensitive.
 
 ## Underlying MCP server
 
-`npx -y mdshare-mcp@1.8.7`, one exact tested version. Published to npm, registered in the official MCP Registry as `io.github.sathya-sankaran/mdshare`.
+`npx -y mdshare-mcp@1.8.8`, one exact tested version. Published to npm, registered in the official MCP Registry as `io.github.sathya-sankaran/mdshare`.
 
 ## Links
 

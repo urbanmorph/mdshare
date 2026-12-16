@@ -1,0 +1,10 @@
+{
+  "rules": [
+    {
+      "id": "room-files-safety-net",
+      "enabled": true,
+      "conditions": { "prefix": "rooms/" },
+      "deleteObjectsTransition": { "condition": { "type": "Age", "maxAge": 691200 } }
+    }
+  ]
+}

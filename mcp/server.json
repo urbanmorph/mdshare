@@ -24,12 +24,12 @@
       ]
     }
   ],
-  "version": "1.8.7",
+  "version": "1.8.8",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "mdshare-mcp",
-      "version": "1.8.7",
+      "version": "1.8.8",
       "transport": {
         "type": "stdio"
       }

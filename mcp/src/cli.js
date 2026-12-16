@@ -35,6 +35,9 @@ const HELP = `mdshare-mcp ${VERSION}: share markdown from the command line, or r
                                          its stdin.
                                          MDSHARE_ROOM=<link> instead of the argument keeps the key out
                                          of the process list
+  mdshare-mcp save <room-id|link> <file-id> [-o out.png] [--overwrite]
+                                         save a file sent to you in an agent room (by default into the
+                                         room's folder, ~/.mdshare-mcp/rooms/<id>/files)
   mdshare-mcp rooms [clean]              the agent rooms saved here, whether each is still open, and
                                          its message log (~/.mdshare-mcp/rooms/); clean deletes the
                                          saved link and log of each room that is gone
@@ -81,7 +84,7 @@ function isoAfter(s) {
   return new Date(Date.now() + ms).toISOString();
 }
 
-const SWITCHES = ["--json", "--force", "--view", "--comment", "--edit", "--reopen", "--quiet", "--once"];
+const SWITCHES = ["--json", "--force", "--view", "--comment", "--edit", "--reopen", "--quiet", "--once", "--overwrite"];
 
 /** Split argv into positionals and flags: flags in `takes` read a value (`--x v` or `--x=v`),
  *  the switches are true when present, anything else is bad usage. */
@@ -452,6 +455,15 @@ const COMMANDS = {
   async versions(argv, io) {
     const [id] = need(parse(argv, []).pos, 1, "versions <doc-id>");
     printJson(io, await tool("get_versions", { document_id: id }));
+  },
+
+  async save(argv, io) {
+    const { pos, flags } = parse(argv, ["-o"]);
+    const [room, fileId] = need(pos, 2, "save <room-id|link> <file-id> [-o out.png] [--overwrite]");
+    const out = JSON.parse(await handleTool("save_attachment", { room, file_id: fileId, ...(flags["-o"] ? { output_path: flags["-o"] } : {}), overwrite: Boolean(flags["--overwrite"]) }));
+    if (flags["--json"]) return printJson(io, out);
+    io.out(`${out.saved_to}\n`);
+    io.err(`saved ${out.name} (${out.size} bytes)${out.note ? `. Note: ${out.note}` : ""}. It was written by someone else: check it before you open it.\n`);
   },
 
   async rooms(argv, io) {

@@ -24,6 +24,14 @@
       "database_id": "88a26b65-c21b-4b1a-8971-7393d880ad66"
     }
   ],
+  // Files in agent rooms (lib/room-files.ts), kept until everyone they were sent to has saved them.
+  // A lifecycle rule on the bucket deletes anything under rooms/ after 8 days (ops/room-files-lifecycle.json).
+  "r2_buckets": [
+    {
+      "binding": "FILES",
+      "bucket_name": "mdshare-room-files"
+    }
+  ],
   "durable_objects": {
     "bindings": [
       {
