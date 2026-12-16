@@ -113,6 +113,7 @@ test("the rendered /docs page lists every API endpoint", () => {
     "POST /api/d/:id/presence?key=KEY", "GET /api/d/:id/presence?key=KEY",
     "POST /api/rooms", "POST /api/rooms/:id/send?key=KEY", "GET /api/rooms/:id/receive?key=KEY", "GET /api/rooms/:id/wait?key=KEY", "GET /api/rooms/:id/status?key=KEY",
     "POST /api/rooms/:id/manage?key=KEY", "GET /api/rooms/:id/live",
+    "POST /api/rooms/:id/upload?key=KEY", "GET /api/rooms/:id/file?key=KEY&#x26;file=ID",
   ];
   const rows = [...page.matchAll(/<td><code>(GET|POST|PUT|PATCH|DELETE)<\/code><\/td>\s*<td><code>([^<]+)<\/code>/g)].map((m) => `${m[1]} ${m[2]}`);
   assert.deepEqual(rows.sort(), [...endpoints].sort());

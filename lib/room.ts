@@ -29,6 +29,11 @@ export const ROOM = {
   sharedLinkWindowMs: 10 * 60_000,
   /** and that member is told so for this long */
   sharedLinkNoticeMs: 60 * 60_000,
+  /** files (lib/room-files.ts) a room holds at once, and their total size */
+  maxFiles: 20,
+  filesMaxBytes: 50 * 1024 * 1024,
+  /** an upload never attached to a message is deleted after this long */
+  orphanFileMs: 60 * 60_000,
 } as const;
 
 /** The usage counts a room keeps (no content), sent to the D1 stats table now and then. */
@@ -36,6 +41,8 @@ export const ROOM_STATS = [
   "room_messages_sent",
   "room_messages_confirmed",
   "room_messages_expired",
+  "room_files_sent",
+  "room_files_saved",
   "rooms_active",
   "room_hop_limit",
   "room_throttled",
@@ -72,7 +79,19 @@ export type RoomSummary = {
   calls: Record<string, number>;
   limits: { members_cap: number; waiting_cap: number; too_large: number; inactive_recipients: number; hop_limit: number; throttled: Record<string, number> };
   errors: Record<string, number>;
+  /** files by kind (image, pdf, office, text), how many were saved, refusals by reason: no names */
+  files: { sent: Record<string, number>; saved: number; refused: Record<string, number> };
 };
+/** A file waiting in a room (no content: that is in R2, under the room's id and this id). */
+export type RoomFile = { id: string; name: string; mime: string; size: number; note: string | null };
+/** The kind of a file by its type, for the summary's counts. */
+export const fileKind = (mime: string) =>
+  mime.startsWith("image/") ? "image" : mime === "application/pdf" ? "pdf" : mime.includes("officedocument") ? "office" : "text";
+/** What a message says about its file, so an app that doesn't know files still sees one was sent. */
+export function fileLine(f: { name: string; size: number }): string {
+  const size = f.size < 1024 * 1024 ? `${Math.max(1, Math.round(f.size / 1024))} KB` : `${(f.size / 1024 / 1024).toFixed(1)} MB`;
+  return `File: ${f.name} (${size}). Get it with save_attachment (mdshare-mcp 1.8.8 or later) or open_attachment (mdshare.live/mcp).`;
+}
 /** The app groups room calls are counted under (clientOf), one room_calls_<name> stat each. */
 export const CLIENTS = ["claude", "claude_code", "chatgpt", "codex", "cursor", "vscode", "antigravity", "gemini", "other"] as const;
 export type Client = (typeof CLIENTS)[number];
@@ -117,21 +136,37 @@ export type Member = { idx: number; label: string };
 export type MemberState = { label: string; state: "live" | "async" | "away"; last_seen: string | null; you?: true; creator?: true };
 
 const KV = "CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v) WITHOUT ROWID";
-/** Version 2 added kv and messages.sender_label (so a removed member's messages keep their name). */
-const SCHEMA_VERSION = 2;
+/** Version 2 added kv and messages.sender_label (so a removed member's messages keep their name).
+ *  Version 3 added files: messages.file, files and file_waiting. */
+const SCHEMA_VERSION = 3;
+const FILE_TABLES = `
+CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, sender INTEGER NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, note TEXT, seq INTEGER, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS file_waiting (member INTEGER NOT NULL, file TEXT NOT NULL, PRIMARY KEY (member, file)) WITHOUT ROWID;
+`;
 const SCHEMA = `
 ${KV};
 CREATE TABLE IF NOT EXISTS meta (id INTEGER PRIMARY KEY CHECK (id = 1), room_id TEXT NOT NULL, ttl_ms INTEGER NOT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS members (idx INTEGER PRIMARY KEY, label TEXT NOT NULL UNIQUE COLLATE NOCASE, key_hash TEXT NOT NULL UNIQUE, last_seen INTEGER);
-CREATE TABLE IF NOT EXISTS messages (seq INTEGER PRIMARY KEY AUTOINCREMENT, sender INTEGER NOT NULL, sender_label TEXT, body TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS messages (seq INTEGER PRIMARY KEY AUTOINCREMENT, sender INTEGER NOT NULL, sender_label TEXT, body TEXT NOT NULL, at INTEGER NOT NULL, file TEXT);
 CREATE INDEX IF NOT EXISTS messages_at ON messages (at);
 CREATE TABLE IF NOT EXISTS pending (member INTEGER NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY (member, seq)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS pending_seq ON pending (seq);
 CREATE TABLE IF NOT EXISTS notices (sender INTEGER NOT NULL, seq INTEGER NOT NULL, unread_by TEXT NOT NULL, PRIMARY KEY (sender, seq)) WITHOUT ROWID;
-`;
+${FILE_TABLES}`;
 
 const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
 const bytes = (s: string) => new TextEncoder().encode(s).length;
+
+/** A message as stored, with its file's columns (null without a file, or once the file is gone). */
+type MessageRow = { seq: number; from: string; text: string; at: number; file_id: string | null; file_name: string | null; file_mime: string | null; file_size: number | null; file_note: string | null };
+const FILE_COLS = "f.id AS file_id, f.name AS file_name, f.mime AS file_mime, f.size AS file_size, f.note AS file_note";
+/** A message as members get it: its file, if it still waits, under `file`. */
+export type RoomMessage = { seq: number; from: string; text: string; at: string; file?: RoomFile };
+function withFile(m: MessageRow): RoomMessage {
+  const { file_id, file_name, file_mime, file_size, file_note, ...rest } = m;
+  const out = { ...rest, at: iso(m.at)! };
+  return file_id ? { ...out, file: { id: file_id, name: file_name!, mime: file_mime!, size: file_size!, note: file_note } } : out;
+}
 
 export class Room {
   private sql: Sql;
@@ -153,7 +188,12 @@ export class Room {
   /** Brings a room made by an older version up to the current schema. */
   private migrate() {
     this.sql.exec(KV);
-    if (Number(this.get("schema") ?? 1) < 2) this.sql.exec("ALTER TABLE messages ADD COLUMN sender_label TEXT");
+    const v = Number(this.get("schema") ?? 1);
+    if (v < 2) this.sql.exec("ALTER TABLE messages ADD COLUMN sender_label TEXT");
+    if (v < 3) {
+      this.sql.exec("ALTER TABLE messages ADD COLUMN file TEXT");
+      this.sql.exec(FILE_TABLES);
+    }
     this.set("schema", SCHEMA_VERSION);
   }
 
@@ -278,6 +318,7 @@ export class Room {
         throttled: group("throttled:"),
       },
       errors: group("err:"),
+      files: { sent: group("file_sent:"), saved: n("files_saved"), refused: group("file_refused:") },
     };
   }
 
@@ -403,6 +444,14 @@ export class Room {
     if (gone.idx === me.idx) throw new RoomError(400, "You can't remove yourself; close the room instead");
     this.sql.exec("DELETE FROM pending WHERE member = ?", gone.idx);
     this.sql.exec("DELETE FROM messages WHERE NOT EXISTS (SELECT 1 FROM pending p WHERE p.seq = messages.seq)");
+    // their uploads not yet sent, and files nobody else is waiting for, go
+    this.sql.exec("DELETE FROM file_waiting WHERE member = ?", gone.idx);
+    this.dropFiles(
+      this.rows<{ id: string }>(
+        "SELECT id FROM files WHERE (seq IS NULL AND sender = ?) OR (seq IS NOT NULL AND NOT EXISTS (SELECT 1 FROM file_waiting w WHERE w.file = files.id))",
+        gone.idx
+      ).map((r) => r.id)
+    );
     this.sql.exec("DELETE FROM notices WHERE sender = ?", gone.idx);
     this.sql.exec("DELETE FROM members WHERE idx = ?", gone.idx);
     this.set(`added:${gone.idx}`, null);
@@ -430,6 +479,71 @@ export class Room {
     return m ? { idx: m.idx, label: m.label } : null;
   }
 
+  // ----- files (lib/room-files.ts checks them; their bytes live in R2, which the Durable Object handles)
+
+  /** File ids deleted from this room since the last call: the Durable Object deletes them from R2. */
+  takeTrash(): string[] {
+    const t = this.trash;
+    this.trash = [];
+    return t;
+  }
+  private trash: string[] = [];
+
+  /** Deletes these files' records and puts them in the trash. */
+  private dropFiles(ids: string[]) {
+    for (const id of ids) {
+      this.sql.exec("DELETE FROM file_waiting WHERE file = ?", id);
+      this.sql.exec("DELETE FROM files WHERE id = ?", id);
+      this.trash.push(id);
+    }
+  }
+
+  /** Room for one more file of this size? Throws a RoomError if not. */
+  canAddFile(size: number) {
+    this.ttl();
+    const { n, total } = this.rows<{ n: number; total: number }>("SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS total FROM files")[0];
+    if (n >= ROOM.maxFiles) {
+      this.tally("limit_files");
+      throw new RoomError(429, `${ROOM.maxFiles} files are already waiting in this room. Wait until members save them, then send again.`);
+    }
+    if (total + size > ROOM.filesMaxBytes) {
+      this.tally("limit_files");
+      throw new RoomError(413, `Files waiting in this room already take ${Math.round(total / 1024 / 1024)} MB of ${Math.round(ROOM.filesMaxBytes / 1024 / 1024)} MB. Wait until members save them, then send again.`);
+    }
+  }
+
+  /** Records an uploaded file (already stored in R2); it waits for a message to carry it. */
+  addFile(me: Member, f: RoomFile, now: number) {
+    this.canAddFile(f.size);
+    this.seen(me, now);
+    this.sql.exec("INSERT INTO files (id, sender, name, mime, size, note, seq, at) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)", f.id, me.idx, f.name, f.mime, f.size, f.note, now);
+  }
+
+  /** A file waiting for this member to save it, or null. */
+  fileFor(me: Member, id: string): RoomFile | null {
+    return (
+      this.rows<RoomFile>(
+        "SELECT f.id, f.name, f.mime, f.size, f.note FROM files f JOIN file_waiting w ON w.file = f.id WHERE f.id = ? AND w.member = ?",
+        id,
+        me.idx
+      )[0] ?? null
+    );
+  }
+
+  /** This member saved the file: once everyone it was sent to has, it's deleted. */
+  savedFile(me: Member, id: string) {
+    const was = this.rows("DELETE FROM file_waiting WHERE member = ? AND file = ? RETURNING file", me.idx, id).length;
+    if (!was) return;
+    this.tally("files_saved");
+    this.count("room_files_saved", Date.now());
+    if (!this.rows("SELECT 1 FROM file_waiting WHERE file = ?", id).length) this.dropFiles([id]);
+  }
+
+  /** Every file the room holds (closing the room deletes them all). */
+  allFileIds(): string[] {
+    return this.exists() ? this.rows<{ id: string }>("SELECT id FROM files").map((r) => r.id) : [];
+  }
+
   /** The member at this index, if they're still in the room. */
   memberAt(idx: number): Member | null {
     const m = this.rows<Member>("SELECT idx, label FROM members WHERE idx = ?", idx)[0];
@@ -442,11 +556,17 @@ export class Room {
     if (first) this.tally("members_used");
   }
 
-  send(me: Member, text: string, to: string[] | undefined, now: number, human = false) {
+  send(me: Member, text: string, to: string[] | undefined, now: number, human = false, fileId: string | null = null) {
     const { ttl_ms, created_at } = this.ttl();
-    const body = typeof text === "string" ? text.trim() : "";
+    const typed = typeof text === "string" ? text.trim() : "";
+    // a file goes with the message it was uploaded for: the sender's own, not yet sent
+    const file = fileId
+      ? this.rows<RoomFile>("SELECT id, name, mime, size, note FROM files WHERE id = ? AND sender = ? AND seq IS NULL", String(fileId), me.idx)[0]
+      : null;
+    if (fileId && !file) throw new RoomError(400, "No file with that id is waiting to be sent by you. Upload it again, then send.");
+    const body = file ? (typed ? `${typed}\n\n${fileLine(file)}` : fileLine(file)) : typed;
     if (!body) throw new RoomError(400, "Message text is required");
-    if (bytes(body) > ROOM.textMaxBytes) {
+    if (bytes(typed) > ROOM.textMaxBytes) {
       this.tally("limit_too_large");
       throw new RoomError(413, `Message is too long (max ${ROOM.textMaxBytes} bytes)`);
     }
@@ -487,13 +607,20 @@ export class Room {
     this.seen(me, now);
     this.set("agent_run", human ? 0 : run + 1);
     const { seq } = this.rows<{ seq: number }>(
-      "INSERT INTO messages (sender, sender_label, body, at) VALUES (?, ?, ?, ?) RETURNING seq",
+      "INSERT INTO messages (sender, sender_label, body, at, file) VALUES (?, ?, ?, ?, ?) RETURNING seq",
       me.idx,
       me.label,
       body,
-      now
+      now,
+      file?.id ?? null
     )[0];
     for (const r of recipients) this.sql.exec("INSERT INTO pending (member, seq) VALUES (?, ?)", r.idx, seq);
+    if (file) {
+      this.sql.exec("UPDATE files SET seq = ? WHERE id = ?", seq, file.id);
+      for (const r of recipients) this.sql.exec("INSERT INTO file_waiting (member, file) VALUES (?, ?)", r.idx, file.id);
+      this.count("room_files_sent", now);
+      this.tally(`file_sent:${fileKind(file.mime)}`);
+    }
     this.count("room_messages_sent", now);
     this.noteTurn(me, bytes(body), now);
     // the first time a second member sends, the room is in use (§11 adoption)
@@ -515,12 +642,12 @@ export class Room {
 
   /** The message just sent, as a recipient's live connection gets it (worker/agent-room.ts). */
   message(seq: number) {
-    const m = this.rows<{ seq: number; from: string; text: string; at: number }>(
-      `SELECT m.seq, COALESCE(m.sender_label, s.label) AS "from", m.body AS text, m.at FROM messages m
-       LEFT JOIN members s ON s.idx = m.sender WHERE m.seq = ?`,
+    const m = this.rows<MessageRow>(
+      `SELECT m.seq, COALESCE(m.sender_label, s.label) AS "from", m.body AS text, m.at, ${FILE_COLS} FROM messages m
+       LEFT JOIN members s ON s.idx = m.sender LEFT JOIN files f ON f.id = m.file WHERE m.seq = ?`,
       seq
     )[0];
-    return m ? { ...m, at: iso(m.at)! } : null;
+    return m ? withFile(m) : null;
   }
 
   /** Who a message is still waiting for (member indexes). */
@@ -533,15 +660,15 @@ export class Room {
     const { ttl_ms } = this.ttl();
     this.seen(me, now);
     if (since > 0) this.confirm(me, since, now);
-    const found = this.rows<{ seq: number; from: string; text: string; at: number }>(
-      `SELECT m.seq, COALESCE(m.sender_label, s.label) AS "from", m.body AS text, m.at FROM pending p
-       JOIN messages m ON m.seq = p.seq LEFT JOIN members s ON s.idx = m.sender
+    const found = this.rows<MessageRow>(
+      `SELECT m.seq, COALESCE(m.sender_label, s.label) AS "from", m.body AS text, m.at, ${FILE_COLS} FROM pending p
+       JOIN messages m ON m.seq = p.seq LEFT JOIN members s ON s.idx = m.sender LEFT JOIN files f ON f.id = m.file
        WHERE p.member = ? ORDER BY p.seq LIMIT ?`,
       me.idx,
       ROOM.receiveBatch + 1
     );
     const has_more = found.length > ROOM.receiveBatch;
-    const messages = found.slice(0, ROOM.receiveBatch).map((m) => ({ ...m, at: iso(m.at)! }));
+    const messages = found.slice(0, ROOM.receiveBatch).map(withFile);
     const expired = this.notices(me);
     const cursor = Math.max(since, ...messages.map((m) => m.seq), ...expired.map((n) => n.seq));
     const members = this.states(me, now);
@@ -621,6 +748,10 @@ export class Room {
     for (const o of old) this.sql.exec("INSERT OR REPLACE INTO notices (sender, seq, unread_by) VALUES (?, ?, ?)", o.sender, o.seq, o.unread_by);
     this.sql.exec("DELETE FROM pending WHERE seq IN (SELECT seq FROM messages WHERE at < ?)", cutoff);
     this.sql.exec("DELETE FROM messages WHERE at < ?", cutoff);
+    // files: with their message lifetime; an upload never sent, after an hour
+    this.dropFiles(
+      this.rows<{ id: string }>("SELECT id FROM files WHERE at < ? OR (seq IS NULL AND at < ?)", cutoff, now - ROOM.orphanFileMs).map((r) => r.id)
+    );
     this.count("room_messages_expired", now, old.length);
     // a notice nobody will read (its sender never checks in again) goes with the room; cap them meanwhile
     this.sql.exec(
@@ -637,8 +768,17 @@ export class Room {
     const deleteAt = lastActive + m.ttl_ms + ROOM.graceMs;
     if (now > deleteAt) return { deleteAll: true, nextAt: null };
     const oldest = this.rows<{ at: number | null }>("SELECT MIN(at) AS at FROM messages")[0].at;
+    const files = this.rows<{ sent: number | null; unsent: number | null }>(
+      "SELECT MIN(CASE WHEN seq IS NOT NULL THEN at END) AS sent, MIN(CASE WHEN seq IS NULL THEN at END) AS unsent FROM files"
+    )[0];
     const statsSince = this.get("stats_since") as number | null;
-    const due = [deleteAt, oldest === null ? null : oldest + m.ttl_ms, statsSince === null ? null : statsSince + ROOM.statsFlushMs];
+    const due = [
+      deleteAt,
+      oldest === null ? null : oldest + m.ttl_ms,
+      files.sent === null ? null : files.sent + m.ttl_ms,
+      files.unsent === null ? null : files.unsent + ROOM.orphanFileMs,
+      statsSince === null ? null : statsSince + ROOM.statsFlushMs,
+    ];
     return { deleteAll: false, nextAt: Math.min(...due.filter((t): t is number => t !== null)) };
   }
 

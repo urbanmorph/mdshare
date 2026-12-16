@@ -124,7 +124,7 @@ test("runCleanup snapshots the totals for the day and drops room summaries older
 test("a room's summary is one row, updated in place, with no room id in it", async () => {
   const { roomSummaryStatement } = await import("./stats.ts");
   const { db } = sqliteD1();
-  const s = { id: "8f0c2a4e-0000-4000-8000-000000000001", created_day: "2026-12-15", ended: null, ended_day: null, lifetime_hours: 1, active_minutes: 2, members_added: 2, members_used: 2, senders: 2, messages_sent: 4, messages_read: 3, messages_expired: 0, turns: 4, reply_avg_seconds: 30, max_message_bytes: 120, apps: { claude_code: 1, codex: 1 }, calls: {}, limits: { members_cap: 0, waiting_cap: 0, too_large: 0, inactive_recipients: 0, hop_limit: 0, throttled: {} }, errors: {} };
+  const s = { id: "8f0c2a4e-0000-4000-8000-000000000001", created_day: "2026-12-15", ended: null, ended_day: null, lifetime_hours: 1, active_minutes: 2, members_added: 2, members_used: 2, senders: 2, messages_sent: 4, messages_read: 3, messages_expired: 0, turns: 4, reply_avg_seconds: 30, max_message_bytes: 120, apps: { claude_code: 1, codex: 1 }, calls: {}, limits: { members_cap: 0, waiting_cap: 0, too_large: 0, inactive_recipients: 0, hop_limit: 0, throttled: {} }, errors: {}, files: { sent: {}, saved: 0, refused: {} } };
   await roomSummaryStatement(db as never, s, Date.parse("2026-12-15T10:00:00Z")).run();
   await roomSummaryStatement(db as never, { ...s, ended: "closed", ended_day: "2026-12-15", messages_sent: 5 }, Date.parse("2026-12-15T11:00:00Z")).run();
   const rows = (await db.prepare("SELECT * FROM room_summaries").all()).results as { id: string; ended: string; updated_at: string; summary: string }[];

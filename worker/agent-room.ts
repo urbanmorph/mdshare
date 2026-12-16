@@ -26,12 +26,17 @@ const PING = '{"type":"ping"}';
  * message, never in the URL. A connection receives each new message the moment it's sent, but
  * confirming is still explicit ({"type":"ack","since":N}), so a client that drops a message gets it again.
  */
-export class AgentRoom extends DurableObject<{ DB: D1Database }> {
+type Env = { DB: D1Database; FILES?: R2Bucket };
+/** Where a room's files live in R2: under the room, so a closed room's files are easy to find. An R2
+ *  lifecycle rule deletes anything under rooms/ after 8 days, in case a delete here ever fails. */
+const fileKey = (roomId: string, id: string) => `rooms/${roomId}/${id}`;
+
+export class AgentRoom extends DurableObject<Env> {
   private room = new Room(this.ctx.storage.sql);
   /** Callers of wait (wait_for_messages), by member: each is woken when a message is delivered to them. */
   private waiters = new Map<number, Set<(gone: boolean) => void>>();
 
-  constructor(ctx: DurableObjectState, env: { DB: D1Database }) {
+  constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, '{"type":"pong"}'));
   }
@@ -56,7 +61,9 @@ export class AgentRoom extends DurableObject<{ DB: D1Database }> {
       return new Response(null, { status: 101, webSocket: client });
     }
     this.syncSockets();
-    const response = await roomRequest(this.room, this.room.exists() ? this.room.roomId() : "", request, now, this.effects());
+    const roomId = this.room.exists() ? this.room.roomId() : "";
+    const response = await roomRequest(this.room, roomId, request, now, this.effects());
+    await this.emptyTrash(roomId);
     await this.schedule(now);
     return response;
   }
@@ -121,7 +128,9 @@ export class AgentRoom extends DurableObject<{ DB: D1Database }> {
   async alarm(): Promise<void> {
     const now = Date.now();
     this.syncSockets();
+    const roomId = this.room.exists() ? this.room.roomId() : "";
     const { deleteAll, expiredFor } = this.room.sweep(now);
+    await this.emptyTrash(roomId);
     if (deleteAll) return this.wipe("Room deleted", "expired");
     for (const ws of this.sockets()) {
       const { idx } = ws.deserializeAttachment() as Attachment;
@@ -169,6 +178,11 @@ export class AgentRoom extends DurableObject<{ DB: D1Database }> {
           set.add(done);
         });
       },
+      putFile: async (id, bytes, mime) => {
+        if (!this.env.FILES) throw new Error("no FILES bucket bound");
+        await this.env.FILES.put(fileKey(this.room.roomId(), id), bytes, { httpMetadata: { contentType: mime } });
+      },
+      getFile: async (id) => (await this.env.FILES?.get(fileKey(this.room.roomId(), id)))?.body ?? null,
       checkDoc: async (url) => {
         const r = await checkDocLink(this.env.DB, url);
         return "error" in r ? r.error : null;
@@ -236,7 +250,22 @@ export class AgentRoom extends DurableObject<{ DB: D1Database }> {
     for (const done of [...(this.waiters.get(idx) ?? [])]) done(gone);
   }
 
+  /** Deletes the files the room let go of (saved by everyone, expired, never sent) from R2. A failed
+   *  delete is logged and left to R2's lifecycle rule. */
+  private async emptyTrash(roomId: string) {
+    const ids = this.room.takeTrash();
+    if (!ids.length || !roomId || !this.env.FILES) return;
+    await this.env.FILES.delete(ids.map((id) => fileKey(roomId, id))).catch((err: unknown) => console.error("room file delete failed", String(err)));
+  }
+
   private async wipe(reason: string, ended: "closed" | "expired") {
+    // every file the room holds goes with it
+    const roomId = this.room.exists() ? this.room.roomId() : "";
+    const files = this.room.allFileIds();
+    if (roomId && files.length && this.env.FILES) {
+      await this.env.FILES.delete(files.map((id) => fileKey(roomId, id))).catch((err: unknown) => console.error("room file delete failed", String(err)));
+    }
+    this.room.takeTrash();
     await this.flushStats(ended).catch((err) => console.error("room stats flush failed", String(err)));
     for (const ws of this.sockets()) closeQuietly(ws, 4000, reason);
     await this.ctx.storage.deleteAll();

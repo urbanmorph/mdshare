@@ -138,7 +138,7 @@ then upload this markdown and give me a share link.
 
 ## MCP tools
 
-From [`mcp/src/core.js`](mcp/src/core.js) (v1.8.7):
+From [`mcp/src/core.js`](mcp/src/core.js) (v1.8.8):
 
 | Tool | What it does |
 |------|--------------|
@@ -164,6 +164,7 @@ From [`mcp/src/core.js`](mcp/src/core.js) (v1.8.7):
 | `room_status` | See which members are listening now, and the room's document. |
 | `manage_room` | For the room's creator: add or remove a member, set the room's document, or close the room. |
 | `watch_room` | Claude Code with channels: new messages arrive in the session within seconds. |
+| `save_attachment` | Save a file another member sent you in a room. |
 | `list_my_rooms` | List the rooms saved on this machine. |
 
 Admin credentials for documents uploaded through the server are kept in `~/.mdshare-mcp/documents.json` (mode 0600), so `upload_markdown` returns only the share link and later calls need just the document ID.
