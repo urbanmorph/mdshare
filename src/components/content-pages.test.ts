@@ -48,7 +48,7 @@ test("the FAQ is one component: a single column at reading width", () => {
   assert.doesNotMatch(faq, /grid-cols/);
   for (const p of ["agent-rooms", "install-mdshare-plugin", "share-markdown-with-ai", "convert-and-share-markdown"]) {
     const s = read(`src/pages/${p}.astro`);
-    assert.match(s, /<FaqSection faqs=\{faqs\} \/>/, p);
+    assert.match(s, /<FaqSection faqs=\{faqs\}( collapsible)? \/>/, p);
     assert.doesNotMatch(s, /faqs\.map/, `${p} renders the FAQ itself`);
   }
 });

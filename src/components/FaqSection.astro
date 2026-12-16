@@ -1,22 +1,34 @@
 ---
 // The FAQ at the end of a content page: one column at reading width, a line between questions.
 // The page also passes the same list to faqJsonLd (lib/faq.ts) for search engines.
+// collapsible: questions only, each opens to its answer (the answers stay in the page for search).
 import type { Faq } from "../../lib/faq";
 
 interface Props {
   faqs: Faq[];
+  collapsible?: boolean;
 }
-const { faqs } = Astro.props;
+const { faqs, collapsible = false } = Astro.props;
 ---
 
 <section aria-labelledby="faq" class="max-w-3xl">
   <h2 id="faq" class="!mt-12">FAQ</h2>
   <div class="divide-y divide-line border-y border-line">
-    {faqs.map((f) => (
-      <div class="py-5">
-        <h3 class="!mt-0">{f.q}</h3>
-        <p class="!mb-0" set:html={f.a} />
-      </div>
-    ))}
+    {faqs.map((f) =>
+      collapsible ? (
+        <details class="group py-1">
+          <summary class="flex cursor-pointer list-none items-center justify-between gap-4 rounded-md py-3 [&::-webkit-details-marker]:hidden">
+            <h3 class="!my-0 text-base font-semibold text-fg-soft group-open:text-fg-strong">{f.q}</h3>
+            <span aria-hidden="true" class="shrink-0 text-lg text-muted motion-safe:transition-transform group-open:rotate-45">+</span>
+          </summary>
+          <p class="!mt-0 !mb-3" set:html={f.a} />
+        </details>
+      ) : (
+        <div class="py-5">
+          <h3 class="!mt-0">{f.q}</h3>
+          <p class="!mb-0" set:html={f.a} />
+        </div>
+      )
+    )}
   </div>
 </section>
