@@ -47,10 +47,11 @@ const NEW_LINK = `inline-flex items-center rounded-md px-3 text-sm font-medium t
   </div>
 </header>
 
-<script>
+<!-- is:inline, so the page carries exactly this text: its hash is in the CSP (lib/csp-hashes.ts). -->
+<script is:inline>
   // The phone menu is a <details>, so it opens without a script. This closes it the way people
   // expect a menu to close: Escape (focus goes back to Menu), a tap outside, or choosing a link.
-  for (const menu of document.querySelectorAll<HTMLDetailsElement>("details[data-menu]")) {
+  for (const menu of document.querySelectorAll("details[data-menu]")) {
     const close = () => menu.removeAttribute("open");
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && menu.open) {
@@ -59,10 +60,10 @@ const NEW_LINK = `inline-flex items-center rounded-md px-3 text-sm font-medium t
       }
     });
     document.addEventListener("click", (e) => {
-      if (menu.open && !menu.contains(e.target as Node)) close();
+      if (menu.open && !menu.contains(e.target)) close();
     });
     menu.addEventListener("click", (e) => {
-      if ((e.target as Element).closest("a")) close();
+      if (e.target.closest("a")) close();
     });
   }
 </script>

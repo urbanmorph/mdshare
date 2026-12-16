@@ -45,6 +45,10 @@ jobs:
       # 175.9 KB before the server rendered the HTML). Fails if the parser or the editor creep back.
       - run: node scripts/reader-size.mjs --max-kb 85
 
+      # After the build: every inline script in the built pages has its hash in the CSP, or it
+      # wouldn't run (lib/csp-hashes.ts; run scripts/csp-hashes.mjs after changing one).
+      - run: node --test lib/csp.test.ts
+
       - name: Apply D1 migrations
         run: npx wrangler d1 migrations apply mdshare-db --remote
         env:

@@ -45,7 +45,7 @@ mdshare is deliberately minimal. The core value is: upload markdown, get a link,
 - `lib/db.ts` — D1 access via `cloudflare:workers` env
 - `lib/db-types.ts` — D1 row types (separated so client code can import without runtime)
 - `lib/broadcast.ts` — DO broadcast helper, called from `commitContent`
-- `lib/security-headers.ts` — headers the Worker sets; `public/_headers` must match (tested)
+- `lib/security-headers.ts` — headers the Worker sets; `public/_headers` must match (tested). The CSP allows inline scripts only by hash (`lib/csp-hashes.ts`): after changing an `is:inline` script or updating Astro, run `node --experimental-strip-types scripts/csp-hashes.mjs`; `lib/csp.test.ts` fails until you do. A new inline `<script>` needs `is:inline` and a place in `lib/csp-sources.ts`
 - `lib/docs-content.ts` — the API docs: `/docs/raw` serves it, `/docs` renders it at build time
 - `lib/faq.ts` — SEO pages render their FAQ and its JSON-LD from one list
 - `src/pages/` — Astro pages (file-based routing)
@@ -74,3 +74,7 @@ Prefix wrangler commands with the token: `CLOUDFLARE_API_TOKEN=... npx wrangler 
 sends its root to `/agent-rooms` and every other page to mdshare.live. The rule's source of truth is
 `ops/agents-redirect.ruleset.json`; apply changes with a PUT to the zone's
 `rulesets/phases/http_request_dynamic_redirect/entrypoint` (token needs Zone > Single Redirect > Edit).
+
+The zone's one rate-limiting rule (Free plan: path only, per IP, 10 seconds) is a backstop for `/api/`:
+the Worker's limits are per instance. Its source of truth is `ops/api-ratelimit.ruleset.json`; apply
+changes with a PUT to `rulesets/phases/http_ratelimit/entrypoint` (token needs Zone > Zone WAF > Edit).

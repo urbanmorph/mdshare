@@ -60,7 +60,7 @@ test("on a phone the header links go into a menu that opens without a script", (
   assert.match(src, /<details[\s>]/);
   assert.match(src, /<summary[^>]*>[\s\S]*?Menu[\s\S]*?<\/summary>/);
   // the one script only closes the menu (Escape, a tap outside, a chosen link)
-  const scripts = [...src.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  const scripts = [...src.matchAll(/<script is:inline>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
   assert.equal(scripts.length, 1);
   assert.doesNotMatch(scripts[0], /setAttribute\("open"|\.open = true/, "the script never opens the menu");
 });

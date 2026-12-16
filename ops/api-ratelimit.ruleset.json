@@ -1,0 +1,16 @@
+{
+  "description": "mdshare.live and agents.mdshare.live: a backstop for the API. The Worker's own limits (lib/rate-limit.ts) are per instance for edits, comments, links and room calls; this one holds across Cloudflare's edge. Free plan: one rule, path only, per IP over 10 seconds.",
+  "rules": [
+    {
+      "description": "More than 100 API requests in 10 seconds from one IP: refused for 10 seconds",
+      "expression": "(starts_with(http.request.uri.path, \"/api/\"))",
+      "action": "block",
+      "ratelimit": {
+        "characteristics": ["cf.colo.id", "ip.src"],
+        "period": 10,
+        "requests_per_period": 100,
+        "mitigation_timeout": 10
+      }
+    }
+  ]
+}
