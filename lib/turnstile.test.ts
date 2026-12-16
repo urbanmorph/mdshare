@@ -54,7 +54,8 @@ test("only documents made in the browser (paste, blank) record a check", async (
 
 test("the browser checks only on mdshare.live (its key) and locally (Cloudflare's test key)", async () => {
   const { siteKeyFor, SITE_KEY } = await import("./turnstile-client.ts");
-  assert.equal(siteKeyFor("mdshare.live"), SITE_KEY || null);
+  assert.equal(siteKeyFor("mdshare.live"), SITE_KEY);
+  assert.match(SITE_KEY, /^0x4[A-Za-z0-9_-]+$/, "a real site key, so mdshare.live runs the check");
   assert.equal(siteKeyFor("localhost"), "1x00000000000000000000BB");
   assert.equal(siteKeyFor("evil.example"), null);
   assert.equal(siteKeyFor("agents.mdshare.live"), null);

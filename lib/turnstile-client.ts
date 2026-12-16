@@ -5,8 +5,8 @@
 const SCRIPT_URL = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 // Cloudflare's invisible test key: always passes, for local development.
 const TEST_SITE_KEY = "1x00000000000000000000BB";
-/** The mdshare.live widget's site key (public). Empty: no check on mdshare.live. */
-export const SITE_KEY = "";
+/** The mdshare.live widget's site key (public; invisible mode). Its secret is the Worker secret TURNSTILE_SECRET. */
+export const SITE_KEY = "0x4AAAAAAGy1GZm5wKVGChkJ";
 
 interface TurnstileApi {
   render(el: HTMLElement, opts: Record<string, unknown>): string | undefined;
