@@ -1,0 +1,7 @@
+# mdshare.live: how to report a security problem or abuse (RFC 9116).
+# To report a document, open it and choose More (⋯), then "Report this document…".
+Contact: https://mdshare.live/privacy#contact
+Expires: 2027-12-01T00:00:00.000Z
+Policy: https://mdshare.live/privacy
+Preferred-Languages: en
+Canonical: https://mdshare.live/.well-known/security.txt

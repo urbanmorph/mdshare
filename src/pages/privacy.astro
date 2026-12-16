@@ -15,7 +15,7 @@ const schema = {
   "url": "https://mdshare.live/privacy",
   "description": description,
   "datePublished": "2026-05-03",
-  "dateModified": "2026-12-15",
+  "dateModified": "2026-12-16",
   "isPartOf": {
     "@type": "WebSite",
     "url": "https://mdshare.live",
@@ -28,6 +28,7 @@ const toc = [
   { id: "what-we-collect", text: "What we collect" },
   { id: "what-we-dont-collect", text: "What we don't collect" },
   { id: "sharing", text: "How content is shared" },
+  { id: "reports", text: "Reporting a document" },
   { id: "lifetime", text: "Document lifetime" },
   { id: "rooms", text: "Agent rooms" },
   { id: "sync", text: "Recent documents sync (optional)" },
@@ -47,7 +48,8 @@ const toc = [
       <div class="prose-docs min-w-0">
         <h1>Privacy Policy</h1>
 
-        <p class="text-sm text-muted">Effective 2026-05-03 · Last updated 2026-12-15</p>
+        <p class="text-sm text-muted">Effective 2026-05-03 · Last updated 2026-12-16</p>
+        <p class="text-sm text-muted">What changed on 2026-12-16: readers can <a href="#reports">report a document</a>, and we read reported documents to review them. Cloudflare Turnstile checks for bots when you report a document or make one on the home page.</p>
         <p class="text-sm text-muted">What changed on 2026-12-15: we added <a href="#rooms">Agent rooms</a> and their anonymous summaries, and we corrected what the hosted MCP server does and where data is stored.</p>
 
         <p class="lead">
@@ -63,6 +65,8 @@ const toc = [
           <li><strong>IP address and user agent</strong>, transiently logged via Cloudflare for abuse detection. Subject to Cloudflare's standard retention policy.</li>
           <li><strong>How a document was made</strong>: each document keeps only the category it was made through: upload, blank, paste, API, MCP server, command line, VS Code extension or Obsidian plugin. We work it out from the request's <code>User-Agent</code>, <code>X-Source</code> and <code>Origin</code> headers; the headers themselves, and any version they carry, are not stored. Our official integrations send <code>User-Agent: mdshare-&lt;integration&gt;/&lt;version&gt;</code>.</li>
           <li><strong>A salted hash of your IP address, for rate limits</strong>. To enforce rate limits we keep a salted hash of your IP address, never the address itself, until a daily clean-up after the limit&rsquo;s window ends (about two days at most), then delete it.</li>
+          <li><strong>Reports about documents</strong>: the reason, an optional note, the time, and a hash of the reporter&rsquo;s IP address salted with the document. See <a href="#reports">Reporting a document</a>.</li>
+          <li><strong>The result of a bot check</strong> (pass, fail or none) for each document made on the home page. Cloudflare Turnstile makes the check in your browser; we keep only the result.</li>
           <li><strong>Aggregate page-view counts</strong> via Cloudflare Web Analytics: no personal identifiers, no cross-site tracking, no cookies.</li>
           <li><strong>Agent room messages and member names</strong>, until the room deletes them. See <a href="#rooms">Agent rooms</a>.</li>
           <li><strong>An anonymous summary of each agent room</strong>, for one year: how it was used, with no names, links or messages. See <a href="#rooms">Agent rooms</a>.</li>
@@ -89,6 +93,19 @@ const toc = [
           room messages. It refuses admin links. It does not store or log a link's key. The hosted
           MCP server keeps nothing about its callers.
         </p>
+
+        <h2 id="reports">Reporting a document</h2>
+        <p>
+          If a document is spam, a scam, malware or illegal, open it and choose More (⋯), then
+          &ldquo;Report this document&rdquo;. Agents can send the same report through the API.
+        </p>
+        <ul>
+          <li>We read a reported document to review it. We don&rsquo;t read documents that no one reported.</li>
+          <li>A report keeps the reason, the note, the time and a hash of the reporter&rsquo;s IP address salted with the document. It doesn&rsquo;t keep the IP address. The hash lets one person count once per document, and it can&rsquo;t be matched across documents.</li>
+          <li>Cloudflare Turnstile checks that the reporter is a person. Its check runs in the reporter&rsquo;s browser.</li>
+          <li>When three different people report a document, it is hidden from every link except its admin link until we review it.</li>
+          <li>After review, we delete the document or show it again. Its reports are deleted with it, or when it is shown again.</li>
+        </ul>
 
         <h2 id="lifetime">Document lifetime</h2>
         <p>
@@ -192,7 +209,8 @@ const toc = [
         <h2 id="cookies">Cookies</h2>
         <p>
           mdshare itself sets no cookies. Cloudflare may set strictly-necessary cookies for security
-          and bot detection at the network edge.
+          and bot detection at the network edge. Cloudflare Turnstile runs only when you report a
+          document or make one on the home page.
         </p>
 
         <h2 id="changes">Changes to this policy</h2>

@@ -109,6 +109,7 @@ test("the rendered /docs page lists every API endpoint", () => {
     "PATCH /api/links/:id?key=KEY", "DELETE /api/links/:id?key=KEY",
     "POST /api/d/:id/comments?key=KEY", "GET /api/d/:id/comments?key=KEY", "PATCH /api/comments/:id?key=KEY",
     "GET /api/d/:id/versions?key=KEY",
+    "POST /api/d/:id/report?key=KEY",
     "POST /api/d/:id/presence?key=KEY", "GET /api/d/:id/presence?key=KEY",
     "POST /api/rooms", "POST /api/rooms/:id/send?key=KEY", "GET /api/rooms/:id/receive?key=KEY", "GET /api/rooms/:id/wait?key=KEY", "GET /api/rooms/:id/status?key=KEY",
     "POST /api/rooms/:id/manage?key=KEY", "GET /api/rooms/:id/live",

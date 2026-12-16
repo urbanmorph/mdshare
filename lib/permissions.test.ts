@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { resolveDocument, resolveAccess, findLink, isExpired } from "./permissions.ts";
+import { resolveDocument, resolveAccess, findLink, isExpired, underReview } from "./permissions.ts";
 import { sqliteD1, addDoc, addLink } from "./test-sqlite-d1.ts";
 
 // resolveDocument answers "may this key open this document, and what is in it?"
@@ -39,7 +39,9 @@ test("the document row carries no link columns (no token hash leaks into the pag
   await addLink(d, "doc1", VIEW, "view");
   const r = await resolveDocument(db, VIEW, "doc1");
   assert.ok(r);
-  assert.deepEqual(Object.keys(r.doc).sort(), Object.keys(d.prepare("SELECT * FROM documents").get()!).sort());
+  // every document column but the Turnstile result, which stays on the server
+  const columns = Object.keys(d.prepare("SELECT * FROM documents").get()!).filter((c) => c !== "bot_check");
+  assert.deepEqual(Object.keys(r.doc).sort(), columns.sort());
 });
 
 test("it takes one database round trip", async () => {
@@ -111,7 +113,7 @@ test("resolveAccess: the permission and the document's expiry, in one round trip
   addDoc(d, "doc1", "T", "2001-01-01T00:00:00.000Z");
   await addLink(d, "doc1", EDIT, "edit");
   const r = await resolveAccess(db, EDIT, "doc1");
-  assert.deepEqual(r, { permission: "edit", documentId: "doc1", linkId: `link-${EDIT}`, docExpiresAt: "2001-01-01T00:00:00.000Z", linkExpiresAt: null });
+  assert.deepEqual(r, { permission: "edit", documentId: "doc1", linkId: `link-${EDIT}`, docExpiresAt: "2001-01-01T00:00:00.000Z", linkExpiresAt: null, docHiddenAt: null });
   assert.equal(roundTrips(), 1);
 });
 
@@ -172,4 +174,14 @@ test("findLink: never another document's link, nor a token that only shares the 
   assert.equal(await findLink(db, "doc1", VIEW), null);
   assert.equal(await findLink(db, "doc1", "edt_ccccZZZZZZZZZZZZZZZZZZZZZZZZZZZZ"), null);
   assert.equal(await findLink(db, "doc1", ""), null);
+});
+
+test("underReview: hidden documents are under review for every link but admin", () => {
+  const at = "2026-12-16T00:00:00.000Z";
+  assert.equal(underReview(at, "view"), true);
+  assert.equal(underReview(at, "comment"), true);
+  assert.equal(underReview(at, "edit"), true);
+  assert.equal(underReview(at, "admin"), false);
+  assert.equal(underReview(null, "view"), false);
+  assert.equal(underReview(undefined, "view"), false);
 });

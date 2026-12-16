@@ -3,7 +3,7 @@ import { initWasm, Resvg } from "@resvg/resvg-wasm";
 // The Cloudflare adapter bundles this .wasm import as a WebAssembly.Module.
 import resvgWasm from "@resvg/resvg-wasm/index_bg.wasm";
 import { getDB } from "../../../../lib/db";
-import { resolveDocument, isExpired } from "../../../../lib/permissions";
+import { resolveDocument, isExpired, underReview } from "../../../../lib/permissions";
 import { rateLimit } from "../../../../lib/request";
 import { detectScript } from "../../../../lib/detect-script";
 import { stripForOgTitle, wrapTitle, buildCardSvg } from "../../../../lib/og-image";
@@ -28,8 +28,9 @@ export const GET: APIRoute = async ({ params, request }) => {
   if (rateLimit(request, "og", { max: 30, windowSec: 60 })) return Response.redirect(FALLBACK, 302);
 
   try {
-    const doc = (await resolveDocument(getDB(), key, id))?.doc;
-    if (!doc || isExpired(doc.expires_at)) return Response.redirect(FALLBACK, 302);
+    const resolved = await resolveDocument(getDB(), key, id);
+    const doc = resolved?.doc;
+    if (!doc || isExpired(doc.expires_at) || underReview(doc.hidden_at, resolved.permission)) return Response.redirect(FALLBACK, 302);
 
     const loc = detectScript(doc.content || doc.title || "");
     const title = stripForOgTitle(doc.title || "Untitled");

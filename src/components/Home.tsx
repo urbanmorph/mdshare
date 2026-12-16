@@ -10,6 +10,15 @@ import { PermissionBadge } from "../../components/ui/badge";
 import { responseError } from "../../lib/response-error";
 import { useCopy } from "../../lib/use-copy";
 import { compactCount } from "../../lib/compact-count";
+import { prepareTurnstile, turnstileToken } from "../../lib/turnstile-client";
+import { TURNSTILE_HEADER } from "../../lib/turnstile-header";
+
+// The Turnstile check on a create (lib/turnstile.ts): a header with the token, or none. It refuses
+// nothing yet, so it waits at most 3 seconds.
+async function createCheck(): Promise<Record<string, string>> {
+  const token = await turnstileToken("create", 3000);
+  return token ? { [TURNSTILE_HEADER]: token } : {};
+}
 
 interface CreateResult {
   document_id: string;
@@ -49,6 +58,16 @@ export default function Home() {
       .catch(() => {});
   }, []);
 
+  // Start the Turnstile check once the person starts using the page, not with it, so a create
+  // doesn't wait for it.
+  useEffect(() => {
+    const prepare = () => prepareTurnstile("create");
+    for (const type of ["pointerdown", "keydown", "focusin"]) window.addEventListener(type, prepare, { once: true });
+    return () => {
+      for (const type of ["pointerdown", "keydown", "focusin"]) window.removeEventListener(type, prepare);
+    };
+  }, []);
+
   // Reset transient state when the page is restored from bfcache (e.g. user
   // tapped "Start with a blank page", was navigated to the new doc, then
   // hit browser back — iOS Safari restores this page with loading still true).
@@ -72,6 +91,7 @@ export default function Home() {
         headers: {
           "Content-Type": "text/markdown",
           "X-Source": "blank",
+          ...(await createCheck()),
         },
         body: "# Untitled\n\n",
       });
@@ -94,7 +114,7 @@ export default function Home() {
     try {
       const res = await fetch("/api/documents", {
         method: "POST",
-        headers: { "Content-Type": "text/markdown" },
+        headers: { "Content-Type": "text/markdown", ...(await createCheck()) },
         body: text,
       });
 
