@@ -470,3 +470,9 @@ select:focus-visible {
   pointer-events: none;
   height: 0;
 }
+
+/* A line or message arriving in the agent rooms demo (src/components/RoomDemo.tsx). */
+@keyframes room-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}

@@ -45,10 +45,12 @@ const PAGES = ["about", "agent-rooms", "install-mdshare-plugin", "share-markdown
 test("the FAQ is one component: a single column at reading width", () => {
   const faq = read("src/components/FaqSection.astro");
   assert.match(faq, /max-w-3xl/);
-  assert.doesNotMatch(faq, /grid-cols/);
+  // an open FAQ is one column; a questions-only FAQ with groups shows each group as its own column
+  assert.match(faq, /grouped && "grid gap-x-14 gap-y-8 lg:grid-cols-2"/);
+  assert.doesNotMatch(faq, /columns-2/, "CSS columns would move questions between columns as answers open");
   for (const p of ["agent-rooms", "install-mdshare-plugin", "share-markdown-with-ai", "convert-and-share-markdown"]) {
     const s = read(`src/pages/${p}.astro`);
-    assert.match(s, /<FaqSection faqs=\{faqs\} \/>/, p);
+    assert.match(s, /<FaqSection faqs=\{faqs\}( collapsible)? \/>/, p);
     assert.doesNotMatch(s, /faqs\.map/, `${p} renders the FAQ itself`);
   }
 });

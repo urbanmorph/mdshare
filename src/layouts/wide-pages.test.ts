@@ -11,7 +11,8 @@ import { renderDocsHtml } from "../../lib/docs-content.ts";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (file: string) => readFileSync(resolve(ROOT, file), "utf8");
 
-const CARD_PAGES = ["about", "agent-rooms", "convert-and-share-markdown", "install-mdshare-plugin", "share-markdown-with-ai"].map(
+// Not agent-rooms: it shows a room working (RoomDemo), one setup panel and a FAQ that opens per question.
+const CARD_PAGES = ["about", "convert-and-share-markdown", "install-mdshare-plugin", "share-markdown-with-ai"].map(
   (p) => `src/pages/${p}.astro`,
 );
 const WIDE_PAGES = [...CARD_PAGES, "src/pages/docs/index.astro", "src/pages/privacy.astro"];
