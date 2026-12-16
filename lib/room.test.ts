@@ -457,3 +457,12 @@ test("a removed member's app record goes with them", () => {
   r.addMember(r.member("h0")!, "Ravi", "h9", T0 + 3000);
   assert.doesNotMatch(r.receive(r.member("h9")!, 0, T0 + 4000).summary, /two apps/);
 });
+
+test("a room opened before per-room summaries is not counted; a new room is", () => {
+  const sql = sqlite();
+  const old = new Room(sql);
+  old.create("room1", [{ label: "A", keyHash: "a" }, { label: "B", keyHash: "b" }], ROOM.ttlDefaultMs, T0);
+  sql.exec("DELETE FROM kv WHERE k = 'summary_id'"); // what a room from before 15 Dec 2026 looks like
+  assert.equal(old.counted(), false);
+  assert.equal(room().counted(), true);
+});
