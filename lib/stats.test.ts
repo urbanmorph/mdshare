@@ -2,7 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sqliteD1 } from "./test-sqlite-d1.ts";
-import { getStats, incrementStat } from "./stats.ts";
+import { getStats, incrementStat, roomSummaryStatement } from "./stats.ts";
+import type { RoomSummary } from "./room.ts";
 
 test("stats include the agent rooms' usage counts, grouped", async () => {
   const { db } = sqliteD1();
@@ -23,6 +24,8 @@ test("stats include the agent rooms' usage counts, grouped", async () => {
     delivery_rate: 0.9,
     hop_limit_trips: 0,
     throttled_calls: 0,
+    conversations: 0,
+    replies: 0,
     calls_by_app: { claude: 0, claude_code: 0, chatgpt: 4, codex: 0, cursor: 0, vscode: 0, antigravity: 2, gemini: 0, other: 0 },
   });
 });
@@ -30,4 +33,23 @@ test("stats include the agent rooms' usage counts, grouped", async () => {
 test("no room messages yet: no delivery rate", async () => {
   const { db } = sqliteD1();
   assert.equal((await getStats(db)).rooms.delivery_rate, null);
+});
+
+const room = (id: string, senders: number, turns: number) =>
+  ({ id, created_day: "2026-12-16", ended: null, senders, turns }) as unknown as RoomSummary;
+
+test("a conversation is a room where 2 or more people's agents sent messages; replies are its turns", async () => {
+  const { db, roundTrips } = sqliteD1();
+  const now = Date.now();
+  await db.batch([
+    roomSummaryStatement(db, room("a", 2, 6), now),
+    roomSummaryStatement(db, room("b", 3, 10), now),
+    roomSummaryStatement(db, room("c", 1, 0), now), // one side only: a message left, not a conversation
+    roomSummaryStatement(db, room("d", 0, 0), now), // nobody spoke
+  ]);
+  const before = roundTrips();
+  const s = await getStats(db);
+  assert.equal(roundTrips() - before, 1, "one round trip");
+  assert.equal(s.rooms.conversations, 2);
+  assert.equal(s.rooms.replies, 16);
 });

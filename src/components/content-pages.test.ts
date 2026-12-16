@@ -156,3 +156,16 @@ test("no em dashes anywhere a reader sees: pages, components, titles, llms.txt, 
       line.includes("—") && !/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(line) ? [`${f}:${i + 1}`] : []));
   assert.deepEqual(found, []);
 });
+
+test("agent rooms page: the conversation count stays hidden until the stats say it has reached the baseline", () => {
+  const page = read("src/pages/agent-rooms.astro");
+  assert.match(page, /<p[^>]*data-room-proof[^>]*hidden/, "hidden in the HTML, so a page under the baseline never shows it");
+  assert.match(page, /roomProof\(/, "the page uses the one baseline rule (lib/room-proof.ts)");
+  assert.match(page, /fetch\("\/api\/stats"\)/);
+});
+
+test("home stats bar formats counts with the shared helper", () => {
+  const home = read("src/components/Home.tsx");
+  assert.doesNotMatch(home, /notation: "compact"/);
+  assert.match(home, /compactCount\(/);
+});

@@ -31,6 +31,10 @@ type RoomStats = {
   delivery_rate: number | null;
   hop_limit_trips: number;
   throttled_calls: number;
+  /** rooms where 2 or more people's agents sent messages, from room_summaries (kept a year) */
+  conversations: number;
+  /** turns (each change of sender) in those rooms */
+  replies: number;
   /** room calls by app group (lib/room.ts CLIENTS) */
   calls_by_app: Record<Client, number>;
 };
@@ -42,8 +46,15 @@ export async function getStats(db: D1Database): Promise<{
   collaborators: number;
   rooms: RoomStats;
 }> {
-  const rows = await db.prepare("SELECT key, value FROM stats").all<{ key: string; value: number }>();
+  const [rows, talk] = await db.batch<Record<string, number>>([
+    db.prepare("SELECT key, value FROM stats"),
+    db.prepare(
+      `SELECT COUNT(*) AS conversations, COALESCE(SUM(json_extract(summary, '$.turns')), 0) AS replies
+       FROM room_summaries WHERE json_extract(summary, '$.senders') >= 2`
+    ),
+  ]);
   const v = Object.fromEntries((rows.results || []).map((r) => [r.key, r.value])) as Record<string, number>;
+  const t = talk.results?.[0];
   const n = (k: string) => v[k] ?? 0;
   const confirmed = n("room_messages_confirmed");
   const expired = n("room_messages_expired");
@@ -59,6 +70,8 @@ export async function getStats(db: D1Database): Promise<{
       delivery_rate: confirmed + expired ? Math.round((confirmed / (confirmed + expired)) * 1000) / 1000 : null,
       hop_limit_trips: n("room_hop_limit"),
       throttled_calls: n("room_throttled"),
+      conversations: t?.conversations ?? 0,
+      replies: t?.replies ?? 0,
       calls_by_app: Object.fromEntries(CLIENTS.map((c) => [c, n(`room_calls_${c}`)])) as Record<Client, number>,
     },
   };
