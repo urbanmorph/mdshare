@@ -22,3 +22,13 @@ test("public/_headers sets the same security headers as the Worker, CSP included
   assert.deepEqual(allPathsRule(), SECURITY_HEADERS);
   assert.match(SECURITY_HEADERS["Content-Security-Policy"], /frame-ancestors 'none'/);
 });
+
+test("Turnstile may run: its script and its frame, from challenges.cloudflare.com only", () => {
+  const csp = SECURITY_HEADERS["Content-Security-Policy"];
+  assert.match(csp, /script-src [^;]*https:\/\/challenges\.cloudflare\.com/);
+  assert.match(csp, /frame-src https:\/\/challenges\.cloudflare\.com;/);
+});
+
+test("HSTS: browsers use HTTPS for six months, subdomains included, not preloaded", () => {
+  assert.equal(SECURITY_HEADERS["Strict-Transport-Security"], "max-age=15552000; includeSubDomains");
+});

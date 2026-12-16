@@ -39,6 +39,8 @@ export interface ResolvedAccess extends ResolvedPermission {
   docExpiresAt: string | null;
   /** the link's own expiry, or null: a live connection opened with it must end then */
   linkExpiresAt: string | null;
+  /** when readers' reports hid the document, or null (underReview) */
+  docHiddenAt: string | null;
 }
 
 /**
@@ -55,12 +57,12 @@ export async function resolveAccess(
   const { results } = await db
     .prepare(
       `SELECT l.id AS link_id, l.document_id, l.token_hash, l.permission, l.is_active,
-              l.expires_at AS link_expires_at, d.expires_at AS doc_expires_at
+              l.expires_at AS link_expires_at, d.expires_at AS doc_expires_at, d.hidden_at AS doc_hidden_at
        FROM links l JOIN documents d ON d.id = l.document_id
        WHERE l.token_prefix = ? AND (? IS NULL OR l.document_id = ?)`
     )
     .bind(tokenPrefix(token), id, id)
-    .all<LinkCandidate & { doc_expires_at: string | null }>();
+    .all<LinkCandidate & { doc_expires_at: string | null; doc_hidden_at: string | null }>();
 
   const row = await firstValidLink(token, results);
   return (
@@ -70,8 +72,17 @@ export async function resolveAccess(
       linkId: row.link_id,
       docExpiresAt: row.doc_expires_at,
       linkExpiresAt: row.link_expires_at,
+      docHiddenAt: row.doc_hidden_at,
     }
   );
+}
+
+/**
+ * Whether readers' reports have hidden the document from this link: every link but the admin link,
+ * until mdshare reviews it (lib/report.ts).
+ */
+export function underReview(hiddenAt: string | null | undefined, permission: Permission): boolean {
+  return !!hiddenAt && permission !== "admin";
 }
 
 /** Whether a document's expires_at (an ISO string, or null for never) has passed. */
@@ -123,12 +134,13 @@ export async function resolveDocument(
        WHERE l.token_prefix = ? AND l.document_id = ?`
     )
     .bind(tokenPrefix(token), id)
-    .all<LinkCandidate & DocumentRow>();
+    .all<LinkCandidate & DocumentRow & { bot_check?: string | null }>();
 
   const row = await firstValidLink(token, results);
   if (!row) return null;
-  // strip the link columns so the token hash never reaches the page's props
-  const { link_id, document_id, permission, token_hash: _h, is_active: _a, link_expires_at: _e, ...doc } = row;
+  // strip the link columns so the token hash never reaches the page's props, and the Turnstile
+  // result (lib/turnstile.ts), which no page or route needs
+  const { link_id, document_id, permission, token_hash: _h, is_active: _a, link_expires_at: _e, bot_check: _b, ...doc } = row;
   return { permission, documentId: document_id, linkId: link_id, doc };
 }
 

@@ -66,3 +66,22 @@ test("an expired document: 410, and it is deleted", async () => {
     assert.equal(d.prepare("SELECT COUNT(*) AS n FROM documents").get()!.n, 0);
   }
 });
+
+test("a document hidden by reports: 403 under review for share links; its admin link still opens it", async () => {
+  for (const check of [authorize, authorizeDocument]) {
+    const { d, db } = sqliteD1();
+    addDoc(d, "doc1");
+    await addLink(d, "doc1", VIEW, "view");
+    await addLink(d, "doc1", EDIT, "edit");
+    await addLink(d, "doc1", ADMIN, "admin");
+    d.prepare("UPDATE documents SET hidden_at = ? WHERE id = 'doc1'").run(new Date().toISOString());
+    for (const key of [VIEW, EDIT]) {
+      const r = await check(db, req(key), "doc1", "view");
+      assert.equal(statusOf(r), 403);
+      const body = (await (r as Response).json()) as { error: string; under_review: boolean };
+      assert.equal(body.under_review, true);
+      assert.match(body.error, /under review/);
+    }
+    assert.equal(statusOf(await check(db, req(ADMIN), "doc1", "view")), 200);
+  }
+});

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useId, useRef, useState } from "react";
 import { writeClipboard } from "../../lib/copy-text";
 import { downloadMarkdown } from "../../lib/download-markdown";
 import { menuIndex } from "../../lib/focus-keys";
@@ -14,6 +14,9 @@ interface DocumentMenuProps {
   /** Admins share by making links in the Share links panel, never by sharing their own key. */
   onOpenLinks: () => void;
 }
+
+// Loaded only when a reader opens it, so the reader's download stays small.
+const ReportDialog = lazy(() => import("./report-dialog"));
 
 const MODES: { value: ModeChoice; label: string }[] = [
   { value: "system", label: "Match system" },
@@ -37,10 +40,11 @@ async function shareLink(url: string, title: string): Promise<boolean> {
 const ITEM =
   "flex w-full min-h-11 sm:min-h-9 items-center rounded-md px-3 text-left text-sm text-fg-soft hover:bg-raised focus:bg-raised focus:outline-none";
 
-/** The "⋯" menu of the document header (menu button pattern): download, share, theme, About. */
+/** The "⋯" menu of the document header (menu button pattern): download, share, theme, About, Report. */
 export function DocumentMenu({ content, title, permission, onOpenLinks }: DocumentMenuProps) {
   const [choice, setChoice] = useModeChoice();
   const [open, setOpen] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const [notice, setNotice] = useState("");
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -165,7 +169,32 @@ export function DocumentMenu({ content, title, permission, onOpenLinks }: Docume
           <a role="menuitem" tabIndex={-1} href="/about" className={ITEM}>
             About mdshare
           </a>
+          {permission !== "admin" && (
+            <button
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              aria-haspopup="dialog"
+              className={`${ITEM} text-muted`}
+              onClick={() => {
+                setOpen(false);
+                setReporting(true);
+              }}
+            >
+              Report this document…
+            </button>
+          )}
         </div>
+      )}
+      {reporting && (
+        <Suspense fallback={null}>
+          <ReportDialog
+            onClose={() => {
+              setReporting(false);
+              button.current?.focus();
+            }}
+          />
+        </Suspense>
       )}
       {/* "Link copied" after Share falls back to the clipboard: shown, and read out. */}
       <span

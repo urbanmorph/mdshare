@@ -57,3 +57,10 @@ test("the invite page folds step 1 into a Choose your app button, before Copy th
   assert.match(details, /<AppPicker client:load \/>/);
   assert.ok(INVITE.indexOf("</details>") < INVITE.indexOf('label="Copy the invite"'));
 });
+
+test("both home-page creates send a Turnstile token when one comes; the script loads on first use, not with the page", () => {
+  assert.equal(HOME.match(/\.\.\.\(await createCheck\(\)\)/g)?.length, 2, "blank and paste");
+  assert.match(HOME, /turnstileToken\("create", \d+\)/);
+  assert.match(HOME, /prepareTurnstile\("create"\)/);
+  assert.match(HOME, /\{ once: true \}/);
+});

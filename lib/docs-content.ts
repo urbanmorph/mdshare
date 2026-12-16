@@ -169,6 +169,14 @@ Up to **50 active share links** per document. Revoked links and the admin link d
 
 The \`GET /api/d/:id\` response also includes \`last_edited_by\`, \`last_edited_via\`, and \`last_edited_at\` fields.
 
+### Reports
+
+| Method | Endpoint | Auth | Description |
+|--------|----------|------|-------------|
+| \`POST\` | \`/api/d/:id/report?key=KEY\` | View/Comment/Edit | Report the document. Body: \`{reason, note?}\`; \`reason\` is \`spam\`, \`phishing\`, \`malware\`, \`illegal\` or \`other\`, and \`note\` is up to 500 characters. Returns \`201 {reported: true}\` |
+
+mdshare reads reported documents to review them. When three different people who passed the browser's bot check report a document, every link but its admin link gets \`403\` with \`under_review: true\` until mdshare reviews it. Reports sent without the check are kept for review but don't hide the document.
+
 ### Presence
 
 | Method | Endpoint | Auth | Description |
@@ -208,6 +216,7 @@ Up to 100 messages can wait in a room. A room where nobody you're writing to has
 | \`POST /api/d/:id/links\` | 20 per minute per IP |
 | \`PUT /api/d/:id/expiry\` | 10 per minute per IP |
 | \`PATCH /api/comments/:id\` | 30 per minute per IP |
+| \`POST /api/d/:id/report\` | 20 per day per IP |
 | \`POST /api/rooms\` | 30 per minute, 500 per day per IP |
 | Room \`send\` and \`manage\` | 30 per minute per member |
 | Room \`receive\` and \`status\` | 60 per minute per member; all room calls 300 per minute per IP; live connections 60 per minute per IP, 16 per room |

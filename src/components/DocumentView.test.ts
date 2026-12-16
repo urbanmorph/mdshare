@@ -57,7 +57,8 @@ test("the page renders the document HTML on the server and shows it before the s
   // 64 KB: a 256 KB document took about 550 ms of Worker time, and the HTML goes out twice
   // (the fallback and the island's prop).
   assert.match(page, /const SERVER_RENDER_MAX = 64 \* 1024;/);
-  assert.match(page, /const initialHtml = doc!\.content\.length <= SERVER_RENDER_MAX \? markdownToHtml\(doc!\.content\) : null/);
+  // never for a document under review: its text isn't sent
+  assert.match(page, /const initialHtml = !hidden && doc!\.content\.length <= SERVER_RENDER_MAX \? markdownToHtml\(doc!\.content\) : null/);
   assert.match(page, /initialHtml=\{initialHtml\}/, "the island gets it, so it doesn't render it again");
   assert.match(page, /<div slot="fallback"[\s\S]*?class="[^"]*\bdoc-prose\b[^"]*"[^>]*set:html=\{initialHtml\}/);
 });

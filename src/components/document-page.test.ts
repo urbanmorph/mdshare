@@ -105,3 +105,11 @@ test("QA pass wording: device-neutral prompts, named table tools, labelled contr
   assert.doesNotMatch(links, /uppercase tracking-wider/, "panel headings come from PanelHeading");
   assert.doesNotMatch(VIEW, /\{openPanel === "comments" \? "Comments" : "Share links"\}\s*<\/h2>/, "the drawer doesn't repeat the panel's title");
 });
+
+test("Report this document: last in the More menu, never for the admin link, its dialog loaded only when opened", () => {
+  const menu = read(MENU);
+  assert.match(menu, /permission !== "admin" &&[\s\S]*Report this document…/);
+  assert.ok(menu.indexOf("Report this document…") > menu.indexOf("About mdshare"), "after About");
+  assert.match(menu, /lazy\(\(\) => import\("\.\/report-dialog"\)\)/);
+  assert.doesNotMatch(menu, /^import .*report-dialog/m);
+});

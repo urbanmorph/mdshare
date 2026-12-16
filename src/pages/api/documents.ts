@@ -1,4 +1,5 @@
 import type { APIRoute } from "astro";
+import { env } from "cloudflare:workers";
 import { nanoid } from "nanoid";
 import { getDB, rateLimitSalt } from "../../../lib/db";
 import { generateToken, hashToken, tokenPrefix } from "../../../lib/tokens";
@@ -8,6 +9,7 @@ import { checkRateLimit, checkDurableRateLimit, rateLimitResponse } from "../../
 import { incrementStatStatement } from "../../../lib/stats";
 import { decodeHeader, clientIp } from "../../../lib/request";
 import { documentSource } from "../../../lib/document-source";
+import { verifyTurnstile, checksCreate, TURNSTILE_HEADER } from "../../../lib/turnstile";
 
 export const prerender = false;
 
@@ -88,6 +90,11 @@ export const POST: APIRoute = async ({ request }) => {
   const title =
     titleFrom(content) || sanitizeTitle(decodeHeader(request.headers.get("x-title")) ?? "") || fileTitle || "Untitled";
 
+  // Made on the home page: record the Turnstile check (pass, fail or none). It refuses nothing yet.
+  const botCheck = checksCreate(source)
+    ? await verifyTurnstile(request.headers.get(TURNSTILE_HEADER), (env as { TURNSTILE_SECRET?: string }).TURNSTILE_SECRET, ip)
+    : null;
+
   const docId = nanoid(10);
   const adminToken = generateToken("admin");
   const adminTokenHash = await hashToken(adminToken);
@@ -101,10 +108,10 @@ export const POST: APIRoute = async ({ request }) => {
   await db.batch([
     db
       .prepare(
-        `INSERT INTO documents (id, title, content, content_hash, expires_at, source)
-         VALUES (?, ?, ?, ?, ?, ?)`
+        `INSERT INTO documents (id, title, content, content_hash, expires_at, source, bot_check)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
       )
-      .bind(docId, title, content, hash, expiresAt, source),
+      .bind(docId, title, content, hash, expiresAt, source, botCheck),
     db
       .prepare(
         `INSERT INTO links (id, document_id, token_prefix, token_hash, permission, label, token)

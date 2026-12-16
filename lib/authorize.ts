@@ -1,10 +1,13 @@
 // The gate in front of every document API route: the ?key must open document `id` (404
 // otherwise, never a hint that the document exists), the document must not have expired (410,
-// even before the daily cron deletes it) and the key must allow `need` (403).
-import { resolveAccess, resolveDocument, isExpired, canPerform } from "./permissions.ts";
+// even before the daily cron deletes it), it must not be hidden by readers' reports for this link
+// (403, under review) and the key must allow `need` (403).
+import { resolveAccess, resolveDocument, isExpired, canPerform, underReview } from "./permissions.ts";
 import { LINK_GONE } from "./link-gone.ts";
 import type { ResolvedAccess, ResolvedDocument, ResolvedPermission } from "./permissions.ts";
 import type { Permission } from "./tokens.ts";
+
+export const UNDER_REVIEW = "This document is under review: readers reported it, so it's hidden until mdshare reviews it.";
 
 const notFound = () =>
   Response.json({ error: `No document opens with this key. ${LINK_GONE}` }, { status: 404 });
@@ -17,6 +20,7 @@ async function gate<T extends ResolvedPermission>(
   db: D1Database,
   resolved: T | null,
   expiresAt: string | null | undefined,
+  hiddenAt: string | null | undefined,
   need: Permission
 ): Promise<T | Response> {
   if (!resolved) return notFound();
@@ -27,6 +31,9 @@ async function gate<T extends ResolvedPermission>(
       .bind(resolved.documentId)
       .run();
     return Response.json({ error: "Document has expired" }, { status: 410 });
+  }
+  if (underReview(hiddenAt, resolved.permission)) {
+    return Response.json({ error: UNDER_REVIEW, under_review: true }, { status: 403 });
   }
   if (!canPerform(resolved.permission, need)) {
     const needs = need === "admin" ? "the admin link" : `${need === "edit" ? "an" : "a"} ${need} link or one that allows more`;
@@ -48,7 +55,7 @@ export async function authorize(
   const key = keyOf(request);
   if (!key) return notFound();
   const resolved = await resolveAccess(db, key, id);
-  return gate(db, resolved, resolved?.docExpiresAt, need);
+  return gate(db, resolved, resolved?.docExpiresAt, resolved?.docHiddenAt, need);
 }
 
 /** authorize, plus the document's row (content included), still in one round trip. */
@@ -61,5 +68,5 @@ export async function authorizeDocument(
   const key = keyOf(request);
   if (!key) return notFound();
   const resolved = await resolveDocument(db, key, id);
-  return gate(db, resolved, resolved?.doc.expires_at, need);
+  return gate(db, resolved, resolved?.doc.expires_at, resolved?.doc.hidden_at, need);
 }

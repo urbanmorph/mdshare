@@ -4,7 +4,7 @@
 import type { SSRManifest } from "astro";
 import { App } from "astro/app";
 import { handle } from "@astrojs/cloudflare/handler";
-import { resolveAccess, isExpired } from "../lib/permissions";
+import { resolveAccess, isExpired, underReview } from "../lib/permissions";
 import { SECURITY_HEADERS } from "../lib/security-headers";
 import { MCP_VERSION } from "../lib/version";
 import { runCleanup } from "../lib/cleanup";
@@ -98,6 +98,9 @@ export function createExports(manifest: SSRManifest) {
             const resolved = await resolveAccess(env.DB, key, id);
             if (!resolved || isExpired(resolved.docExpiresAt)) {
               return Response.json({ error: "Not found" }, { status: 404 });
+            }
+            if (underReview(resolved.docHiddenAt, resolved.permission)) {
+              return Response.json({ error: "Under review" }, { status: 403 });
             }
 
             const doBinding = env.DOCUMENT_WS;
