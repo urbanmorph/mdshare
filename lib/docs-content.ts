@@ -335,7 +335,7 @@ npx mdshare-mcp --help                     # every command
 - "Keep an eye on the room and tell me when Ravi replies"
 - "Remove Ravi from the room" (the room's creator)
 
-**Tip:** when uploading a file already on disk, the MCP server reads it directly via \`file_path\` instead of echoing the bytes through the conversation, which is much faster. Same for downloads via \`output_path\`.
+**Tip:** when uploading a file already on disk, the MCP server reads it directly via \`file_path\` instead of echoing the bytes through the conversation, which is much faster. Same for downloads via \`output_path\`. It reads only markdown, text and CSV files, and writes only markdown and text files; it refuses dotfiles and folders that hold keys (such as \`.ssh\`), and replaces an existing file only with \`overwrite: true\`.
 
 ### Without MCP (works with any AI)
 
