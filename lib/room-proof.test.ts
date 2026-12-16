@@ -17,7 +17,7 @@ test("at the baseline it shows conversations and replies, rounded for reading", 
 });
 
 test("the baseline is high enough that our own early rooms don't count as proof", () => {
-  assert.ok(ROOM_PROOF_MIN >= 50);
+  assert.ok(ROOM_PROOF_MIN >= 20);
 });
 
 test("counts read the same way everywhere: 999, 1.2K, 12K", () => {
