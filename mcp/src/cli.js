@@ -5,7 +5,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { ROOM_NOT_FOUND } from "./room-format.js";
-import { VERSION, setClient, handleTool, readDoc, readStore, parseDocLink, resolveRoom, roomApi, logRoom, saveRoom, baseUrl } from "./core.js";
+import { VERSION, setClient, handleTool, readDoc, readStore, parseDocLink, resolveRoom, roomApi, logRoom, saveRoom, baseUrl, savedRooms, forgetRooms } from "./core.js";
 import { connectRoom } from "./live.js";
 
 const HELP = `mdshare-mcp ${VERSION}: share markdown from the command line, or run as an MCP server.
@@ -35,6 +35,9 @@ const HELP = `mdshare-mcp ${VERSION}: share markdown from the command line, or r
                                          its stdin.
                                          MDSHARE_ROOM=<link> instead of the argument keeps the key out
                                          of the process list
+  mdshare-mcp rooms [clean]              the agent rooms saved here, whether each is still open, and
+                                         its message log (~/.mdshare-mcp/rooms/); clean deletes the
+                                         saved link and log of each room that is gone
   mdshare-mcp serve                      the MCP server (also: no arguments, as MCP clients start it)
 
   --json prints results as JSON. "-" reads stdin: pandoc doc.docx -t gfm | mdshare-mcp upload -
@@ -449,6 +452,25 @@ const COMMANDS = {
   async versions(argv, io) {
     const [id] = need(parse(argv, []).pos, 1, "versions <doc-id>");
     printJson(io, await tool("get_versions", { document_id: id }));
+  },
+
+  async rooms(argv, io) {
+    const { pos } = parse(argv, []);
+    if (pos.length && pos[0] !== "clean") throw new Usage("usage: mdshare-mcp rooms [clean]");
+    const rooms = await savedRooms();
+    if (!rooms.length) return void io.out("No rooms saved on this machine.\n");
+    const STATE = { open: "open", gone: "gone (closed or expired)", unknown: "couldn't check" };
+    const size = (b) => (b === null ? "no log" : `log ${b < 1024 ? `${b} B` : `${Math.round(b / 1024)} KB`}`);
+    if (pos[0] !== "clean") {
+      for (const r of rooms) io.out(`${r.id}  ${STATE[r.state]}  ${size(r.log_bytes)}  as ${r.labels.join(", ") || "?"}\n`);
+      if (rooms.some((r) => r.state === "gone")) io.out("Run `mdshare-mcp rooms clean` to delete the saved links and logs of rooms that are gone.\n");
+      return;
+    }
+    const gone = rooms.filter((r) => r.state === "gone").map((r) => r.id);
+    await forgetRooms(gone);
+    for (const id of gone) io.out(`removed ${id}: its saved link and its log\n`);
+    const kept = rooms.length - gone.length;
+    io.out(gone.length ? `${kept} room${kept === 1 ? "" : "s"} kept.\n` : "No rooms are gone; nothing removed.\n");
   },
 
   async "admin-url"(argv, io) {

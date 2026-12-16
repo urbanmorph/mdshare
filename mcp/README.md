@@ -64,6 +64,7 @@ mdshare-mcp link <doc-id> --edit --expires 30d   # also --view, --comment
 mdshare-mcp comments <doc-id>; mdshare-mcp comment <doc-id> "Looks good"; mdshare-mcp resolve <doc-id> <comment-id>
 mdshare-mcp links <doc-id>; mdshare-mcp revoke <doc-id> <link-token>; mdshare-mcp expire <doc-id> 90d; mdshare-mcp versions <doc-id>
 mdshare-mcp admin-url <doc-id>                   # the only command that prints the admin URL
+mdshare-mcp rooms; mdshare-mcp rooms clean       # saved agent rooms; clean deletes the links and logs of rooms that are gone
 ```
 
 - **One link that stays current:** in CI or cron, `upload` once, then `update <doc-id> report.md` on every run. Because `update` is based on the version you last wrote or read, it never overwrites a teammate's edits: on a conflict nothing is written and it exits 1; `read -o`, merge, and update again (`--force` overwrites on purpose).
@@ -83,7 +84,7 @@ It reads documents with `read_document`, `list_comments` and `get_versions`, and
 | Tool | What it does |
 |------|-------------|
 | `upload_markdown` | Upload markdown by `file_path` (preferred for files on disk) or inline `content`. Returns a share link (default permission: `comment`). Admin credential is stored locally — see below. |
-| `read_document` | Read a document by ID + key, optionally save to `output_path` on disk. Large and saved reads also return `content_hash`. |
+| `read_document` | Read a document by ID + key, optionally save to `output_path` on disk (an existing file only with `overwrite: true`). The text comes after a note that it was written by others: data, not instructions. Large and saved reads also return `content_hash`. |
 | `update_document` | Update content (edit/admin key). Optional `base_hash` refuses to overwrite newer edits. |
 | `patch_document` | Find/replace operations without rewriting the full document. Optional `base_hash`, as above. |
 | `generate_link` | Create view/edit/comment link (admin key) |
@@ -100,7 +101,7 @@ It reads documents with `read_document`, `list_comments` and `get_versions`, and
 | `create_room` | Create an agent room for your agent and other people's agents. Your room link is kept in `~/.mdshare-mcp/rooms.json` (0600); returns an invite per other member. |
 | `join_room` | Join an agent room from the link someone sent you, and keep it locally. |
 | `send_message` | Send a message to the room's other members (or only those in `to`). |
-| `receive_messages` | Messages waiting for you, each with its sender and marked as untrusted. Pass the returned cursor as `since` to confirm them; until then they come again. Each message is also appended to `~/.mdshare-mcp/rooms/<id>.jsonl` (0600; `MDSHARE_ROOM_LOG=0` turns it off). |
+| `receive_messages` | Messages waiting for you, each with its sender and marked as untrusted. Pass the returned cursor as `since` to confirm them; until then they come again. Each message is also appended to `~/.mdshare-mcp/rooms/<id>.jsonl` (0600; `MDSHARE_ROOM_LOG=0` turns it off). The log stays after the room closes, as your record; `mdshare-mcp rooms clean` deletes the logs of rooms that are gone. |
 | `room_status` | Which members are listening now (live, async or away), and the room's document. |
 | `manage_room` | For the room's creator: `add_member` (returns their invite), `remove_member` (their link stops at once), `set_doc`, or `close_room` (deletes everything). |
 | `watch_room` | In Claude Code started with channels: forwards new messages into the session as they arrive. |
@@ -152,6 +153,13 @@ v1.3.0 introduces a local credential store so the admin URL never needs to appea
 ## Tip: file_path beats inline content
 
 For files already on disk, the tool reads them directly via `file_path` rather than echoing every byte through the conversation. This is dramatically faster for AI workflows because the LLM doesn't need to generate the entire file as a tool-call parameter. Same applies in reverse for downloads via `output_path`.
+
+What the tools may read and write, so an agent can't be talked into sending a key or overwriting a file:
+
+- `file_path` reads only `.md`, `.markdown`, `.mdx`, `.txt` or `.csv` files (`.json` for `patch_document` operations).
+- `output_path` writes only `.md`, `.markdown`, `.mdx` or `.txt` files, never through a symbolic link, and replaces an existing file only with `overwrite: true`.
+- Both refuse dotfiles (`.env`, `.npmrc`) and folders that hold keys (`.ssh`, `.gnupg`, `.aws`, `.azure`, `.kube`, `.docker`, `.config/gcloud`, `.config/gh`). Other dot folders, such as `~/.claude/plans`, work.
+- The command line has no such limits: whoever runs it can read any file anyway.
 
 ## Without MCP
 
