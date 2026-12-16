@@ -5,6 +5,8 @@
 export interface Faq {
   q: string;
   a: string;
+  /** A questions-only FAQ shows each group as its own column (FaqSection collapsible). */
+  group?: string;
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", "#39": "'", nbsp: " " };
