@@ -243,11 +243,7 @@ export class Room {
    */
   summary(now: number, ended: "closed" | "expired" | null): RoomSummary {
     const m = this.meta()!;
-    let id = this.get("summary_id") as string | null;
-    if (!id) {
-      id = crypto.randomUUID(); // a room from before summaries
-      this.set("summary_id", id);
-    }
+    const id = this.get("summary_id") as string; // set at create; rooms without one aren't counted
     const sums = new Map(this.rows<{ k: string; v: number }>("SELECT k, v FROM kv WHERE k LIKE 'sum:%'").map((r) => [r.k.slice(4), Number(r.v)]));
     const n = (k: string) => sums.get(k) ?? 0;
     const group = (prefix: string) =>
@@ -283,6 +279,12 @@ export class Room {
       },
       errors: group("err:"),
     };
+  }
+
+  /** Whether this room's use is counted: rooms opened before per-room summaries (15 Dec 2026) were our
+   *  launch tests and write nothing (migrations/0016). */
+  counted(): boolean {
+    return this.exists() && this.get("summary_id") !== null;
   }
 
   /** The usage counts so far, left in place until clearStats: a failed write to D1 loses nothing. */

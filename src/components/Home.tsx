@@ -9,6 +9,7 @@ import { apiUrl } from "../../lib/api-url";
 import { PermissionBadge } from "../../components/ui/badge";
 import { responseError } from "../../lib/response-error";
 import { useCopy } from "../../lib/use-copy";
+import { compactCount } from "../../lib/compact-count";
 
 interface CreateResult {
   document_id: string;
@@ -341,13 +342,13 @@ export default function Home() {
       {stats && (stats.documents_created >= 10 || stats.comments_posted >= 10 || stats.collaborators >= 10) && (
         <p className="text-center text-sm text-muted tracking-wide">
           {stats.documents_created >= 10 && (
-            <><span className="text-fg-soft font-semibold">{Intl.NumberFormat("en", { notation: "compact" }).format(stats.documents_created)}</span> documents</>
+            <><span className="text-fg-soft font-semibold">{compactCount(stats.documents_created)}</span> documents</>
           )}
           {stats.comments_posted >= 10 && (
-            <>{stats.documents_created >= 10 && <span className="text-ghost mx-1" aria-hidden="true">&middot;</span>}<span className="text-fg-soft font-semibold">{Intl.NumberFormat("en", { notation: "compact" }).format(stats.comments_posted)}</span> comments</>
+            <>{stats.documents_created >= 10 && <span className="text-ghost mx-1" aria-hidden="true">&middot;</span>}<span className="text-fg-soft font-semibold">{compactCount(stats.comments_posted)}</span> comments</>
           )}
           {stats.collaborators >= 10 && (
-            <>{(stats.documents_created >= 10 || stats.comments_posted >= 10) && <span className="text-ghost mx-1" aria-hidden="true">&middot;</span>}<span className="text-fg-soft font-semibold">{Intl.NumberFormat("en", { notation: "compact" }).format(stats.collaborators)}</span> collaborators</>
+            <>{(stats.documents_created >= 10 || stats.comments_posted >= 10) && <span className="text-ghost mx-1" aria-hidden="true">&middot;</span>}<span className="text-fg-soft font-semibold">{compactCount(stats.collaborators)}</span> collaborators</>
           )}
         </p>
       )}

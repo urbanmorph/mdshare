@@ -217,6 +217,7 @@ export class AgentRoom extends DurableObject<{ DB: D1Database }> {
    *  (lib/room.ts summary) to room_summaries: `ended` when the room is about to be wiped. */
   private async flushStats(ended: "closed" | "expired" | null = null) {
     if (!this.room.exists()) return;
+    if (!this.room.counted()) return void this.room.clearStats(this.room.peekStats());
     const stats = this.room.peekStats();
     const db = this.env.DB;
     const rows = ROOM_STATS.filter((k) => stats[k]).map((k) => incrementStatStatement(db, k, stats[k]!));
