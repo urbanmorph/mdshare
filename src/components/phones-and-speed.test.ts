@@ -55,7 +55,8 @@ test("button colours live in one place; link buttons are one component", () => {
 test("the phone menu closes on Escape, on a tap outside, and after choosing a link", () => {
   const src = read("src/components/SiteHeader.astro");
   assert.match(src, /<details data-menu /);
-  assert.match(src, /<script>[\s\S]*e\.key === "Escape"[\s\S]*!menu\.contains\(e\.target as Node\)[\s\S]*closest\("a"\)[\s\S]*<\/script>/);
+  // is:inline (its hash is in the CSP), so plain JavaScript
+  assert.match(src, /<script is:inline>[\s\S]*e\.key === "Escape"[\s\S]*!menu\.contains\(e\.target\)[\s\S]*closest\("a"\)[\s\S]*<\/script>/);
 });
 
 test("fonts: Latin subsets, and only Geist is preloaded", () => {

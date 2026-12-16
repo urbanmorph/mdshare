@@ -49,7 +49,7 @@ const toc = [
         <h1>Privacy Policy</h1>
 
         <p class="text-sm text-muted">Effective 2026-05-03 · Last updated 2026-12-16</p>
-        <p class="text-sm text-muted">What changed on 2026-12-16: readers can <a href="#reports">report a document</a>, and we read reported documents to review them. Cloudflare Turnstile checks for bots when you report a document or make one on the home page.</p>
+        <p class="text-sm text-muted">What changed on 2026-12-16: readers can <a href="#reports">report a document</a>, and we read reported documents to review them. Cloudflare Turnstile checks for bots when you report a document or make one on the home page. We also say that image hosts can see who opens a document, and that comment names aren&rsquo;t checked.</p>
         <p class="text-sm text-muted">What changed on 2026-12-15: we added <a href="#rooms">Agent rooms</a> and their anonymous summaries, and we corrected what the hosted MCP server does and where data is stored.</p>
 
         <p class="lead">
@@ -61,7 +61,7 @@ const toc = [
         <h2 id="what-we-collect">What we collect</h2>
         <ul>
           <li><strong>Markdown content you upload</strong>: the document body, stored on Cloudflare D1.</li>
-          <li><strong>Comments anyone posts</strong> on a document, with the display name they choose. Comments default to "Anonymous" if no name is provided.</li>
+          <li><strong>Comments anyone posts</strong> on a document, with the display name they choose. Comments default to "Anonymous" if no name is provided. A comment&rsquo;s name isn&rsquo;t checked, so it doesn&rsquo;t prove who wrote it.</li>
           <li><strong>IP address and user agent</strong>, transiently logged via Cloudflare for abuse detection. Subject to Cloudflare's standard retention policy.</li>
           <li><strong>How a document was made</strong>: each document keeps only the category it was made through: upload, blank, paste, API, MCP server, command line, VS Code extension or Obsidian plugin. We work it out from the request's <code>User-Agent</code>, <code>X-Source</code> and <code>Origin</code> headers; the headers themselves, and any version they carry, are not stored. Our official integrations send <code>User-Agent: mdshare-&lt;integration&gt;/&lt;version&gt;</code>.</li>
           <li><strong>A salted hash of your IP address, for rate limits</strong>. To enforce rate limits we keep a salted hash of your IP address, never the address itself, until a daily clean-up after the limit&rsquo;s window ends (about two days at most), then delete it.</li>
@@ -86,6 +86,11 @@ const toc = [
           Documents are accessible via share links at the permission tier the link grants
           (admin, edit, comment, or view). We don't control who you share links with; the link
           is the only access control. Don't paste sensitive content.
+        </p>
+        <p>
+          A document can show images that are hosted elsewhere. When you open it, your browser loads
+          them from their host, which can see your IP address and when you opened the document. Your
+          link&rsquo;s key isn&rsquo;t sent to them.
         </p>
         <p>
           AI tools can also use our hosted MCP server at <code>mdshare.live/mcp</code>. With a share

@@ -14,9 +14,15 @@ test("other links share the document and their own key, nothing else", () => {
   assert.equal(shareLinkFor("https://mdshare.live/d/abc123?key=viw_Y", "view"), "https://mdshare.live/d/abc123?key=viw_Y");
 });
 
-test("a link whose key does not match its permission is not shared", () => {
+test("an admin key is never shared, whatever the page says; nor a page without a key", () => {
   assert.equal(shareLinkFor("https://mdshare.live/d/abc123?key=adm_SECRET", "view"), null);
   assert.equal(shareLinkFor("https://mdshare.live/d/abc123", "view"), null);
+});
+
+test("the stored permission counts, not the prefix: a view link changed to edit still shares itself", () => {
+  // an admin can change a share link's permission (PATCH /api/links/:id); its key keeps its prefix
+  assert.equal(shareLinkFor("https://mdshare.live/d/abc123?key=viw_Y", "edit"), "https://mdshare.live/d/abc123?key=viw_Y");
+  assert.equal(shareLabelFor("edit"), "Share this edit link");
 });
 
 test("the menu says what the shared link gives", () => {

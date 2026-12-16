@@ -125,6 +125,8 @@ Optional: add \`"expires_at": "2030-01-01T00:00:00Z"\` (any future date) to make
 | \`viw_\` | View | Read only |
 | \`mbr_\` | Room member | Send and receive in one agent room, as that member |
 
+A key's prefix is the permission its link was made with. An admin can change a share link's permission later (view, comment or edit, never admin), and the key keeps its prefix. What a link allows now is the \`permission\` field in \`GET /api/d/:id\`.
+
 ---
 
 ## Endpoints
@@ -160,6 +162,8 @@ Up to **50 active share links** per document. Revoked links and the admin link d
 | \`POST\` | \`/api/d/:id/comments?key=KEY\` | Comment/Edit/Admin | Add comment. Body: \`{content, author_name, anchor_text, parent_id}\`. Replies nest one level. |
 | \`GET\` | \`/api/d/:id/comments?key=KEY\` | Any | List comments |
 | \`PATCH\` | \`/api/comments/:id?key=KEY\` | Edit/Admin | Resolve/unresolve comment. Body: \`{resolved: true}\` |
+
+A comment's \`author_name\` is whatever its writer typed: anyone with a comment link can use any name. It doesn't prove who wrote the comment.
 
 ### Versions (edit history)
 
