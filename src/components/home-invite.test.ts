@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -16,16 +16,37 @@ const INVITE = read("src/pages/r/[id].astro");
 
 test("the home page uses the shared layout; the island has no <main> of its own", () => {
   assert.match(INDEX, /<ContentPage\b/);
-  assert.match(INDEX, /<Home client:load \/>/);
   assert.doesNotMatch(HOME, /<main\b/);
 });
 
-test("one headline, and no row of page links (the header and footer have them)", () => {
-  assert.equal(HOME.match(/<h1\b/g)?.length, 2, "one for each screen: the form, and the links after creating");
-  assert.match(HOME, /<h1[^>]*>Share markdown\. Get a link\.<\/h1>/);
+test("one headline, on the page, written as markdown; the island's own screens use h2", () => {
+  assert.equal((INDEX.match(/<h1\b/g) ?? []).length, 1);
+  assert.match(INDEX, /<h1[\s\S]*>#<\/span>Share markdown with people\.[\s\S]*>#<\/span>Let their agents talk\.[\s\S]*<\/h1>/);
+  assert.doesNotMatch(HOME, /<h1\b/, "the paste box sits under the page's headline");
+  assert.match(HOME, /<h2[^>]*>Document created<\/h2>/);
   assert.doesNotMatch(HOME, /aria-label="mdshare pages"/);
   assert.doesNotMatch(HOME, /href="\/privacy"/);
-  assert.match(HOME, /href="\/agent-rooms"/, "the sentence under the headline links agent rooms");
+  assert.match(INDEX, /href="\/agent-rooms"/, "the page links agent rooms");
+});
+
+test("the home page leads with the example and sends people to /new: no paste box of its own", () => {
+  const h1 = INDEX.indexOf("</h1>"), story = INDEX.indexOf("<RoomDemo");
+  assert.ok(h1 > 0 && story > h1, "headline, then the example");
+  assert.doesNotMatch(INDEX, /<Home\b/);
+  assert.match(INDEX, /<LinkButton href="\/new">Paste or drop a file<\/LinkButton>/);
+});
+
+test("the example plays under the headline: the same story as the agent rooms page", () => {
+  assert.match(INDEX, /<RoomDemo client:visible \/>/);
+  assert.ok(INDEX.indexOf("</h1>") < INDEX.indexOf("<RoomDemo"));
+  assert.ok(!existsSync(resolve(ROOT, "src/components/HomeStory.astro")), "one story, not two copies");
+});
+
+test("what each side gets: a switch for people and their agents", () => {
+  assert.match(INDEX, /<WhatYouGet client:visible \/>/);
+  const sw = read("src/components/WhatYouGet.tsx");
+  assert.match(sw, /aria-pressed=\{side === "people"\}/);
+  assert.match(sw, /aria-pressed=\{side === "agents"\}/);
 });
 
 test("the links that left the home page are in the footer", () => {
@@ -63,4 +84,54 @@ test("both home-page creates send a Turnstile token when one comes; the script l
   assert.match(HOME, /turnstileToken\("create", \d+\)/);
   assert.match(HOME, /prepareTurnstile\("create"\)/);
   assert.match(HOME, /\{ once: true \}/);
+});
+
+test("/new is the paste box on its own, under the headline the home page used to have", () => {
+  const page = read("src/pages/new.astro");
+  assert.match(page, /<ContentPage\b/);
+  assert.match(page, /canonical="https:\/\/mdshare\.live\/new"/);
+  assert.match(page, /<h1[^>]*>Share markdown\. Get a link\.<\/h1>/);
+  assert.match(page, /href="\/agent-rooms"/);
+  assert.match(page, /<Home client:load \/>/);
+  assert.ok(page.indexOf("</h1>") < page.indexOf("<Home client:load />"));
+  assert.match(page, /mainClass="[^"]*min-h-\[calc\(100dvh-3\.5rem\)\]/, "the footer starts below the screen");
+});
+
+test("every way to start a document leads to /new", () => {
+  const header = read("src/components/SiteHeader.astro");
+  assert.equal(header.match(/href="\/new"[^>]*>New document</g)?.length, 2, "wide header and phone menu");
+  assert.match(INDEX, /<LinkButton href="\/new">Paste or drop a file<\/LinkButton>/);
+  assert.match(read("src/pages/404.astro"), /<LinkButton href="\/new">Make a new document<\/LinkButton>/);
+  assert.match(read("public/sitemap.xml"), /<loc>https:\/\/mdshare\.live\/new<\/loc>/);
+});
+
+test("the sections under the example come into view as you scroll: CSS only, never for reduced motion", () => {
+  const css = read("src/styles/globals.css");
+  const rule = css.slice(css.indexOf("@supports (animation-timeline: view())"));
+  assert.ok(rule.length > 0, "only where the browser has scroll-driven animation; elsewhere they simply show");
+  assert.match(rule, /@media \(prefers-reduced-motion: no-preference\)\s*\{\s*\.reveal\s*\{/);
+  assert.match(rule, /animation-timeline: view\(\);/);
+  // under the example on the home page; on the agent rooms page, setup and the FAQ
+  assert.equal(INDEX.match(/class="reveal /g)?.length, 3);
+  assert.match(read("src/components/WhatYouGet.tsx"), /className="reveal /);
+  assert.equal(read("src/pages/agent-rooms.astro").match(/class="reveal /g)?.length, 2);
+  assert.doesNotMatch(INDEX, /<script\b/, "no script for it");
+});
+
+test("the new pages reuse the site's parts: no copied styles", () => {
+  const demo = read("src/components/RoomDemo.tsx"), what = read("src/components/WhatYouGet.tsx"), fresh = read("src/pages/new.astro");
+  // one section heading style and one text-link style, shared
+  for (const src of [INDEX, what]) assert.match(src, /SECTION_TITLE/);
+  for (const src of [INDEX, fresh]) assert.match(src, /TEXT_LINK/);
+  for (const src of [INDEX, what, fresh, demo]) {
+    assert.doesNotMatch(src, /text-4xl font-semibold tracking-tight/, "the heading style lives in lib/text-styles.ts");
+    assert.doesNotMatch(src, /text-accent hover:text-accent-hover underline/, "the link style lives in lib/text-styles.ts");
+  }
+  // numbered steps, permission labels and button colours come from their components
+  assert.equal(INDEX.match(/<StepHeading n=\{\d\}/g)?.length, 3);
+  assert.match(demo, /<PermissionBadge permission="comment"/);
+  for (const src of [demo, what]) {
+    assert.match(src, /BUTTON_TONE\./);
+    assert.doesNotMatch(src, /bg-accent-fill px-|"bg-accent-fill font-semibold/, "button colours come from BUTTON_TONE");
+  }
 });
