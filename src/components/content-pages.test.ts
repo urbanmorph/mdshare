@@ -42,15 +42,20 @@ test("page titles line up with the top of their introduction", () => {
 
 const PAGES = ["about", "agent-rooms", "install-mdshare-plugin", "share-markdown-with-ai", "convert-and-share-markdown", "privacy"].map((p) => `src/pages/${p}.astro`);
 
-test("the FAQ is one component: a single column at reading width", () => {
+test("the FAQ is one component, the same on every page: questions that each open to their answer", () => {
   const faq = read("src/components/FaqSection.astro");
   assert.match(faq, /max-w-3xl/);
-  // an open FAQ is one column; a questions-only FAQ with groups shows each group as its own column
-  assert.match(faq, /grouped && "grid gap-x-14 gap-y-8 lg:grid-cols-2"/);
+  // with groups, each group is its own column
   assert.doesNotMatch(faq, /columns-2/, "CSS columns would move questions between columns as answers open");
-  for (const p of ["agent-rooms", "install-mdshare-plugin", "share-markdown-with-ai", "convert-and-share-markdown"]) {
+  // it fills the width: groups, or else the two halves of the list, side by side from 1024 px
+  assert.match(faq, /const columns = grouped \? groups : faqs\.length > 3 \? \[/);
+  assert.match(faq, /wide && "grid gap-x-14 gap-y-8 lg:grid-cols-2"/);
+  // one look: no option that renders it another way
+  assert.match(faq, /<details class="group py-1">/);
+  assert.doesNotMatch(faq, /collapsible/);
+  for (const p of ["agent-rooms", "compare", "install-mdshare-plugin", "share-markdown-with-ai", "convert-and-share-markdown"]) {
     const s = read(`src/pages/${p}.astro`);
-    assert.match(s, /<FaqSection faqs=\{faqs\}( collapsible)? \/>/, p);
+    assert.match(s, /<FaqSection faqs=\{faqs\} \/>/, p);
     assert.doesNotMatch(s, /faqs\.map/, `${p} renders the FAQ itself`);
   }
 });

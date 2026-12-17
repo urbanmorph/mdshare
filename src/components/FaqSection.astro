@@ -1,49 +1,40 @@
 ---
-// The FAQ at the end of a content page: one column at reading width, a line between questions.
-// The page also passes the same list to faqJsonLd (lib/faq.ts) for search engines.
-// collapsible: questions only, each opens to its answer (the answers stay in the page for search).
-// With groups, each group is its own column from 1024 px: an answer opening in one column never
-// moves the other.
+// The FAQ at the end of a content page, the same on every page: questions, each
+// opening to its answer (the answers stay in the page for search). The page also passes the same
+// list to faqJsonLd (lib/faq.ts) for search engines.
+// It fills the width from 1024 px: each group is a column, or, with no groups, each half of the list.
+// An answer opening in one column never moves the other. Three questions or fewer stay one column.
 import type { Faq } from "../../lib/faq";
 
 interface Props {
   faqs: Faq[];
-  collapsible?: boolean;
 }
-const { faqs, collapsible = false } = Astro.props;
+const { faqs } = Astro.props;
 const groups = [...new Set(faqs.map((f) => f.group ?? ""))].map((g) => ({ title: g, faqs: faqs.filter((f) => (f.group ?? "") === g) }));
-const grouped = collapsible && groups.length > 1;
+const grouped = groups.length > 1;
+const half = Math.ceil(faqs.length / 2);
+const columns = grouped ? groups : faqs.length > 3 ? [{ title: "", faqs: faqs.slice(0, half) }, { title: "", faqs: faqs.slice(half) }] : groups;
+const wide = columns.length > 1;
 ---
 
-<section aria-labelledby="faq" class:list={grouped ? "mt-12" : "max-w-3xl"}>
+<section aria-labelledby="faq" class:list={wide ? "mt-12" : "max-w-3xl"}>
   <h2 id="faq" class="!mt-12">FAQ</h2>
-  {collapsible ? (
-    <div class:list={grouped && "grid gap-x-14 gap-y-8 lg:grid-cols-2"}>
-      {groups.map((g) => (
-        <div class="min-w-0">
-          {grouped && <h3 class="!mt-0 !mb-2 text-base font-semibold text-muted">{g.title}</h3>}
-          <div class="divide-y divide-line border-y border-line">
-            {g.faqs.map((f) => (
-              <details class="group py-1">
-                <summary class="flex cursor-pointer list-none items-center justify-between gap-4 rounded-md py-3 [&::-webkit-details-marker]:hidden">
-                  <span class="text-base font-semibold text-fg-soft group-open:text-fg-strong">{f.q}</span>
-                  <span aria-hidden="true" class="shrink-0 text-lg text-muted motion-safe:transition-transform group-open:rotate-45">+</span>
-                </summary>
-                <p class="!mt-0 !mb-3" set:html={f.a} />
-              </details>
-            ))}
-          </div>
+  <div class:list={wide && "grid gap-x-14 gap-y-8 lg:grid-cols-2"}>
+    {columns.map((g) => (
+      <div class="min-w-0">
+        {grouped && <h3 class="!mt-0 !mb-2 text-base font-semibold text-muted">{g.title}</h3>}
+        <div class="divide-y divide-line border-y border-line">
+          {g.faqs.map((f) => (
+            <details class="group py-1">
+              <summary class="flex cursor-pointer list-none items-center justify-between gap-4 rounded-md py-3 [&::-webkit-details-marker]:hidden">
+                <span class="text-base font-semibold text-fg-soft group-open:text-fg-strong">{f.q}</span>
+                <span aria-hidden="true" class="shrink-0 text-lg text-muted motion-safe:transition-transform group-open:rotate-45">+</span>
+              </summary>
+              <p class="!mt-0 !mb-3" set:html={f.a} />
+            </details>
+          ))}
         </div>
-      ))}
-    </div>
-  ) : (
-    <div class="divide-y divide-line border-y border-line">
-      {faqs.map((f) => (
-        <div class="py-5">
-          <h3 class="!mt-0">{f.q}</h3>
-          <p class="!mb-0" set:html={f.a} />
-        </div>
-      ))}
-    </div>
-  )}
+      </div>
+    ))}
+  </div>
 </section>
