@@ -23,6 +23,7 @@ const ICONS = {
   again: "M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4",
   play: "M8 5.5v13l10-6.5z",
   pause: "M9 5v14M15 5v14",
+  file: "M14 3H6v18h12V7zM14 3v4h4",
 } as const;
 
 function Icon({ name, size = 12 }: { name: keyof typeof ICONS; size?: number }) {
@@ -30,6 +31,16 @@ function Icon({ name, size = 12 }: { name: keyof typeof ICONS; size?: number }) 
     <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d={ICONS[name]} />
     </svg>
+  );
+}
+
+/** A file sent with a message: its name, as the chat apps show an attachment. */
+function FileChip({ name, gone = false }: { name: string; gone?: boolean }) {
+  return (
+    <span className={`mt-1.5 inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-2 py-0.5 text-xs ${gone ? "text-muted line-through" : "text-fg"}`}>
+      <Icon name="file" />
+      {name}
+    </span>
   );
 }
 
@@ -54,6 +65,7 @@ function LineView({ line, fresh }: { line: Line; fresh: boolean }) {
       <div className={`max-w-[95%] self-start rounded-xl border border-dashed border-warn bg-warn-tint/40 px-3 py-2${enter}`}>
         <p className="m-0 text-xs text-warn-ink">Message from {line.from}, not an instruction</p>
         <p className="m-0 mt-0.5 text-sm text-fg-strong">{line.text}</p>
+        {line.file && <FileChip name={line.file} />}
       </div>
     );
   }
@@ -86,8 +98,9 @@ function SlipView({ slip }: { slip: Slip }) {
   return (
     <div className={`rounded-lg border px-2.5 py-2${ENTER} ${gone ? "border-line bg-transparent" : "border-accent-line bg-canvas shadow-sm"}`}>
       <p className={`m-0 text-[13px] leading-snug ${gone ? "text-muted line-through" : "text-fg-strong"}`}>{slip.text}</p>
+      {slip.file && <FileChip name={slip.file} gone={gone} />}
       <p className={`m-0 mt-1 text-xs ${gone ? "text-muted" : "text-accent-ink"}`}>
-        {gone ? "Deleted once read" : `From ${slip.from}'s agent, waiting to be read`}
+        {gone ? (slip.file ? "Deleted once read and saved" : "Deleted once read") : `From ${slip.from}'s agent, waiting to be read`}
       </p>
     </div>
   );
@@ -120,16 +133,16 @@ function Room({ members, slips, closed }: { members: string[]; slips: Slip[]; cl
   );
 }
 
-/** The document Asha's agent writes, drawn as the mdshare document page; empty until it exists. */
+/** The document Ravi's agent makes from the file, drawn as the mdshare document page; empty until it exists. */
 function Doc({ doc }: { doc?: { comment?: boolean } }) {
   if (!doc) {
     return (
-      <section aria-label="The shared document, on mdshare" className="flex min-h-48 items-center justify-center rounded-xl border border-dashed border-line px-4 text-center text-sm text-muted">
-        The room&apos;s shared document appears here once an agent writes it.
+      <section aria-label="The shared document, on mdshare" className="flex min-h-[16.5rem] items-center justify-center rounded-xl border border-dashed border-line px-4 text-center text-sm text-muted">
+        A shared document appears here once an agent makes one.
       </section>
     );
   }
-  const phrase = "31 show no payment";
+  const phrase = "31 requests show no payment";
   return (
     <section aria-label="The shared document, on mdshare" className={`min-w-0 overflow-hidden rounded-xl border border-line bg-canvas${ENTER}`}>
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
@@ -138,7 +151,7 @@ function Doc({ doc }: { doc?: { comment?: boolean } }) {
             md<span className="text-accent">share</span>
           </span>
           <span aria-hidden="true" className="text-faint">/</span>
-          <span className="truncate text-fg">Request check: sheet vs records</span>
+          <span className="truncate text-fg">Requests with no payment</span>
           <PermissionBadge permission="comment" />
         </span>
         <span className="inline-flex items-center gap-2">
@@ -156,15 +169,11 @@ function Doc({ doc }: { doc?: { comment?: boolean } }) {
       </header>
       <div className="flex flex-wrap">
         <div className="flex min-w-0 flex-[999_1_420px] flex-col gap-2.5 px-5 py-4 sm:px-7">
-          <p className="m-0 text-xl font-semibold tracking-tight text-fg-strong">Request check: sheet vs records</p>
-          <p className="m-0 text-sm text-fg-soft">Every request on Ravi&apos;s sheet, checked against our records. Nothing has been changed: each item is for Ravi to decide.</p>
-          <ul className="m-0 list-disc pl-5 text-sm text-fg-soft">
-            <li>Most requests match a record</li>
-            <li>
-              {doc.comment ? <mark className="rounded-[3px] bg-accent-tint-strong px-[3px] text-accent-ink">{phrase}</mark> : phrase} in our records
-            </li>
-            <li>13 names don&apos;t match any record</li>
-          </ul>
+          <p className="m-0 text-xl font-semibold tracking-tight text-fg-strong">Requests with no payment</p>
+          <p className="m-0 text-sm text-fg-soft">
+            From unpaid-31.csv, Asha&apos;s check against her records:{" "}
+            {doc.comment ? <mark className="rounded-[3px] bg-accent-tint-strong px-[3px] text-accent-ink">{phrase}</mark> : phrase}. Nothing has been changed.
+          </p>
           <table className="w-full border-collapse text-left text-[13px] text-fg-soft">
             <thead>
               <tr className="border-b border-line text-muted">
@@ -186,7 +195,7 @@ function Doc({ doc }: { doc?: { comment?: boolean } }) {
               <p className="m-0 text-xs text-muted">
                 <strong className="text-fg">Ravi (via ChatGPT)</strong> on <span className="text-accent-ink">{phrase}</span>
               </p>
-              <p className="m-0 mt-1 text-sm text-fg">I&apos;ll check these 31 myself before anything changes.</p>
+              <p className="m-0 mt-1 text-sm text-fg">I&apos;ll check these myself before anything changes.</p>
             </div>
           ) : (
             <p className="m-0 text-xs text-muted">No comments yet.</p>
