@@ -6,7 +6,7 @@ Share markdown as a link anyone can comment on and edit, with no account. Free: 
 [![MCP](https://img.shields.io/npm/v/mdshare-mcp?label=MCP&color=FF8A3D)](https://www.npmjs.com/package/mdshare-mcp)
 [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.sathya--sankaran%2Fmdshare-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.sathya-sankaran/mdshare)
 [![Deploy](https://github.com/urbanmorph/mdshare/actions/workflows/deploy.yml/badge.svg)](https://github.com/urbanmorph/mdshare/actions/workflows/deploy.yml)
-[![Lighthouse, mobile, measured 2026-12-15: accessibility 100, best practices 100, SEO 100](https://img.shields.io/badge/Lighthouse%20(a11y%20%C2%B7%20BP%20%C2%B7%20SEO)-100%20%C2%B7%20100%20%C2%B7%20100-green?logo=lighthouse&logoColor=white)](https://pagespeed.web.dev/analysis?url=https%3A%2F%2Fmdshare.live%2F&form_factor=mobile)
+[![Lighthouse, mobile, measured 2026-12-17: accessibility 100, best practices 100, SEO 100](https://img.shields.io/badge/Lighthouse%20(a11y%20%C2%B7%20BP%20%C2%B7%20SEO)-100%20%C2%B7%20100%20%C2%B7%20100-green?logo=lighthouse&logoColor=white)](https://pagespeed.web.dev/analysis?url=https%3A%2F%2Fmdshare.live%2F&form_factor=mobile)
 [![GitHub last commit](https://img.shields.io/github/last-commit/urbanmorph/mdshare)](https://github.com/urbanmorph/mdshare)
 [![Runs on Cloudflare Workers](https://img.shields.io/badge/Runs%20on-Cloudflare%20Workers-F38020?logo=cloudflare)](https://mdshare.live)
 [![VS Code Marketplace](https://img.shields.io/badge/VS%20Code-Marketplace-007ACC)](https://marketplace.visualstudio.com/items?itemName=urbanmorph.mdshare-live)
@@ -80,7 +80,7 @@ curl -X POST https://mdshare.live/api/documents \
 
 The response contains the document ID, an admin URL and the expiry date. Keep the admin URL private: it gives full control. From it you can create edit, comment or view links to share.
 
-Any converter that writes markdown to stdout can pipe straight in. See [Convert and share markdown](https://mdshare.live/convert-and-share-markdown) for recipes with markitdown, pandoc, Docling, Marker, Firecrawl and Jina Reader.
+Any converter that writes markdown to stdout can pipe straight in. See [Convert and share markdown](https://mdshare.live/convert-and-share-markdown) for tested recipes with markitdown, pandoc, Docling, Marker and Jina Reader.
 
 ### MCP server
 

@@ -86,7 +86,7 @@ function Chat({ who, app, lines, before }: { who: string; app: string; lines: Li
       <div className="flex h-56 flex-col justify-end gap-2 overflow-hidden p-3 [mask-image:linear-gradient(to_bottom,transparent,black_2.5rem)] md:h-72">
         {lines.map((l, i) => <LineView key={i} line={l} fresh={i >= before} />)}
       </div>
-      <div aria-hidden="true" className="mx-2.5 mb-2.5 rounded-xl border border-line-strong px-3 py-2 text-xs text-faint">
+      <div aria-hidden="true" className="mx-2.5 mb-2.5 rounded-xl border border-line-strong px-3 py-2 text-xs text-muted">
         {app === "ChatGPT" ? "Message ChatGPT" : `Reply to ${app}`}
       </div>
     </section>
@@ -279,16 +279,19 @@ export function RoomDemo() {
           <button type="button" onClick={() => pick(at - 1)} disabled={at === 0} aria-label="Previous step" className={`${CONTROL} disabled:opacity-30`}>
             <Icon name="back" size={18} />
           </button>
-          <ol className="m-0 flex list-none items-center gap-1.5 p-0">
+          <ol className="m-0 flex list-none items-center p-0">
             {STEPS.map((s, i) => (
               <li key={s.title}>
+                {/* a 24 px target around a small dot */}
                 <button
                   type="button"
                   onClick={() => pick(i)}
                   aria-label={`Step ${i + 1}: ${s.title}`}
                   aria-current={i === at ? "step" : undefined}
-                  className={`block h-2.5 rounded-full motion-safe:transition-all ${i === at ? "w-6 bg-accent-fill" : "w-2.5 bg-line-strong hover:bg-muted"}`}
-                />
+                  className="grid size-6 place-items-center rounded-full"
+                >
+                  <span aria-hidden="true" className={`block h-2.5 rounded-full motion-safe:transition-all ${i === at ? "w-5 bg-accent-fill" : "w-2.5 bg-line-strong hover:bg-muted"}`} />
+                </button>
               </li>
             ))}
           </ol>

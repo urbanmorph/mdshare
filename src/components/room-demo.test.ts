@@ -108,3 +108,13 @@ test("the controls are small icons, each named for screen readers", () => {
   assert.doesNotMatch(DEMO, />\s*(Back|Next|Start again)\s*</);
   assert.doesNotMatch(DEMO, /\{playing \? "Pause" : "Play"\}\s*</);
 });
+
+test("the demo passes Lighthouse accessibility: big enough step targets, readable placeholder text, no text caught mid-fade", () => {
+  // Lighthouse on the live home page (17 Dec 2026) scored accessibility 91: 10 px step dots, faint composer text,
+  // and a line measured while it faded in
+  assert.match(DEMO, /className="grid size-6 place-items-center/, "each step dot has a 24 px target");
+  assert.doesNotMatch(DEMO, /text-xs text-faint/, "the pretend composers use readable text");
+  const css = readFileSync(resolve(ROOT, "src/styles/globals.css"), "utf8");
+  const enter = css.slice(css.indexOf("@keyframes room-in"), css.indexOf("}", css.indexOf("@keyframes room-in") + 40) + 1);
+  assert.doesNotMatch(enter, /opacity/, "the entrance slides; it never shows text at low contrast");
+});

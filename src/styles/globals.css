@@ -472,9 +472,10 @@ select:focus-visible {
 }
 
 /* A line or message arriving in the agent rooms demo (src/components/RoomDemo.tsx). */
+/* slides only: a fade would show text at low contrast while it runs */
 @keyframes room-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: none; }
+  from { transform: translateY(6px); }
+  to { transform: none; }
 }
 
 /* Sections that come into view as you scroll (the home page under its example; agent rooms setup and
