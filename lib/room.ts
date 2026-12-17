@@ -488,6 +488,7 @@ export class Room {
     this.sql.exec("DELETE FROM notices WHERE sender = ?", gone.idx);
     this.sql.exec("DELETE FROM members WHERE idx = ?", gone.idx);
     this.set(`added:${gone.idx}`, null);
+    this.set(`handed:${gone.idx}`, null);
     this.set(`app:${gone.idx}`, null);
     this.set(`shared:${gone.idx}`, null);
     return { idx: gone.idx, label: gone.label };
@@ -688,11 +689,11 @@ export class Room {
     return this.rows<{ member: number }>("SELECT member FROM pending WHERE seq = ?", seq).map((r) => r.member);
   }
 
-  /** Confirms everything up to `since`, then returns what is still waiting for this member. */
+  /** Confirms everything up to `since` that this member was handed, then returns what is still waiting for it. */
   receive(me: Member, since: number, now: number) {
     const { ttl_ms } = this.ttl();
     this.seen(me, now);
-    if (since > 0) this.confirm(me, since, now);
+    const upTo = this.confirmHanded(me, since, now);
     const found = this.rows<MessageRow>(
       `SELECT m.seq, COALESCE(m.sender_label, s.label) AS "from", m.body AS text, m.at, ${FILE_COLS} FROM pending p
        JOIN messages m ON m.seq = p.seq LEFT JOIN members s ON s.idx = m.sender LEFT JOIN files f ON f.id = m.file
@@ -703,13 +704,41 @@ export class Room {
     const has_more = found.length > ROOM.receiveBatch;
     const messages = found.slice(0, ROOM.receiveBatch).map(withFile);
     const expired = this.notices(me);
-    const cursor = Math.max(since, ...messages.map((m) => m.seq), ...expired.map((n) => n.seq));
+    // with more waiting, stop at the last message handed out: an expiry notice can have a higher seq
+    // than messages in the next batch, and a cursor past them would confirm them unseen
+    const last = messages.length ? messages[messages.length - 1].seq : 0;
+    const cursor = has_more ? Math.max(upTo, last) : Math.max(upTo, last, ...expired.map((n) => n.seq));
+    this.handedOut(me.idx, cursor);
     const members = this.states(me, now);
-    return { messages, has_more, cursor, expired, members, doc_url: this.doc(), summary: this.withNote(me, roomSummary(members, expired, ttl_ms, now), now) };
+    const since_note = upTo < since
+      ? `Your since=${since} is past the last cursor you were given (${upTo}), so nothing after ${upTo} was confirmed. Pass the cursor from your last receive, never the seq of a message you sent.`
+      : undefined;
+    return {
+      messages, has_more, cursor, expired, members, doc_url: this.doc(),
+      summary: this.withNote(me, roomSummary(members, expired, ttl_ms, now), now),
+      ...(since_note ? { since_note } : {}),
+    };
+  }
+
+  /** Notes that this member was handed everything up to `seq` (a receive's cursor, or a message pushed to its live connection). */
+  handedOut(idx: number, seq: number) {
+    const was = (this.get(`handed:${idx}`) as number | null) ?? 0;
+    if (seq > was) this.set(`handed:${idx}`, seq);
+  }
+
+  /**
+   * Confirms up to `since`, but never past what this member was handed: a guessed since (the seq of
+   * its own message, say) would otherwise confirm messages it never saw. Returns how far it confirmed.
+   * A member from before this rule has no record: it confirms nothing, and gets its messages again once.
+   */
+  confirmHanded(me: Member, since: number, now: number): number {
+    const upTo = Math.min(since, (this.get(`handed:${me.idx}`) as number | null) ?? 0);
+    if (upTo > 0) this.confirm(me, upTo, now);
+    return upTo;
   }
 
   /** Confirms everything up to `since` for this member: deletes what nobody is waiting for any more. */
-  confirm(me: Member, since: number, now: number) {
+  private confirm(me: Member, since: number, now: number) {
     this.sql.exec("DELETE FROM pending WHERE member = ? AND seq <= ?", me.idx, since);
     const done = this.rows("DELETE FROM messages WHERE seq <= ? AND NOT EXISTS (SELECT 1 FROM pending p WHERE p.seq = messages.seq) RETURNING seq", since);
     this.count("room_messages_confirmed", now, done.length);

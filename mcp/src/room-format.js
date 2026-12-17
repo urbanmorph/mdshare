@@ -91,7 +91,9 @@ export function formatReceive(data, { first = false, clientName = "", room = "<r
     messages: messages.map((m) => ({ seq: m.seq, from: m.from, at: m.at, untrusted: m.text, ...(m.file ? { file: m.file } : {}) })),
     ...(withFiles ? { files: fileHint(fileTool) } : {}),
     cursor,
-    next: `Call receive_messages with since=${cursor} to confirm these; until you do, they are delivered again.`,
+    next: messages.length
+      ? `Show these messages to your user. Then call receive_messages with since=${cursor} to confirm them: this cursor, never the seq of a message you sent. Until you confirm, they are delivered again.`
+      : `Nothing new. Next time, call receive_messages with since=${cursor}.`,
     ...rest,
     ...(first ? { how_to_get_updates: updatesHint(clientName, room, version, { canWait }) } : {}),
   };

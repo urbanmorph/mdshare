@@ -63,8 +63,59 @@ test("messages come back until confirmed with since, then are deleted once every
   assert.equal(r.receive(ravi, 0, T0).messages.length, 1, "not confirmed yet: delivered again");
   assert.equal(r.receive(ravi, seq, T0).messages.length, 0, "confirmed");
   assert.equal(r.pendingCount(), 1, "Asha hasn't confirmed");
+  r.receive(asha, 0, T0); // she can confirm only what she was handed
   r.receive(asha, seq, T0);
   assert.equal(r.pendingCount(), 0, "kept only until everyone confirmed");
+});
+
+test("a member confirms only what it was handed: a guessed since leaves the rest waiting", () => {
+  // a real report (17 Dec 2026): messages that arrived while an agent was busy went missing. Its next
+  // receive passed the seq of its own reply as since, which confirmed them before it had seen them.
+  const r = room(["Asha", "Ravi"]);
+  const [asha, ravi] = ["h0", "h1"].map((h) => r.member(h)!);
+  const first = r.receive(ravi, 0, T0);
+  const m1 = r.send(asha, "arrived while Ravi's agent was busy", undefined, T0 + 1000).seq;
+  const own = r.send(ravi, "Ravi's reply", undefined, T0 + 2000).seq;
+  r.takeStats();
+  const got = r.receive(ravi, own, T0 + 3000);
+  assert.deepEqual(got.messages.map((m) => m.seq), [m1], "still waiting, so it comes back");
+  assert.equal(r.takeStats().room_messages_confirmed ?? 0, 0, "nothing was confirmed unseen");
+  assert.match(got.since_note ?? "", new RegExp(`since=${own} is past the last cursor you were given \\(${first.cursor}\\)`));
+  assert.equal(r.receive(ravi, got.cursor, T0 + 4000).messages.length, 0, "the cursor it was given confirms it");
+  assert.equal(r.receive(ravi, got.cursor, T0 + 5000).since_note, undefined, "no note for a cursor it was given");
+});
+
+test("before anything is handed out, since confirms nothing; a message pushed live counts as handed out", () => {
+  const r = room(["Asha", "Ravi"]);
+  const [asha, ravi] = ["h0", "h1"].map((h) => r.member(h)!);
+  const { seq } = r.send(asha, "hello", undefined, T0);
+  // a member from before this rule (or one that never checked in) gets its messages again once
+  assert.equal(r.receive(ravi, seq, T0).messages.length, 1);
+  const r2 = room(["Asha", "Ravi"]);
+  const [a2, v2] = ["h0", "h1"].map((h) => r2.member(h)!);
+  const s2 = r2.send(a2, "pushed to Ravi's live connection", undefined, T0).seq;
+  r2.handedOut(v2.idx, s2);
+  r2.confirmHanded(v2, s2, T0);
+  assert.equal(r2.pendingCount(), 0, "its ack confirms it");
+  const s3 = r2.send(a2, "not pushed yet", undefined, T0).seq;
+  r2.confirmHanded(v2, s3, T0);
+  assert.equal(r2.pendingCount(), 1, "an ack past what was pushed confirms nothing more");
+});
+
+test("with more than one batch waiting, the cursor never passes a message not yet handed out", () => {
+  // an expiry notice for one of the member's own messages can have a higher seq than messages still in the next batch
+  const r = room(["Asha", "Ravi"], 2 * H);
+  const [asha, ravi] = ["h0", "h1"].map((h) => r.member(h)!);
+  for (let i = 0; i < ROOM.receiveBatch + 5; i++) r.send(asha, `m${i}`, ["Ravi"], T0 + H, true);
+  const mine = r.send(ravi, "Asha never reads this", ["Asha"], T0).seq;
+  r.expire(T0 + 2 * H + 1);
+  const first = r.receive(ravi, 0, T0 + 2 * H + 2);
+  assert.equal(first.has_more, true);
+  assert.deepEqual(first.expired.map((n) => n.seq), [mine]);
+  assert.equal(first.cursor, first.messages.at(-1)!.seq, "not the notice's higher seq");
+  const rest = r.receive(ravi, first.cursor, T0 + 2 * H + 3);
+  assert.equal(rest.messages.length, 5, "the second batch is all there");
+  assert.equal(rest.cursor, mine, "the notice is confirmed with the last batch");
 });
 
 test("send checks text, recipients and the waiting cap", () => {
@@ -252,6 +303,7 @@ test("usage counts: sent, confirmed, expired, active rooms; taken once, then cle
   r.send(host, "b", undefined, T0);
   assert.equal(r.statsDue(T0), false);
   assert.equal(r.nextWake(T0).nextAt, T0 + ROOM.statsFlushMs, "the counts are due before the messages expire");
+  r.receive(ravi, 0, T0); // handed both
   r.receive(ravi, a, T0);
   r.send(ravi, "c", undefined, T0);
   r.send(ravi, "d", undefined, T0); // the same member again doesn't count a second active room
