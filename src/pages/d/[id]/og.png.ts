@@ -7,7 +7,8 @@ import { resolveDocument, isExpired, underReview } from "../../../../lib/permiss
 import { rateLimit } from "../../../../lib/request";
 import { detectScript } from "../../../../lib/detect-script";
 import { stripForOgTitle, wrapTitle, buildCardSvg } from "../../../../lib/og-image";
-import { loadFontSubset } from "../../../../lib/og-fonts";
+import { env } from "cloudflare:workers";
+import { loadOgFont, hasOgFont } from "../../../../lib/og-fonts";
 
 export const prerender = false;
 
@@ -18,8 +19,9 @@ let wasmReady: Promise<unknown> | null = null;
 const ensureWasm = () => (wasmReady ??= initWasm(resvgWasm));
 
 // Per-doc Open Graph card: the doc's title in its own script, rasterised on the
-// edge by resvg (rustybuzz shaping handles every script). Same ?key gate as the
-// page so the title never leaks. Any failure falls back to the static card.
+// edge by resvg (rustybuzz shaping handles every script), with fonts from our own
+// static files (lib/og-fonts.ts), so no font service sees the title. Same ?key gate
+// as the page so the title never leaks. Any failure falls back to the static card.
 export const GET: APIRoute = async ({ params, request }) => {
   const id = params.id!;
   const key = new URL(request.url).searchParams.get("key");
@@ -36,18 +38,18 @@ export const GET: APIRoute = async ({ params, request }) => {
     const title = stripForOgTitle(doc.title || "Untitled");
     const lines = wrapTitle(title, { script: loc.script });
     const titleFamily = loc.fontFamily ?? "Noto Sans";
-    const latinTitle = !loc.fontFamily;
+    // a script we don't host a font for (Chinese, Japanese, Korean): the standard card
+    if (!hasOgFont(titleFamily)) return Response.redirect(FALLBACK, 302);
 
-    // Noto Sans covers the wordmark/footer (+ a Latin title); a non-Latin title
-    // also needs its script font, subset to just the title's glyphs.
+    // Noto Sans covers the wordmark and footer (and a Latin, Greek or Cyrillic title);
+    // another script also needs its own font.
+    const readAsset = (path: string) => env.ASSETS.fetch(new URL(path, SITE));
     const fonts: Uint8Array[] = [];
-    const chrome = await loadFontSubset("Noto Sans", 700, "mdshare shared via" + (latinTitle ? title : ""));
-    if (chrome) fonts.push(chrome);
-    if (!latinTitle) {
-      const tf = await loadFontSubset(titleFamily, 700, title);
-      if (tf) fonts.push(tf);
+    for (const family of new Set(["Noto Sans", titleFamily])) {
+      const font = await loadOgFont(family, readAsset);
+      if (!font) return Response.redirect(FALLBACK, 302);
+      fonts.push(font);
     }
-    if (fonts.length === 0) return Response.redirect(FALLBACK, 302);
 
     await ensureWasm();
     const svg = buildCardSvg({ lines, titleFamily, dir: loc.dir, script: loc.script });

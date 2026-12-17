@@ -1,32 +1,36 @@
-// Font subsets for the share card, from Google Fonts. Each title is its own subset, so the
-// per-isolate cache is capped (oldest out first), and a slow font server can't hold up the card.
+// Fonts for the share card, from mdshare's own static files (public/fonts/og/, SIL OFL). Never from a
+// font service: it would see each document's title. Chinese, Japanese and Korean fonts are several MB
+// each, too heavy to load per card, so a title in those scripts gets the standard card instead.
 
-// Google Fonts serves woff2 to modern UAs; resvg decodes woff2 directly.
-const FONT_UA =
-  "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36";
-export const FONT_CACHE_MAX = 100;
-const FONT_TIMEOUT_MS = 3000;
+/** Card fonts we host, by the family name lib/detect-script.ts and the card's SVG use. */
+export const OG_FONT_FILES: Record<string, string> = {
+  "Noto Sans": "/fonts/og/NotoSans-Bold.ttf", // Latin, Greek, Cyrillic, and the card's wordmark
+  "Noto Naskh Arabic": "/fonts/og/NotoNaskhArabic-Bold.ttf",
+  "Noto Sans Hebrew": "/fonts/og/NotoSansHebrew-Bold.ttf",
+  "Noto Sans Devanagari": "/fonts/og/NotoSansDevanagari-Bold.ttf",
+  "Noto Sans Thai": "/fonts/og/NotoSansThai-Bold.ttf",
+};
 
+export const hasOgFont = (family: string) => family in OG_FONT_FILES;
+
+/** Reads a static asset by path (in the Worker: env.ASSETS.fetch). */
+export type AssetFetch = (path: string) => Promise<Response>;
+
+// A handful of fonts, under 1 MB together: kept for the isolate's life once read.
 const fontCache = new Map<string, Uint8Array>();
 export const fontCacheSize = () => fontCache.size;
 
-/** The font subset covering `text`, or null on any failure (the card then uses its fallback). */
-export async function loadFontSubset(family: string, weight: number, text: string, timeoutMs = FONT_TIMEOUT_MS): Promise<Uint8Array | null> {
-  const url = `https://fonts.googleapis.com/css2?family=${family.replace(/ /g, "+")}:wght@${weight}&text=${encodeURIComponent(text)}`;
-  const hit = fontCache.get(url);
+/** The whole font for `family`, or null if we don't host one or it can't be read (the card then falls back). */
+export async function loadOgFont(family: string, fetchAsset: AssetFetch): Promise<Uint8Array | null> {
+  const path = OG_FONT_FILES[family];
+  if (!path) return null;
+  const hit = fontCache.get(path);
   if (hit) return hit;
   try {
-    const signal = AbortSignal.timeout(timeoutMs); // one budget for both requests
-    const cssRes = await fetch(url, { headers: { "User-Agent": FONT_UA }, signal });
-    if (!cssRes.ok) return null;
-    const css = await cssRes.text();
-    const i = css.indexOf("url(");
-    if (i === -1) return null;
-    const fontRes = await fetch(css.slice(i + 4, css.indexOf(")", i)), { signal });
-    if (!fontRes.ok) return null;
-    const bytes = new Uint8Array(await fontRes.arrayBuffer());
-    if (fontCache.size >= FONT_CACHE_MAX) fontCache.delete(fontCache.keys().next().value!);
-    fontCache.set(url, bytes);
+    const res = await fetchAsset(path);
+    if (!res.ok) return null;
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    fontCache.set(path, bytes);
     return bytes;
   } catch {
     return null;
