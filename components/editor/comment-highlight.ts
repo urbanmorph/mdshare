@@ -133,7 +133,11 @@ function replacesWholeDoc(tr: Transaction): boolean {
 
 /** Highlight these comments' anchors. Pass a new array whenever the comments change. */
 export function setCommentAnchors(editor: Editor, anchors: CommentAnchor[], activeCommentId: string | null) {
-  const storage = (editor.storage as unknown as { commentHighlight: HighlightStorage }).commentHighlight;
+  // React can destroy and recreate the editor while the page loads; a destroyed editor has no storage
+  // (Tiptap 3.35 empties it), and writing to it threw and blanked the page.
+  if (editor.isDestroyed) return;
+  const storage = (editor.storage as unknown as { commentHighlight?: HighlightStorage }).commentHighlight;
+  if (!storage) return;
   storage.anchors = anchors;
   storage.activeCommentId = activeCommentId;
   // An empty transaction makes the plugin's apply() see the new anchors.

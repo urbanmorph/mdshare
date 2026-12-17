@@ -61,3 +61,12 @@ test("the editor schedules a save only for a person's edit", () => {
   const src = readFileSync(new URL("./tiptap-editor.tsx", import.meta.url), "utf8");
   assert.match(src, /const onEdit = \(e: \{ transaction: \{ docChanged: boolean \} \}\) => \{\s*if \(isPersonEdit\(e\)\) saver\.schedule\(\);/);
 });
+
+test("a pending edit with nothing safe to read (a destroyed editor) is skipped, never saved empty", () => {
+  const saved: string[] = [];
+  const saver = createDebouncedSave(() => null, (md) => saved.push(md), 3000);
+  saver.schedule();
+  saver.flush();
+  assert.deepEqual(saved, []);
+  assert.equal(saver.pending(), false);
+});

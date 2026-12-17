@@ -18,7 +18,8 @@ export function isPersonEdit(e: { transaction: { docChanged: boolean } }): boole
  * (Cmd+S, the tab being hidden or closed).
  */
 export function createDebouncedSave(
-  read: () => string,
+  /** The text to save; null when there is nothing safe to read (a destroyed editor): the save is skipped, never sent empty. */
+  read: () => string | null,
   save: (markdown: string, opts?: SaveOptions) => void,
   delayMs: number
 ) {
@@ -30,7 +31,8 @@ export function createDebouncedSave(
   const flush = (opts?: SaveOptions) => {
     if (!timer) return;
     cancel();
-    save(read(), opts);
+    const markdown = read();
+    if (markdown !== null) save(markdown, opts);
   };
   return {
     schedule() {
