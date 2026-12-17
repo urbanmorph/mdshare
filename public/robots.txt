@@ -8,6 +8,7 @@ Allow: /convert-and-share-markdown
 Allow: /compare
 Allow: /about
 Allow: /privacy
+Allow: /terms
 Allow: /install-mdshare-plugin
 Allow: /llms.txt
 

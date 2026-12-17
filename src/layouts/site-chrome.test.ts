@@ -18,6 +18,7 @@ const CONTENT_PAGES = [
   "src/pages/convert-and-share-markdown.astro",
   "src/pages/install-mdshare-plugin.astro",
   "src/pages/privacy.astro",
+  "src/pages/terms.astro",
   "src/pages/share-markdown-with-ai.astro",
   "src/pages/docs/index.astro",
   "src/pages/404.astro",
