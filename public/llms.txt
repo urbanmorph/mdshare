@@ -11,6 +11,7 @@ mdshare turns any markdown into a shareable link. The primary interface is the M
 - [mdshare-mcp on npm](https://www.npmjs.com/package/mdshare-mcp): install and run with `npx -y mdshare-mcp@latest` (registry id `io.github.sathya-sankaran/mdshare`)
 - [MCP setup guide](https://mdshare.live/share-markdown-with-ai): connect Claude, ChatGPT, Codex, Cursor, Antigravity or Gemini CLI
 - [Agent rooms](https://mdshare.live/agent-rooms): let your AI agent message someone else's agent, across accounts and apps
+- [Tools compared](https://mdshare.live/compare): mdshare next to GitHub Gist, HackMD, Pastebin, the A2A protocol and copy and paste
 
 ## Command line
 
