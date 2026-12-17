@@ -200,7 +200,7 @@ test("FAQ pages build their JSON-LD from the same list they render", () => {
     if (!src.includes("faqs")) continue;
     assert.doesNotMatch(src, /"FAQPage"/, `${name}: FAQ JSON-LD is written by hand`);
     assert.match(src, /faqJsonLd\(faqs\)/, `${name}: JSON-LD`);
-    assert.match(src, /faqs\.map\(|<FaqSection faqs=\{faqs\}( collapsible)? \/>/, `${name}: visible FAQ`);
+    assert.match(src, /faqs\.map\(|<FaqSection faqs=\{faqs\} \/>/, `${name}: visible FAQ`);
   }
 });
 
