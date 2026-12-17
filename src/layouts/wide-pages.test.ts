@@ -75,7 +75,9 @@ test("every link to a section of a page finds that section", () => {
     if (file.endsWith(".astro")) {
       for (const m of src.matchAll(/href="#([a-z0-9-]+)"/g)) {
         checked++;
-        if (!src.includes(`id="${m[1]}"`)) missing.push(`${relative(ROOT, file)}: #${m[1]}`);
+        // an id written on the element, or given as data to a component that renders it (<Card id={r.id}>)
+        const hasId = src.includes(`id="${m[1]}"`) || (src.includes("id={") && src.includes(`id: "${m[1]}"`));
+        if (!hasId) missing.push(`${relative(ROOT, file)}: #${m[1]}`);
       }
     }
   }

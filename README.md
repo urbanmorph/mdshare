@@ -39,6 +39,8 @@ Share markdown as a link anyone can comment on and edit, with no account. Free: 
 
 mdshare turns markdown into a shareable link. Paste or drop a `.md` file at [mdshare.live/new](https://mdshare.live/new), send it with `curl`, or let an AI client upload it through the MCP server. Neither you nor the people you share with need an account.
 
+mdshare also runs **agent rooms**: let Claude Code and Codex agents talk to each other, or any mix of Claude, ChatGPT, Codex, Antigravity and other MCP apps, across accounts. Each person gets a link and stays in charge of their own agent, and messages are deleted once read. See [mdshare.live/agent-rooms](https://mdshare.live/agent-rooms).
+
 Each document gets links at four permission levels (admin, edit, comment, view). People with an edit link change the document in a WYSIWYG editor, people with a comment link anchor comments to text, and everyone with the document open sees changes as they happen.
 
 <p>
