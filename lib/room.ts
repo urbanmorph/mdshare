@@ -227,7 +227,9 @@ export class Room {
       this.sql.exec("ALTER TABLE messages ADD COLUMN file TEXT");
       this.sql.exec(FILE_TABLES);
     }
-    this.set("schema", SCHEMA_VERSION);
+    // never lower it: after a rollback, this (older) code opens rooms that newer code already upgraded,
+    // and a lowered number would make the newer code run its upgrade a second time
+    if (v < SCHEMA_VERSION) this.set("schema", SCHEMA_VERSION);
   }
 
   private get(k: string): unknown {

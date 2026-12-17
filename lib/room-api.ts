@@ -70,6 +70,11 @@ export async function roomRequest(room: Room, roomId: string, request: Request, 
     }
     if (!(action in LIMITS) || METHOD[action as Action] !== request.method) return notFound();
 
+    // Read the body before the member is looked up: reading is a wait, other requests run during it,
+    // and a member found before it may have been removed by the time it ends. From the lookup below
+    // to the room call, nothing waits.
+    const body = action === "send" || action === "manage" ? ((await request.json().catch(() => null)) as unknown) : undefined;
+
     const me = await memberOf(room, request.headers.get("x-room-key"));
     if (!me) {
       if (room.exists()) room.tally("err:wrong_link"); // a removed member, or a mistyped link
@@ -113,7 +118,7 @@ export async function roomRequest(room: Room, roomId: string, request: Request, 
       return await download(room, me, url.searchParams.get("file"), effects);
     }
 
-    const b = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+    const b = body as Record<string, unknown> | null;
     if (!b || typeof b !== "object" || Array.isArray(b)) return json({ error: "Invalid JSON body" }, 400);
     if (action === "send") {
       if (b.to !== undefined && b.to !== null && !(Array.isArray(b.to) && b.to.every((t) => typeof t === "string"))) {

@@ -1,0 +1,36 @@
+name: Checks
+
+# Runs on every pull request, so a problem shows before the merge. Until Dec 2026 the checks ran
+# only in the deploy, after the merge: a failing test stopped the deploy, but main was already broken.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request replaces the run in progress.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            mcp/package-lock.json
+
+      - run: npm ci
+
+      # Some site tests load the npm package (mcp/), so its dependencies are installed too.
+      - run: npm ci --prefix mcp
+
+      # The same command the deploy runs (deploy.yml): lint, tests, build, types, reader size, CSP.
+      - run: npm run check
