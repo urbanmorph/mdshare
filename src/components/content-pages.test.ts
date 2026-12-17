@@ -46,8 +46,10 @@ test("the FAQ is one component, the same on every page: questions that each open
   const faq = read("src/components/FaqSection.astro");
   assert.match(faq, /max-w-3xl/);
   // with groups, each group is its own column
-  assert.match(faq, /grouped && "grid gap-x-14 gap-y-8 lg:grid-cols-2"/);
   assert.doesNotMatch(faq, /columns-2/, "CSS columns would move questions between columns as answers open");
+  // it fills the width: groups, or else the two halves of the list, side by side from 1024 px
+  assert.match(faq, /const columns = grouped \? groups : faqs\.length > 3 \? \[/);
+  assert.match(faq, /wide && "grid gap-x-14 gap-y-8 lg:grid-cols-2"/);
   // one look: no option that renders it another way
   assert.match(faq, /<details class="group py-1">/);
   assert.doesNotMatch(faq, /collapsible/);
