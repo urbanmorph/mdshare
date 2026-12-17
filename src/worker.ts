@@ -16,10 +16,10 @@ import { DocumentWebSocket } from "../worker/document-ws";
 import { AgentRoom } from "../worker/agent-room";
 import { isSessionGone, logUrl } from "../lib/ws-errors";
 import { LINK_HEADER, LINK_EXPIRES_HEADER, DOC_EXPIRES_HEADER } from "../lib/broadcast";
-import { handleMcp } from "../lib/hosted-mcp";
+import { handleMcp, mcpClient } from "../lib/hosted-mcp";
 import { checkRateLimit } from "../lib/rate-limit";
 import { clientIp } from "../lib/request";
-import { ROOM_ID, clientOf } from "../lib/room";
+import { ROOM_ID } from "../lib/room";
 import { roomRestarting } from "../lib/room-stub";
 export { DocumentWebSocket, AgentRoom };
 
@@ -59,7 +59,7 @@ export function createExports(manifest: SSRManifest) {
                   "cf-connecting-ip": ip,
                   "user-agent": `mdshare-hosted-mcp/${MCP_VERSION}`,
                   // which app the agent runs in, for the rooms' usage counts (a few fixed names)
-                  "x-room-client": clientOf(request.headers.get("user-agent")),
+                  "x-room-client": mcpClient(request.headers),
                 },
               }) as IncomingRequest, env, ctx),
           });

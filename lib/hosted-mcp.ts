@@ -14,7 +14,7 @@
 // so the access checks (key, document, room, expiry, limits) are the API's own.
 
 import { MCP_VERSION } from "./version.ts";
-import { ROOM_ID, MEMBER_KEY, ROOM_ORIGIN, roomUrl } from "./room.ts";
+import { ROOM_ID, MEMBER_KEY, ROOM_ORIGIN, roomUrl, CLIENTS, clientOf, type Client } from "./room.ts";
 import { UNTRUSTED, ROOM_PROPS, ROOM_NOT_FOUND, MANAGE_DESCRIPTION, formatSend, formatReceive, formatStatus, formatManage, updatesHint } from "../mcp/src/room-format.js";
 
 
@@ -336,12 +336,28 @@ const CORS = {
   "access-control-allow-methods": "POST, OPTIONS",
   "access-control-allow-headers": "content-type, accept, mcp-protocol-version, mcp-session-id",
   "access-control-max-age": "86400",
+  "access-control-expose-headers": "mcp-session-id",
 };
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...CORS } });
 const ok = (id: unknown, result: unknown) => json({ jsonrpc: "2.0", id, result });
 const fail = (id: unknown, code: number, message: string, status = 200) =>
   json({ jsonrpc: "2.0", id: id ?? null, error: { code, message } }, status);
+
+/** The session id an app gets when it connects: its app group (clientOf), a dot, and 16 random bytes.
+ *  It's only a label: nothing is kept, and calls without it, or with an unknown one, work the same. */
+function sessionId(group: Client): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return `${group}.${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** Which app a call to the hosted server comes from, for the rooms' usage counts. Apps send back the session
+ *  id they got when they connected, which names the group worked out from the name they gave then
+ *  (clientInfo); many apps' user agents name only their HTTP library. Without one: the user agent. */
+export function mcpClient(headers: Headers): Client {
+  const group = /^([a-z_]{1,20})\.[0-9a-f]{32}$/.exec(headers.get("mcp-session-id") ?? "")?.[1];
+  return group && (CLIENTS as readonly string[]).includes(group) ? (group as Client) : clientOf(headers.get("user-agent"));
+}
 
 export async function handleMcp(request: Request, deps: Deps): Promise<Response> {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
@@ -369,13 +385,16 @@ export async function handleMcp(request: Request, deps: Deps): Promise<Response>
   switch (method) {
     case "initialize": {
       const asked = String(params.protocolVersion ?? "");
-      return ok(id, {
+      const name = String((params.clientInfo as { name?: unknown } | undefined)?.name ?? "").slice(0, 100);
+      const res = ok(id, {
         protocolVersion: PROTOCOLS.has(asked) ? asked : PROTOCOL,
         capabilities: { tools: { listChanged: false } },
         serverInfo: SERVER_INFO,
         // D3: the app says who it is here (clientInfo), so say how it can hear about new room messages
-        instructions: `${INSTRUCTIONS}\n\nNew room messages in this app: ${updatesHint(String((params.clientInfo as { name?: unknown } | undefined)?.name ?? ""), "<your room link>", MCP_VERSION, { canWait: true })}`,
+        instructions: `${INSTRUCTIONS}\n\nNew room messages in this app: ${updatesHint(name, "<your room link>", MCP_VERSION, { canWait: true })}`,
       });
+      res.headers.set("mcp-session-id", sessionId(clientOf(`${name} ${request.headers.get("user-agent") ?? ""}`)));
+      return res;
     }
     case "ping":
       return ok(id, {});

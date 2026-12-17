@@ -26,7 +26,7 @@ test("stats include the agent rooms' usage counts, grouped", async () => {
     throttled_calls: 0,
     conversations: 0,
     replies: 0,
-    calls_by_app: { claude: 0, claude_code: 0, chatgpt: 4, codex: 0, cursor: 0, vscode: 0, antigravity: 2, gemini: 0, other: 0 },
+    calls_by_app: { claude: 0, claude_code: 0, chatgpt: 4, codex: 0, cursor: 0, vscode: 0, antigravity: 2, gemini: 0, windsurf: 0, copilot: 0, cline: 0, zed: 0, goose: 0, opencode: 0, crush: 0, amp: 0, amazon_q: 0, other: 0 },
   });
 });
 
