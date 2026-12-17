@@ -4,6 +4,12 @@ import reactHooks from "eslint-plugin-react-hooks";
 import astro from "eslint-plugin-astro";
 import globals from "globals";
 
+const PROMISE_RULES = {
+  "@typescript-eslint/no-floating-promises": "error",
+  "@typescript-eslint/no-misused-promises": "error",
+  "@typescript-eslint/await-thenable": "error",
+};
+
 export default [
   {
     ignores: [
@@ -52,5 +58,20 @@ export default [
   {
     files: ["worker/**/*.ts", "src/worker.ts"],
     languageOptions: { globals: globals.worker },
+  },
+  {
+    // Code that waits on the database from inside a Durable Object, or decides what such code does.
+    // A promise nobody awaits there runs after the request has answered: its error is lost, and it
+    // can write to a room that has since closed. These rules need types, so they run on these files only.
+    files: ["lib/room*.ts", "lib/commit.ts"],
+    ignores: ["**/*.test.ts"],
+    languageOptions: { parserOptions: { project: "./tsconfig.json", tsconfigRootDir: import.meta.dirname } },
+    rules: PROMISE_RULES,
+  },
+  {
+    // the Durable Objects and the Worker entry have their own TypeScript project (tsconfig.worker.json)
+    files: ["worker/**/*.ts", "src/worker.ts"],
+    languageOptions: { parserOptions: { project: "./tsconfig.worker.json", tsconfigRootDir: import.meta.dirname } },
+    rules: PROMISE_RULES,
   },
 ];

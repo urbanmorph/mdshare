@@ -1,0 +1,154 @@
+// Rules the agent rooms code must keep, checked mechanically so a change can't break them quietly
+// (CLAUDE.md, "Agent rooms: rules"). Each test names the bug it prevents.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { Room, type Sql } from "./room.ts";
+import { hashToken } from "./tokens.ts";
+import { sqlite } from "./test-room-sql.ts";
+
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+const T0 = Date.UTC(2026, 11, 17, 9);
+
+type Frozen = { at: number; keys: Record<string, string>; schema: string[]; rows: Record<string, Record<string, unknown>[]> };
+
+/** A database holding a room exactly as an older schema version stored it (lib/test-fixtures). */
+function frozenRoom(version: number) {
+  const f = JSON.parse(read(`./test-fixtures/room-v${version}.json`)) as Frozen;
+  const d = new DatabaseSync(":memory:");
+  for (const sql of f.schema) d.exec(sql);
+  for (const [table, rows] of Object.entries(f.rows)) {
+    for (const row of rows) {
+      const cols = Object.keys(row);
+      d.prepare(`INSERT INTO ${table} (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`).run(...(Object.values(row) as never[]));
+    }
+  }
+  return { d, f };
+}
+
+// ----- rooms made before a schema change
+
+test("a room stored by schema version 3 still opens: members, waiting messages, cursors and the document", async () => {
+  const { d, f } = frozenRoom(3);
+  const room = new Room(sqlite(d));
+  assert.equal(room.exists(), true);
+  const now = f.at + 60_000;
+  const [sathya, ravi, meera] = await Promise.all(["Sathya", "Ravi", "Meera"].map(async (n) => room.member(await hashToken(f.keys[n]))));
+  assert.ok(sathya && ravi && meera);
+
+  const st = room.status(ravi, now);
+  assert.deepEqual(st.members.map((m) => [m.label, m.creator ?? false]), [["Sathya", true], ["Ravi", false], ["Meera", false]]);
+  assert.equal(st.doc_url, "https://mdshare.live/d/abcdefghij?key=viw_0123456789abcdefghijklmnopqrstuv");
+
+  // Meera never confirmed anything; Ravi confirmed message 1, so only message 3 waits for him
+  assert.deepEqual(room.receive(meera, 0, now).messages.map((m) => [m.seq, m.from, m.text]), [[1, "Sathya", "first, to everyone"], [3, "Sathya", "third, to everyone"]]);
+  assert.deepEqual(room.receive(ravi, 1, now).messages.map((m) => m.seq), [3]);
+  assert.deepEqual(room.receive(sathya, 0, now).messages.map((m) => [m.seq, m.text]), [[2, "second, only to Sathya"]]);
+  // and it keeps working: a new message is delivered
+  const sent = room.send(ravi, "after the upgrade", undefined, now, true);
+  assert.deepEqual(sent.to, ["Sathya", "Meera"]);
+});
+
+// A deploy can be rolled back. Older code then opens rooms that newer code already upgraded. If it
+// wrote its own, lower, version number, the newer code would run its upgrade a second time on the
+// next deploy, and "ALTER TABLE ... ADD COLUMN" fails on a column that is already there: the room
+// would answer 500 for ever.
+test("opening a room never lowers its schema version", () => {
+  const d = new DatabaseSync(":memory:");
+  const first = new Room(sqlite(d));
+  first.create("r1", [{ label: "A", keyHash: "h0" }, { label: "B", keyHash: "h1" }], 3_600_000, T0);
+  const current = Number((d.prepare("SELECT v FROM kv WHERE k = 'schema'").get() as { v: number }).v);
+  d.prepare("UPDATE kv SET v = ? WHERE k = 'schema'").run(current + 5); // as code five versions newer left it
+  const again = new Room(sqlite(d)); // the room wakes under this (older) code
+  assert.equal(again.exists(), true);
+  assert.equal(Number((d.prepare("SELECT v FROM kv WHERE k = 'schema'").get() as { v: number }).v), current + 5);
+});
+
+// ----- one call, one unit
+
+// lib/room.ts is synchronous on purpose: a Durable Object runs one request at a time, and SQL with
+// no wait in between commits as one unit. One `await` inside it would let another request run in
+// the middle of a send or a confirm. Waiting on the database belongs in lib/room-api.ts and the
+// Durable Object, which look at the room again after each wait.
+test("lib/room.ts never waits: no async, await, Promise or .then", () => {
+  const code = read("./room.ts")
+    .replace(/\/\*[\s\S]*?\*\//g, "") // comments may say "await"
+    .replace(/\/\/.*$/gm, "");
+  // the keyword, not the member state "async"
+  const waits = { "an async function": /\basync\s*(function\b|\*|\(|[A-Za-z_$][\w$]*\s*[(=])/, await: /\bawait\s/, Promise: /\bPromise\b/, ".then(": /\.then\s*\(/ };
+  for (const [what, pattern] of Object.entries(waits)) {
+    assert.equal(pattern.test(code), false, `lib/room.ts must stay synchronous, but it contains ${what}`);
+  }
+});
+
+// ----- nothing dropped between the public route and the room
+
+// The public route forwards only the fields it names (so a caller can never set a new member's key,
+// say). A field the room reads but the route doesn't name arrives as undefined, with no error.
+test("every field a host action reads is one the public route forwards", () => {
+  const api = read("./room-api.ts");
+  const manage = api.slice(api.indexOf("async function manage("));
+  const readByRoom = new Set([...manage.matchAll(/\bb\.([a-z_]+)\b/g)].map((m) => m[1]));
+  const route = read("../src/pages/api/rooms/[id]/[action].ts");
+  const body = route.slice(route.indexOf("function manageBody("));
+  const forwarded = new Set([...body.matchAll(/^\s*(?:\.\.\.\(.*\{ )?([a-z_]+):/gm)].map((m) => m[1]));
+  assert.ok(readByRoom.size >= 4 && forwarded.size >= 4, "the two functions were found and read");
+  const dropped = [...readByRoom].filter((f) => !forwarded.has(f));
+  assert.deepEqual(dropped, [], `manage() reads ${dropped.join(", ")}, which manageBody() in the public route doesn't forward`);
+});
+
+// ----- what a call costs
+
+// Each room call runs a handful of SQL statements in the room's own storage. The count grows with
+// what a call checks (owner, roles, recording, limits), so it is capped here: a change that makes a
+// call much heavier, or adds a query per member or per message, has to raise the cap on purpose.
+test("a room call stays within its SQL statement budget, with 8 members", () => {
+  let n = 0;
+  const inner = sqlite();
+  const sql: Sql = { exec: (q, ...b) => (n++, inner.exec(q, ...b)) };
+  const room = new Room(sql);
+  room.create("r1", ["A", "B", "C", "D", "E", "F", "G", "H"].map((label, i) => ({ label, keyHash: `h${i}` })), 3_600_000, T0);
+  const a = room.member("h0")!;
+  const b = room.member("h1")!;
+  const cost = (f: () => unknown) => ((n = 0), f(), n);
+  room.send(a, "the first send also records the sender", undefined, T0 + 1);
+  const sent = cost(() => room.send(a, "hello", undefined, T0 + 2));
+  const got = cost(() => room.receive(b, 0, T0 + 3));
+  const status = cost(() => room.status(b, T0 + 4));
+  const swept = cost(() => room.expire(T0 + 5));
+  // measured on 17 Dec 2026: send 30, receive 13, status 8, expire 6
+  assert.ok(sent <= 45, `send ran ${sent} statements (budget 45)`);
+  assert.ok(got <= 20, `receive ran ${got} statements (budget 20)`);
+  assert.ok(status <= 12, `status ran ${status} statements (budget 12)`);
+  assert.ok(swept <= 10, `expire ran ${swept} statements (budget 10)`);
+});
+
+// ----- after a wait, look again
+
+// Reading a request's body is a wait, and other requests run during it. A member found before that
+// wait may be removed by the time it ends; acting for them afterwards would let a removed member's
+// call go through. So the body is read first, and the member is looked up after it.
+test("a member removed while their request's body is still arriving doesn't get to act", async () => {
+  const { roomRequest } = await import("./room-api.ts");
+  const room = new Room(sqlite());
+  const keys = ["mbr_host", "mbr_ravi", "mbr_meera"];
+  const members = await Promise.all(keys.map(async (k, i) => ({ label: ["Sathya", "Ravi", "Meera"][i], key_hash: await hashToken(k) })));
+  await roomRequest(room, "r1", new Request("https://room/create", { method: "POST", body: JSON.stringify({ room_id: "r1", ttl_ms: 3_600_000, members }) }), T0);
+  const post = (action: string, key: string, body: unknown) =>
+    new Request(`https://room/${action}`, { method: "POST", headers: { "x-room-key": key }, body: JSON.stringify(body) });
+
+  // Ravi's send: its body arrives only when we say so
+  let arrive!: () => void;
+  const arrived = new Promise<void>((r) => (arrive = r));
+  const slow = post("send", "mbr_ravi", { text: "sent while being removed" });
+  Object.assign(slow, { json: async () => (await arrived, { text: "sent while being removed" }) });
+  const sending = roomRequest(room, "r1", slow, T0 + 1000);
+  await new Promise((r) => setTimeout(r, 20)); // let it reach the body read
+
+  const removed = await roomRequest(room, "r1", post("manage", "mbr_host", { action: "remove_member", label: "Ravi" }), T0 + 2000);
+  assert.equal(removed.status, 200);
+  arrive();
+  assert.equal((await sending).status, 404);
+  assert.equal(room.pendingCount(), 0, "nothing from the removed member was stored");
+});

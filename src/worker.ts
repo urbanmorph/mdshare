@@ -10,6 +10,10 @@ import { MCP_VERSION } from "../lib/version";
 import { runCleanup } from "../lib/cleanup";
 
 type IncomingRequest = Parameters<ExportedHandlerFetchHandler>[0];
+// Astro's handler names the same runtime Request through the package's module types, which TypeScript
+// treats as a different type from the global one: say so once, here (types only, nothing at run time).
+type AstroRequest = Parameters<typeof handle>[2];
+const forAstro = (r: IncomingRequest) => r as unknown as AstroRequest;
 
 // Re-export the Durable Object class
 import { DocumentWebSocket } from "../worker/document-ws";
@@ -50,7 +54,7 @@ export function createExports(manifest: SSRManifest) {
             // generous: claude.ai and ChatGPT connectors call from shared IPs, so one IP is many people
             allow: () => checkRateLimit(ip, "mcp", { max: 300, windowSec: 60 }).allowed,
             callApi: (path, init) =>
-              handle(manifest, app, new Request(new URL(path, url.origin), {
+              handle(manifest, app, forAstro(new Request(new URL(path, url.origin), {
                 method: init?.method ?? "GET",
                 body: init?.body,
                 headers: {
@@ -61,7 +65,7 @@ export function createExports(manifest: SSRManifest) {
                   // which app the agent runs in, for the rooms' usage counts (a few fixed names)
                   "x-room-client": mcpClient(request.headers),
                 },
-              }) as IncomingRequest, env, ctx),
+              }) as IncomingRequest), env, ctx),
           });
         }
 
@@ -152,7 +156,7 @@ export function createExports(manifest: SSRManifest) {
         // Everything else goes through Astro
         let response: Response;
         try {
-          response = await handle(manifest, app, request, env, ctx);
+          response = await handle(manifest, app, forAstro(request), env, ctx);
         } catch (err) {
           console.error("Astro handler failed", {
             url: logUrl(request.url),

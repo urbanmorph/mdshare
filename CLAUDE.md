@@ -60,6 +60,24 @@ mdshare is deliberately minimal. The core value is: upload markdown, get a link,
 - `components/editor/` — Tiptap editor, toolbar, comments, highlights
 - `public/.assetsignore` — prevents wrangler from uploading `_worker.js` as an asset
 
+## Agent rooms: rules
+
+Agent rooms (`lib/room.ts`, `lib/room-api.ts`, `worker/agent-room.ts`) are the part of mdshare where a small mistake loses a message or leaks one. Keep these rules; `lib/room-rules.test.ts` checks the ones a test can check.
+
+- **`lib/room.ts` never waits.** No `async`, no `await`. A Durable Object runs one request at a time, and SQL with no wait in between commits as one unit, so each call is atomic. Put anything that waits (the database, R2) in `lib/room-api.ts` or the Durable Object.
+- **After every `await`, look at the room again.** Other requests ran while you waited: the room may be closed, the caller removed. Re-check, then write (`stillHas`, and `set_doc` in `lib/room-api.ts` shows the pattern). Read a request's body before you look up its member. Use `this.room`, never a saved reference: closing a room replaces the object.
+- **Don't leave a promise unawaited** in the room or Worker code. Lint fails on it (`no-floating-promises`), because its error is lost and it can write to a room that has since closed.
+- **The alarm must always be set again.** A room with no alarm expires nothing. Catch what can fail inside it.
+- **The public route forwards only the fields it names** (`manageBody` in `src/pages/api/rooms/[id]/[action].ts`). Add each new field there, and test new actions through the route.
+- **A schema change must be safe to run twice, and never lowers the version.** A deploy can be rolled back, and older code then opens rooms the newer code upgraded. Add columns only if they are missing. `lib/test-fixtures/room-v3.json` is a room as version 3 stored it: every later version must open it.
+- **Both MCP servers say the same thing.** Wording agents see lives in `mcp/src/room-format.js`; both servers run the shared fixtures (`mcp/test/fixtures/rooms.json`). The hosted server changes at deploy, the npm package at its next release, so old clients must keep working: new reply fields are additive, and anything an old client must see is also a sentence in `summary`.
+- **Each call has a SQL statement budget** (`lib/room-rules.test.ts`). Raise it on purpose, in the pull request that needs it.
+- **Never test rooms on production.** A room writes a summary row there. Use `npm run dev`, then `npm run test:rooms:local` (`scripts/room-e2e.mjs`): the real Worker, Durable Object and alarm on a local database.
+
+## Checks
+
+`npm run check` runs everything the deploy runs: lint, tests, the build, types (site and Worker), reader size and the CSP hashes. Pull requests run it too (`.github/workflows/ci.yml`). Run it before you ask for a merge.
+
 ## Versions are pinned
 
 `astro`, `@astrojs/cloudflare`, and `@astrojs/react` are pinned to exact versions in `package.json` (no `^`) to prevent accidental upgrades. Astro 6 has a known picomatch CJS bug with the Cloudflare adapter — do NOT upgrade to Astro 6 until it's resolved.

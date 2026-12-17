@@ -1,0 +1,212 @@
+{
+  "about": "A room exactly as schema version 3 stored it (17 Dec 2026, before owners, events, tasks and recording). Frozen: never regenerate it with newer code. Tests load it to prove that rooms made before a schema change still open, and upgrade correctly.",
+  "at": 1797498000000,
+  "keys": {
+    "Sathya": "mbr_v3_sathya",
+    "Ravi": "mbr_v3_ravi",
+    "Meera": "mbr_v3_meera"
+  },
+  "schema": [
+    "CREATE TABLE kv (k TEXT PRIMARY KEY, v) WITHOUT ROWID",
+    "CREATE TABLE meta (id INTEGER PRIMARY KEY CHECK (id = 1), room_id TEXT NOT NULL, ttl_ms INTEGER NOT NULL, created_at INTEGER NOT NULL)",
+    "CREATE TABLE members (idx INTEGER PRIMARY KEY, label TEXT NOT NULL UNIQUE COLLATE NOCASE, key_hash TEXT NOT NULL UNIQUE, last_seen INTEGER)",
+    "CREATE TABLE messages (seq INTEGER PRIMARY KEY AUTOINCREMENT, sender INTEGER NOT NULL, sender_label TEXT, body TEXT NOT NULL, at INTEGER NOT NULL, file TEXT)",
+    "CREATE INDEX messages_at ON messages (at)",
+    "CREATE TABLE pending (member INTEGER NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY (member, seq)) WITHOUT ROWID",
+    "CREATE INDEX pending_seq ON pending (seq)",
+    "CREATE TABLE notices (sender INTEGER NOT NULL, seq INTEGER NOT NULL, unread_by TEXT NOT NULL, PRIMARY KEY (sender, seq)) WITHOUT ROWID",
+    "CREATE TABLE files (id TEXT PRIMARY KEY, sender INTEGER NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, note TEXT, seq INTEGER, at INTEGER NOT NULL)",
+    "CREATE TABLE file_waiting (member INTEGER NOT NULL, file TEXT NOT NULL, PRIMARY KEY (member, file)) WITHOUT ROWID"
+  ],
+  "rows": {
+    "file_waiting": [],
+    "files": [],
+    "kv": [
+      {
+        "k": "agent_run",
+        "v": 2
+      },
+      {
+        "k": "app:0",
+        "v": "claude_code@1797498001000"
+      },
+      {
+        "k": "app:1",
+        "v": "chatgpt@1797498002000"
+      },
+      {
+        "k": "apps:0",
+        "v": "claude_code"
+      },
+      {
+        "k": "apps:1",
+        "v": "chatgpt"
+      },
+      {
+        "k": "doc_url",
+        "v": "https://mdshare.live/d/abcdefghij?key=viw_0123456789abcdefghijklmnopqrstuv"
+      },
+      {
+        "k": "first_msg_at",
+        "v": 1797498001000
+      },
+      {
+        "k": "handed:1",
+        "v": 1
+      },
+      {
+        "k": "last_msg_at",
+        "v": 1797498005000
+      },
+      {
+        "k": "last_sender",
+        "v": 0
+      },
+      {
+        "k": "max_bytes",
+        "v": 22
+      },
+      {
+        "k": "next_idx",
+        "v": 3
+      },
+      {
+        "k": "schema",
+        "v": 3
+      },
+      {
+        "k": "senders",
+        "v": "0,1"
+      },
+      {
+        "k": "stat:room_messages_sent",
+        "v": 3
+      },
+      {
+        "k": "stat:rooms_active",
+        "v": 1
+      },
+      {
+        "k": "stats_since",
+        "v": 1797498001000
+      },
+      {
+        "k": "sum:app:chatgpt",
+        "v": 1
+      },
+      {
+        "k": "sum:app:claude_code",
+        "v": 1
+      },
+      {
+        "k": "sum:members_added",
+        "v": 3
+      },
+      {
+        "k": "sum:members_used",
+        "v": 2
+      },
+      {
+        "k": "sum:replies",
+        "v": 2
+      },
+      {
+        "k": "sum:reply_ms",
+        "v": 4000
+      },
+      {
+        "k": "sum:room_messages_sent",
+        "v": 3
+      },
+      {
+        "k": "sum:rooms_active",
+        "v": 1
+      },
+      {
+        "k": "sum:turns",
+        "v": 3
+      },
+      {
+        "k": "summary_id",
+        "v": "00000000-0000-4000-8000-000000000003"
+      },
+      {
+        "k": "summary_senders",
+        "v": "0,1"
+      }
+    ],
+    "members": [
+      {
+        "idx": 0,
+        "label": "Sathya",
+        "key_hash": "44e6e1d2c10de7b3a0eeb63c339149edb8f3215f7d39ffc9711f595dd05a612a",
+        "last_seen": 1797498005000
+      },
+      {
+        "idx": 1,
+        "label": "Ravi",
+        "key_hash": "f1550a6a0f327dcd8a000a6dafe78af9323d91b85e1101c76501882ca57a98fd",
+        "last_seen": 1797498004000
+      },
+      {
+        "idx": 2,
+        "label": "Meera",
+        "key_hash": "b6fe43c6793b302eb4441b0852a825aefbd76dad33e625e784c509a11f4cf2c8",
+        "last_seen": null
+      }
+    ],
+    "messages": [
+      {
+        "seq": 1,
+        "sender": 0,
+        "sender_label": "Sathya",
+        "body": "first, to everyone",
+        "at": 1797498001000,
+        "file": null
+      },
+      {
+        "seq": 2,
+        "sender": 1,
+        "sender_label": "Ravi",
+        "body": "second, only to Sathya",
+        "at": 1797498004000,
+        "file": null
+      },
+      {
+        "seq": 3,
+        "sender": 0,
+        "sender_label": "Sathya",
+        "body": "third, to everyone",
+        "at": 1797498005000,
+        "file": null
+      }
+    ],
+    "meta": [
+      {
+        "id": 1,
+        "room_id": "v3room",
+        "ttl_ms": 86400000,
+        "created_at": 1797498000000
+      }
+    ],
+    "notices": [],
+    "pending": [
+      {
+        "member": 2,
+        "seq": 1
+      },
+      {
+        "member": 0,
+        "seq": 2
+      },
+      {
+        "member": 1,
+        "seq": 3
+      },
+      {
+        "member": 2,
+        "seq": 3
+      }
+    ]
+  }
+}
