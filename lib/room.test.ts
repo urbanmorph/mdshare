@@ -338,6 +338,31 @@ test("clientOf groups user agents into a few fixed names", () => {
   assert.equal(clientOf("mdshare-mcp/1.8.4 (gemini-cli-mcp-client)"), "gemini");
 });
 
+test("clientOf knows the other apps that run MCP servers, by the names they report", () => {
+  // captured here (17 Dec 2026): opencode 1.19.6 and Crush 1.0.0, user agent and clientInfo name
+  assert.equal(clientOf("opencode/1.19.6"), "opencode");
+  assert.equal(clientOf("mdshare-mcp/1.8.8 (opencode)"), "opencode");
+  assert.equal(clientOf("mdshare-mcp/1.8.8 (crush)"), "crush");
+  assert.equal(clientOf("Go-http-client/1.1"), "other", "Crush's user agent names only its HTTP library");
+  // clientInfo names from the public index (github.com/apify/mcp-client-capabilities)
+  for (const [name, group] of [
+    ["Windsurf", "windsurf"], ["windsurf-client", "windsurf"],
+    ["Cline", "cline"], ["Roo-Code", "cline"], ["Kilo-Code", "cline"],
+    ["JetBrains-IU-copilot-intellij", "copilot"], ["Xcode-copilot-xcode", "copilot"], ["github-copilot-developer", "copilot"],
+    ["Zed", "zed"], ["goose", "goose"], ["Q-DEV-CLI", "amazon_q"], ["amp-mcp-client", "amp"],
+  ] as const) assert.equal(clientOf(`mdshare-mcp/1.8.8 (${name})`), group, name);
+  // short names match whole words only
+  assert.equal(clientOf("Mozilla/5.0 (optimized; authorized)"), "other");
+  assert.equal(clientOf("mdshare-mcp/1.8.8 (champ-client)"), "other");
+});
+
+test("each group's own name maps back to it (the hosted server passes the group on to the room API)", () => {
+  for (const c of CLIENTS) {
+    assert.equal(clientOf(c), c, c);
+    assert.equal(clientOf(`${c} mdshare-hosted-mcp/1.8.8`), c, `${c}, with the hosted server's user agent`);
+  }
+});
+
 test("the invite includes the room's document when there is one", () => {
   assert.ok(roomInvite("Ravi", "Sathya", "u", DOC).includes(DOC));
   assert.ok(!roomInvite("Ravi", "Sathya", "u").includes("document"));

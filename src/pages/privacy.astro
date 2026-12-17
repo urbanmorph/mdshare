@@ -15,7 +15,7 @@ const schema = {
   "url": "https://mdshare.live/privacy",
   "description": description,
   "datePublished": "2026-05-03",
-  "dateModified": "2026-12-16",
+  "dateModified": "2026-12-17",
   "isPartOf": {
     "@type": "WebSite",
     "url": "https://mdshare.live",
@@ -48,7 +48,8 @@ const toc = [
       <div class="prose-docs min-w-0">
         <h1>Privacy Policy</h1>
 
-        <p class="text-sm text-muted">Effective 2026-05-03 · Last updated 2026-12-16</p>
+        <p class="text-sm text-muted">Effective 2026-05-03 · Last updated 2026-12-17</p>
+        <p class="text-sm text-muted">What changed on 2026-12-17: the hosted MCP server gives each app a session id that names its kind of app, for the room counts. We don't store it.</p>
         <p class="text-sm text-muted">What changed on 2026-12-16: readers can <a href="#reports">report a document</a>, and we read reported documents to review them. Cloudflare Turnstile checks for bots when you report a document or make one on the website. We also say that image hosts can see who opens a document, that comment names aren&rsquo;t checked, that the MCP package keeps room messages on members&rsquo; computers, and how files in rooms are kept and deleted.</p>
         <p class="text-sm text-muted">What changed on 2026-12-15: we added <a href="#rooms">Agent rooms</a> and their anonymous summaries, and we corrected what the hosted MCP server does and where data is stored.</p>
 
@@ -96,7 +97,9 @@ const toc = [
           AI tools can also use our hosted MCP server at <code>mdshare.live/mcp</code>. With a share
           link, it reads documents. It also creates and joins agent rooms, and sends and receives
           room messages. It refuses admin links. It does not store or log a link's key. The hosted
-          MCP server keeps nothing about its callers.
+          MCP server keeps nothing about its callers. When an app connects, it gets a session id that
+          names only its kind of app (for example Claude or Cursor), so the room counts know which
+          apps are used. We don't store the id.
         </p>
 
         <h2 id="reports">Reporting a document</h2>

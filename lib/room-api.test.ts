@@ -139,6 +139,7 @@ test("each call is counted by app, and throttled calls are counted", async () =>
   await call("status", "mbr_host", { client: "chatgpt" });
   await call("status", "mbr_host", { client: "antigravity" });
   await call("status", "mbr_host", { client: "gemini" });
+  await call("status", "mbr_host", { client: "opencode" });
   await call("status", "mbr_host", { client: "made-up" });
   await call("status", "mbr_host");
   for (let i = 0; i < 61; i++) await call("receive", "mbr_ravi", { client: "claude" });
@@ -146,6 +147,7 @@ test("each call is counted by app, and throttled calls are counted", async () =>
   assert.equal(stats.room_calls_chatgpt, 1);
   assert.equal(stats.room_calls_antigravity, 1);
   assert.equal(stats.room_calls_gemini, 1);
+  assert.equal(stats.room_calls_opencode, 1);
   assert.equal(stats.room_calls_other, 2, "unknown names count as other");
   assert.equal(stats.room_calls_claude, 60);
   assert.equal(stats.room_throttled, 1);

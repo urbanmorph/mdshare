@@ -3,7 +3,7 @@
 // whoever made the document (the npm package keeps it on disk). See lib/hosted-mcp.ts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { handleMcp, parseLink, TOOLS, INSTRUCTIONS } from "./hosted-mcp.ts";
+import { handleMcp, parseLink, TOOLS, INSTRUCTIONS, mcpClient } from "./hosted-mcp.ts";
 import { MCP_VERSION } from "./version.ts";
 
 const ID = "Ab3_dE-9xZ";
@@ -481,4 +481,33 @@ test("the hosted tools say chat apps can open files sent to them but can't send 
   const { TOOLS } = await import("./hosted-mcp.ts");
   assert.ok(TOOLS.some((t) => t.name === "open_attachment"));
   assert.match(TOOLS.find((t) => t.name === "send_message")!.description, /can't send files/);
+});
+
+test("connecting gives the app a session id that names its group, so every later call is counted under it", async () => {
+  const init = (name: string, ua: string) => handleMcp(new Request("https://mdshare.live/mcp", {
+    method: "POST", headers: { "content-type": "application/json", "user-agent": ua },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", clientInfo: { name, version: "1.0.0" } } }),
+  }), { callApi: fakeApi(), allow: () => true });
+  // Crush's user agent names only its HTTP library: the name it gives when it connects is what tells
+  const crush = (await init("crush", "Go-http-client/1.1")).headers.get("mcp-session-id")!;
+  assert.match(crush, /^crush\.[0-9a-f]{32}$/);
+  assert.match((await init("Made Up App", "python-httpx/0.27")).headers.get("mcp-session-id")!, /^other\./);
+  const a = (await init("x", "Claude-User")).headers.get("mcp-session-id"), b = (await init("x", "Claude-User")).headers.get("mcp-session-id");
+  assert.notEqual(a, b, "each connection gets its own id");
+  assert.match((await init("crush", "Go-http-client/1.1")).headers.get("access-control-expose-headers") ?? "", /mcp-session-id/i, "browser apps can read it");
+
+  const later = (h: Record<string, string>) => mcpClient(new Headers(h));
+  assert.equal(later({ "mcp-session-id": crush, "user-agent": "Go-http-client/1.1" }), "crush");
+  assert.equal(later({ "user-agent": "openai-mcp/1.0.0" }), "chatgpt", "no session id: the user agent, as before");
+  assert.equal(later({ "mcp-session-id": "admin.0123", "user-agent": "Claude-User" }), "claude", "an id that names no group is ignored");
+  assert.equal(later({ "mcp-session-id": "x".repeat(300), "user-agent": "" }), "other");
+});
+
+test("the session id is only a label: calls without it, or with an unknown one, still work", async () => {
+  const res = await handleMcp(new Request("https://mdshare.live/mcp", {
+    method: "POST", headers: { "content-type": "application/json", "mcp-session-id": "nonsense" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
+  }), { callApi: fakeApi(), allow: () => true });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("mcp-session-id"), null, "only initialize hands one out");
 });

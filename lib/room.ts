@@ -54,6 +54,15 @@ export const ROOM_STATS = [
   "room_calls_vscode",
   "room_calls_antigravity",
   "room_calls_gemini",
+  "room_calls_windsurf",
+  "room_calls_copilot",
+  "room_calls_cline",
+  "room_calls_zed",
+  "room_calls_goose",
+  "room_calls_opencode",
+  "room_calls_crush",
+  "room_calls_amp",
+  "room_calls_amazon_q",
   "room_calls_other",
 ] as const;
 export type RoomStat = (typeof ROOM_STATS)[number];
@@ -93,7 +102,10 @@ export function fileLine(f: { name: string; size: number }): string {
   return `File: ${f.name} (${size}). Get it with save_attachment (mdshare-mcp 1.8.8 or later) or open_attachment (mdshare.live/mcp).`;
 }
 /** The app groups room calls are counted under (clientOf), one room_calls_<name> stat each. */
-export const CLIENTS = ["claude", "claude_code", "chatgpt", "codex", "cursor", "vscode", "antigravity", "gemini", "other"] as const;
+export const CLIENTS = [
+  "claude", "claude_code", "chatgpt", "codex", "cursor", "vscode", "antigravity", "gemini",
+  "windsurf", "copilot", "cline", "zed", "goose", "opencode", "crush", "amp", "amazon_q", "other",
+] as const;
 export type Client = (typeof CLIENTS)[number];
 const APP_NAMES: Record<Client, string> = {
   claude: "Claude",
@@ -104,20 +116,41 @@ const APP_NAMES: Record<Client, string> = {
   vscode: "VS Code",
   antigravity: "Antigravity",
   gemini: "Gemini",
+  windsurf: "Windsurf",
+  copilot: "GitHub Copilot",
+  cline: "Cline",
+  zed: "Zed",
+  goose: "Goose",
+  opencode: "opencode",
+  crush: "Crush",
+  amp: "Amp",
+  amazon_q: "Amazon Q",
   other: "another app",
 };
 
-/** Which app a request came from, by its user agent, in a few fixed groups (so no free text is stored). */
+/** Which app a request came from, by its user agent or the name it reports (clientInfo), in a few fixed
+ *  groups, so no free text is stored. Names: github.com/apify/mcp-client-capabilities, and our own tests.
+ *  Each group's own name maps back to it: the hosted server passes the group on to the room API. */
 export function clientOf(userAgent: string | null): Client {
   const ua = (userAgent ?? "").toLowerCase();
+  const word = (w: string) => new RegExp(`(^|[^a-z0-9])${w}($|[^a-z0-9])`).test(ua); // for short names
   if (ua.includes("codex")) return "codex";
   if (ua.includes("chatgpt") || ua.includes("openai")) return "chatgpt";
   if (ua.includes("cursor")) return "cursor"; // before vscode: Cursor's own name can say "cursor-vscode"
-  if (ua.includes("visual studio code") || ua.includes("vscode")) return "vscode";
+  if (ua.includes("windsurf")) return "windsurf"; // before vscode: it's built on VS Code too
+  if (word("cline") || ua.includes("roo-code") || ua.includes("kilo-code")) return "cline"; // Cline and its forks
+  if (ua.includes("visual studio code") || ua.includes("vscode")) return "vscode"; // Copilot in VS Code too
+  if (ua.includes("copilot")) return "copilot"; // in JetBrains, Xcode and the command line
   if (ua.includes("antigravity")) return "antigravity"; // before gemini: Antigravity runs Gemini models
   if (ua.includes("gemini")) return "gemini";
-  if (ua.includes("claude-code") || ua.includes("claude code")) return "claude_code"; // the CLI, apart from claude.ai and Desktop
+  if (ua.includes("claude-code") || ua.includes("claude code") || ua.includes("claude_code")) return "claude_code"; // the CLI, apart from claude.ai and Desktop
   if (ua.includes("claude") || ua.includes("anthropic")) return "claude";
+  if (ua.includes("opencode")) return "opencode";
+  if (ua.includes("q-dev-cli") || ua.includes("amazon_q") || ua.includes("amazon q")) return "amazon_q";
+  if (word("zed")) return "zed";
+  if (word("goose")) return "goose";
+  if (word("crush")) return "crush";
+  if (word("amp")) return "amp";
   return "other";
 }
 
