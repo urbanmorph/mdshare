@@ -7,37 +7,73 @@ import { faqJsonLd, type Faq } from "../../lib/faq";
 
 export const prerender = true;
 
-const title = "Convert PDF, DOCX or web pages to markdown and share: mdshare";
-const description = "Pipe markitdown, pandoc, Docling, Marker, Firecrawl, or Jina Reader output straight into a shareable link. PDF, DOCX, HTML, URL → markdown → mdshare.live. One command, no login.";
+const title = "Convert PDF, Word or a web page to markdown, then share a link | mdshare";
+const description = "Tested one-line recipes for markitdown, pandoc, Docling, Marker and Jina Reader: convert a file or web page to markdown and get a link people can comment on.";
+
+// Each recipe was run on lastRun with that version: the converter, then the upload to a local copy of mdshare.
+// Run them again before changing a command, and update lastRun and version.
+const UPLOAD = "npx -y mdshare-mcp upload";
+const recipes = [
+  {
+    id: "markitdown", name: "markitdown", what: "Word, Excel, PowerPoint, HTML and simple PDFs",
+    url: "https://github.com/microsoft/markitdown", install: 'pip install "markitdown[all]"',
+    cmd: `markitdown report.docx | ${UPLOAD} -`, version: "markitdown 0.1.10", lastRun: "2026-12-17",
+    note: "On PDFs with two columns, such as papers, it can run words together: use Docling or Marker for those.",
+  },
+  {
+    id: "pandoc", name: "pandoc", what: "Word, HTML, LaTeX, EPUB, org-mode and more",
+    url: "https://pandoc.org", install: "brew install pandoc",
+    cmd: `pandoc notes.docx -t gfm | ${UPLOAD} -`, version: "pandoc 3.13", lastRun: "2026-12-17",
+    note: "Use -t gfm, so tables come out as markdown tables.",
+  },
+  {
+    id: "docling", name: "Docling", what: "PDFs with tables and layout",
+    url: "https://github.com/docling-project/docling", install: "pip install docling",
+    cmd: `docling paper.pdf --to md --output out\n${UPLOAD} out/paper.md --title "Paper"`, version: "Docling 2.159.1", lastRun: "2026-12-17",
+    note: "Pictures in the PDF don't show: mdshare shows only images that are already online.",
+  },
+  {
+    id: "marker", name: "Marker", what: "PDFs, good with equations",
+    url: "https://github.com/datalab-to/marker", install: "pip install marker-pdf",
+    cmd: `marker_single paper.pdf --output_dir out\n${UPLOAD} out/paper/paper.md --title "Paper"`, version: "marker-pdf 2.2.1", lastRun: "2026-12-17",
+    note: "The first run downloads its models, which takes a few minutes. Pictures don't show, as with Docling.",
+  },
+  {
+    id: "jina-reader", name: "Jina Reader", what: "Any web page",
+    url: "https://jina.ai/reader", install: "nothing: it's a web service",
+    cmd: `curl -s https://r.jina.ai/https://example.com \\\n  | ${UPLOAD} - --title "Example"`, version: "r.jina.ai", lastRun: "2026-12-17",
+    note: "Images in the page stay links to the original site, so they show.",
+  },
+];
 
 const faqs: Faq[] = [
   {
-    q: "How do I share markitdown output online?",
-    a: "Pipe markitdown's stdout into <code>curl</code> against <code>mdshare.live/api/documents</code>. The response is JSON with a <code>share_url</code> field. <a href=\"#markitdown\">Full one-liner above</a>.",
+    q: "What do the recipes print?",
+    a: "A comment link to share. The admin link stays on your machine; <code>npx -y mdshare-mcp ls</code> lists your documents. Add <code>--permission view</code> or <code>edit</code> for another kind of link.",
   },
   {
-    q: "How do I share pandoc output as a link?",
-    a: "Same pattern as markitdown: pipe pandoc's output into the same endpoint. GitHub-flavored markdown (<code>-t gfm</code>) round-trips most cleanly. <a href=\"#pandoc\">Full example above</a>.",
+    q: "Where does the document's title come from?",
+    a: "From its first <code># heading</code>. <code>--title</code> is used only when there is none, as with the output of Docling, Marker and Jina Reader.",
   },
   {
-    q: "Does mdshare convert PDF or DOCX?",
-    a: "No, by design. Use markitdown or pandoc upstream. mdshare is the sharing layer; it accepts markdown only. This keeps the service tiny, fast, and free.",
+    q: "Does mdshare convert PDF or Word files itself?",
+    a: "No. Use a converter first: mdshare shares markdown. That keeps it small, fast and free.",
   },
   {
-    q: "Can my AI agent do the convert-and-share in one step?",
-    a: "Yes. Install <code>npx -y mdshare-mcp@latest</code> once and your agent can call <code>upload_markdown</code> with a <code>file_path</code> argument, so the markdown never enters the conversation context. <a href=\"#ai\">Full setup above</a>.",
+    q: "Can my AI agent convert and share in one step?",
+    a: "Yes. With the mdshare MCP server installed, your agent runs the converter, then calls <code>upload_markdown</code> with <code>file_path</code>, so the markdown never enters the conversation. <a href=\"#ai\">Setup below</a>.",
   },
   {
-    q: "What about images and other binaries?",
-    a: "mdshare stores markdown text only. An image shows only if it is online at an <code>https</code> address. Local, <code>data:</code> and <code>http:</code> images show a box that says \"Image not shown\", and the API response includes an <code>image_note</code>. If your converter extracts images, put them online (for example on GitHub or S3) and link to their <code>https</code> addresses. Or remove the images before you upload.",
+    q: "Why are my pictures missing?",
+    a: "mdshare stores text, not image files. A picture shows only if it's online at an <code>https</code> address; others show a box that says \"Image not shown\". Put them online and link to them, or remove them before you upload.",
   },
   {
     q: "How long does the link last?",
-    a: "90 days by default. From the admin link (or the MCP server's <code>set_expiry</code>) you can move the expiry to any date up to a year out. mdshare is built for sharing, not archival.",
+    a: "90 days by default. From the admin link, or <code>set_expiry</code> in the MCP server, you can move the expiry to any date up to a year away.",
   },
   {
-    q: "Can I edit after uploading?",
-    a: "Yes. The create response includes an <code>admin_url</code> for editing in the browser, plus an <code>edit_key</code> if you want to PUT or PATCH from your script. Re-running markitdown and pushing a PATCH is a common loop for documents that change underneath you.",
+    q: "Can I update the document after converting again?",
+    a: "Yes: <code>npx -y mdshare-mcp update &lt;doc-id&gt; file.md</code> replaces the text, and every link stays the same.",
   },
 ];
 ---
@@ -45,172 +81,59 @@ const faqs: Faq[] = [
 <ContentPage title={title} description={description} canonical="https://mdshare.live/convert-and-share-markdown" width="wide">
   <script type="application/ld+json" set:html={JSON.stringify(faqJsonLd(faqs))} />
   <div class="prose-docs">
-    <PageHero title="Convert with markitdown or pandoc, share with mdshare">
+    <PageHero title="Convert to markdown, then share a link">
       <p class="lead">
-        <strong>markitdown</strong> and <strong>pandoc</strong> turn anything into markdown.
-        <strong>mdshare</strong> turns markdown into a link. Together they cover the full path
-        from "PDF on disk" to "URL in someone's inbox": no login, no account, no upload UI.
+        Pick a converter, run one line, and get a link people can read and comment on. Every
+        recipe here was run on the date it shows.
       </p>
-
       <p>
-        Each tool stays focused: converters convert, mdshare shares. Pipe one into the other and
-        you get a one-line workflow that works for humans at a terminal and for AI agents calling
-        tools.
+        Converters turn PDF, Word or a web page into markdown. mdshare turns markdown into a
+        link. Each command below pipes one into the other.
       </p>
     </PageHero>
 
-    <div class="grid gap-5 lg:grid-cols-2">
-      <Card>
-      <h2 id="markitdown">markitdown → mdshare</h2>
+    <Card>
+    <h2 id="which">Which converter</h2>
+    <ul>
+      <li><strong>PDF:</strong> <a href="#docling">Docling</a> or <a href="#marker">Marker</a>; <a href="#markitdown">markitdown</a> for simple ones</li>
+      <li><strong>Word:</strong> <a href="#pandoc">pandoc</a> or <a href="#markitdown">markitdown</a></li>
+      <li><strong>Excel or PowerPoint:</strong> <a href="#markitdown">markitdown</a></li>
+      <li><strong>A web page:</strong> <a href="#jina-reader">Jina Reader</a></li>
+    </ul>
+    </Card>
 
-      <p>
-        <a href="https://github.com/microsoft/markitdown" target="_blank" rel="noopener">markitdown</a>
-        is Microsoft's converter for PDF, DOCX, PPTX, XLSX, HTML, audio (with transcription), and
-        images. Install it with <code>pip install markitdown[all]</code>.
-      </p>
-
-      <p>One line to convert and share:</p>
-
-      <pre><code>{`markitdown report.pdf | curl -X POST \\
-    -H "Content-Type: text/markdown" \\
-    --data-binary @- \\
-    https://mdshare.live/api/documents`}</code></pre>
-
-      <p>The response is JSON with a <code>share_url</code> field. Open it, send it to a teammate,
-        paste it into Slack. That's the whole flow.</p>
-
-      <p>If you want the URL extracted directly:</p>
-
-      <pre><code>{`markitdown report.pdf | curl -sX POST \\
-    -H "Content-Type: text/markdown" \\
-    --data-binary @- \\
-    https://mdshare.live/api/documents \\
-    | jq -r .share_url`}</code></pre>
-      </Card>
-      <Card>
-      <h2 id="pandoc">pandoc → mdshare</h2>
-
-      <p>
-        <a href="https://pandoc.org" target="_blank" rel="noopener">pandoc</a>
-        handles a wider format matrix (LaTeX, EPUB, RST, OPML, org-mode, Jupyter notebooks, and
-        more). Use GitHub-flavored markdown as the output target; it round-trips cleanly through
-        mdshare's renderer.
-      </p>
-
-      <pre><code>{`pandoc thesis.tex -t gfm | curl -X POST \\
-    -H "Content-Type: text/markdown" \\
-    --data-binary @- \\
-    https://mdshare.live/api/documents`}</code></pre>
-
-      <p>For DOCX with images, <code>--extract-media</code> saves the images in a local folder.
-        Local images do not show in mdshare. Put the images online, and change their links in
-        <code>spec.md</code> to <code>https</code> addresses before you upload:</p>
-
-      <pre><code>{`pandoc spec.docx -t gfm --extract-media=./media -o spec.md
-  # review spec.md, then:
-  curl -X POST -H "Content-Type: text/markdown" \\
-    --data-binary @spec.md \\
-    https://mdshare.live/api/documents`}</code></pre>
-      </Card>
-      <Card>
-      <h2 id="docling">Docling → mdshare</h2>
-
-      <p>
-        <a href="https://github.com/docling-project/docling" target="_blank" rel="noopener">Docling</a>
-        (IBM) is purpose-built for RAG pipelines: PDF, DOCX, PPTX, HTML, images, with strong
-        table and layout recovery. Install with <code>pip install docling</code>.
-      </p>
-
-      <pre><code>{`docling report.pdf --to md --output - | curl -X POST \\
-    -H "Content-Type: text/markdown" \\
-    --data-binary @- \\
-    https://mdshare.live/api/documents`}</code></pre>
-      </Card>
-      <Card>
-      <h2 id="marker">Marker → mdshare</h2>
-
-      <p>
-        <a href="https://github.com/datalab-to/marker" target="_blank" rel="noopener">Marker</a>
-        is the go-to PDF→markdown converter for LLM ingestion: fast, accurate on math and
-        tables, GPU-accelerated. Install with <code>pip install marker-pdf</code>.
-      </p>
-
-      <pre><code>{`marker_single paper.pdf --output_dir ./out
-  curl -X POST -H "Content-Type: text/markdown" \\
-    --data-binary @./out/paper/paper.md \\
-    https://mdshare.live/api/documents`}</code></pre>
-      </Card>
-      <Card>
-      <h2 id="firecrawl">Firecrawl → mdshare</h2>
-
-      <p>
-        <a href="https://www.firecrawl.dev" target="_blank" rel="noopener">Firecrawl</a>
-        scrapes any URL and returns clean markdown, without nav, ads and boilerplate. Useful for
-        turning a blog post or doc page into a shareable artifact you can annotate.
-      </p>
-
-      <pre><code>{`curl -sX POST https://api.firecrawl.dev/v1/scrape \\
-    -H "Authorization: Bearer $FIRECRAWL_KEY" \\
-    -H "Content-Type: application/json" \\
-    -d '{"url":"https://example.com/post","formats":["markdown"]}' \\
-    | jq -r .data.markdown \\
-    | curl -X POST -H "Content-Type: text/markdown" \\
-    --data-binary @- https://mdshare.live/api/documents`}</code></pre>
-      </Card>
-      <Card>
-      <h2 id="jina-reader">Jina Reader → mdshare</h2>
-
-      <p>
-        <a href="https://jina.ai/reader" target="_blank" rel="noopener">Jina Reader</a>
-        is a free URL→markdown service: prefix any URL with <code>r.jina.ai/</code> and you get
-        clean markdown back. No API key needed for basic use.
-      </p>
-
-      <pre><code>{`curl -s https://r.jina.ai/https://example.com/post \\
-    | curl -X POST -H "Content-Type: text/markdown" \\
-    --data-binary @- https://mdshare.live/api/documents`}</code></pre>
-      </Card>
+    <div class="mt-6 grid gap-5 lg:grid-cols-2">
+      {recipes.map((r) => (
+        <Card id={r.id}>
+          <h2>{r.name}: {r.what}</h2>
+          <p>Install: <code>{r.install}</code>. Last run {r.lastRun}, with <a href={r.url} target="_blank" rel="noopener">{r.version}</a>.</p>
+          <pre><code>{r.cmd}</code></pre>
+          <p>{r.note}</p>
+        </Card>
+      ))}
     </div>
 
     <div class="mt-5 grid gap-5 lg:grid-cols-2">
       <Card>
-      <h2 id="ai">From an AI agent (MCP)</h2>
-
+      <h2 id="no-install">Without installing mdshare</h2>
       <p>
-        If you're driving this from Claude, Codex, Cursor, Antigravity or another MCP client, install the
-        mdshare MCP server once:
+        Send the markdown to the API with <code>curl</code>. You get an admin link back: keep it
+        to yourself, and open it to make view, comment or edit links to share.
       </p>
-
-      <pre><code>npx -y mdshare-mcp@latest</code></pre>
-
-      <p>
-        Then ask the agent to convert and share. It runs <code>markitdown</code>,
-        <code>pandoc</code>, <code>docling</code>, or <code>marker</code> via shell, then calls
-        <code>upload_markdown</code> with a
-        <code>file_path</code> argument, so the markdown never enters the conversation context, so
-        a 200-page PDF costs the same tokens as a haiku.
-      </p>
-
-      <p>
-        Full setup for every supported client: <a href="/share-markdown-with-ai">Share markdown with AI</a>.
-      </p>
+      <pre><code>{`pandoc notes.docx -t gfm \\
+  | curl -s -X POST https://mdshare.live/api/documents \\
+      -H "Content-Type: text/markdown" --data-binary @- \\
+  | jq -r .admin_url`}</code></pre>
       </Card>
       <Card>
-      <h2 id="why">Why split conversion and sharing?</h2>
-
+      <h2 id="ai">From an AI agent (MCP)</h2>
       <p>
-        markitdown and pandoc are both excellent at what they do; there's no good reason to
-        rebuild conversion server-side, and plenty of reasons not to (MIME parsing, security
-        surface, format drift). mdshare's job ends and begins at "here's some markdown, give me
-        a link." Keeping the layers separate means each one stays small and the pipe between them
-        stays a single character.
+        Install the mdshare MCP server once in Claude Code, Codex, Cursor, Antigravity or another
+        MCP app: <code>npx -y mdshare-mcp@latest</code>. Then ask your agent to convert and share.
+        It runs the converter, then calls <code>upload_markdown</code> with <code>file_path</code>,
+        so a 200-page PDF costs no more of the conversation than a short note.
       </p>
-
-      <p>
-        The same logic runs in reverse: if you already have markdown, mdshare doesn't care where
-        it came from. Hand-written, generated by an LLM, exported from Notion or Obsidian, piped
-        out of pandoc: same endpoint, same response shape, same shareable link.
-      </p>
+      <p>Setup for every app: <a href="/share-markdown-with-ai">Share markdown with AI</a>.</p>
       </Card>
     </div>
 
