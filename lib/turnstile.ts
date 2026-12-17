@@ -12,7 +12,7 @@ const TOKEN_MAX = 2048;
 
 export type BotCheck = "pass" | "fail" | "none";
 
-/** Whether a new document records a check: only those made on the home page, in a browser. */
+/** Whether a new document records a check: only those made on the website (/new), in a browser. */
 export function checksCreate(source: DocumentSource): boolean {
   return source === "paste" || source === "blank";
 }

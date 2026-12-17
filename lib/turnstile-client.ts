@@ -1,6 +1,6 @@
 // Cloudflare Turnstile, the browser's half: an invisible check that gives a one-time token, which
 // the server verifies (lib/turnstile.ts). The script loads only when it's needed (the report
-// dialog opens, or someone starts using the home page), so pages don't carry it.
+// dialog opens, or someone starts using the paste box on /new), so pages don't carry it.
 
 const SCRIPT_URL = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 // Cloudflare's invisible test key: always passes, for local development.

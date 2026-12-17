@@ -90,7 +90,7 @@ export const POST: APIRoute = async ({ request }) => {
   const title =
     titleFrom(content) || sanitizeTitle(decodeHeader(request.headers.get("x-title")) ?? "") || fileTitle || "Untitled";
 
-  // Made on the home page: record the Turnstile check (pass, fail or none). It refuses nothing yet.
+  // Made on the website (/new): record the Turnstile check (pass, fail or none). It refuses nothing yet.
   const botCheck = checksCreate(source)
     ? await verifyTurnstile(request.headers.get(TURNSTILE_HEADER), (env as { TURNSTILE_SECRET?: string }).TURNSTILE_SECRET, ip)
     : null;

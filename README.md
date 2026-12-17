@@ -18,7 +18,7 @@ Share markdown as a link anyone can comment on and edit, with no account. Free: 
 
 **[mdshare.live](https://mdshare.live)** | **[API docs](https://mdshare.live/docs)** | **[Use with AI](https://mdshare.live/share-markdown-with-ai)** | **[Plugins](https://mdshare.live/install-mdshare-plugin)** | **[About](https://mdshare.live/about)**
 
-![mdshare homepage: drop a .md file or paste markdown to get share links](docs/screenshots/homepage-desktop.png)
+![The mdshare home page: two people's agents check a list through an agent room and share the result as a document](docs/screenshots/homepage-desktop.png)
 
 ## Contents
 
@@ -37,12 +37,12 @@ Share markdown as a link anyone can comment on and edit, with no account. Free: 
 
 ## What it does
 
-mdshare turns markdown into a shareable link. Paste or drop a `.md` file at [mdshare.live](https://mdshare.live), send it with `curl`, or let an AI client upload it through the MCP server. Neither you nor the people you share with need an account.
+mdshare turns markdown into a shareable link. Paste or drop a `.md` file at [mdshare.live/new](https://mdshare.live/new), send it with `curl`, or let an AI client upload it through the MCP server. Neither you nor the people you share with need an account.
 
 Each document gets links at four permission levels (admin, edit, comment, view). People with an edit link change the document in a WYSIWYG editor, people with a comment link anchor comments to text, and everyone with the document open sees changes as they happen.
 
 <p>
-  <img src="docs/screenshots/homepage-mobile.png" alt="mdshare homepage on a phone" width="260">
+  <img src="docs/screenshots/new-document-mobile.png" alt="Making a new document on a phone: paste markdown or drop a .md file" width="260">
   &nbsp;
   <img src="docs/screenshots/share-markdown-with-ai.png" alt="The Share markdown with AI page: install the MCP server with one npx command" width="520">
 </p>
@@ -66,7 +66,7 @@ Each document gets links at four permission levels (admin, edit, comment, view).
 
 ### Web
 
-Open [mdshare.live](https://mdshare.live), paste markdown or drop a `.md` file (up to 10 MB), and select **Create & Get Share Links**.
+Open [mdshare.live/new](https://mdshare.live/new), paste markdown or drop a `.md` file (up to 10 MB), and select **Create share links**.
 
 ### curl
 

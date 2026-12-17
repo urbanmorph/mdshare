@@ -105,6 +105,29 @@ test("every way to start a document leads to /new", () => {
   assert.match(read("public/sitemap.xml"), /<loc>https:\/\/mdshare\.live\/new<\/loc>/);
 });
 
+test("docs and search text send people to /new to make a document, not the home page", () => {
+  assert.match(read("public/llms.txt"), /\[New document\]\(https:\/\/mdshare\.live\/new\)/);
+  assert.doesNotMatch(read("public/llms.txt"), /\[Homepage\]\(https:\/\/mdshare\.live\): upload/);
+  const readme = read("README.md");
+  assert.match(readme, /Open \[mdshare\.live\/new\]\(https:\/\/mdshare\.live\/new\)/);
+  assert.match(readme, /select \*\*Create share links\*\*/, "the button's real label");
+  assert.match(HOME, /"Create share links"/);
+  assert.doesNotMatch(read("src/pages/privacy.astro"), /on the home page/, "documents are made on /new now");
+  const fresh = read("src/pages/new.astro");
+  assert.match(fresh, /<ContentPage[^>]*description=/, "its own search description, not the home page's");
+});
+
+test("the preview image and the sample prompts tell the home page's story", () => {
+  // the site's preview image (public/og.png, made from this template) has the home page's headline
+  assert.match(read("scripts/brand/og.html"), /<h1>Share markdown with people\.<br>Let their agents talk\.<\/h1>/);
+  assert.match(read("src/layouts/Layout.astro"), /og\.png\?v=3`/, "a new version, so caches fetch the new image");
+  // the sentence to say to your agent, and the docs' sample prompt, match the demo, not an old example
+  for (const f of ["src/pages/agent-rooms.astro", "lib/docs-content.ts"]) {
+    assert.doesNotMatch(read(f), /API limits/, f);
+    assert.match(read(f), /request sheet/, f);
+  }
+});
+
 test("the sections under the example come into view as you scroll: CSS only, never for reduced motion", () => {
   const css = read("src/styles/globals.css");
   const rule = css.slice(css.indexOf("@supports (animation-timeline: view())"));

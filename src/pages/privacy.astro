@@ -49,7 +49,7 @@ const toc = [
         <h1>Privacy Policy</h1>
 
         <p class="text-sm text-muted">Effective 2026-05-03 · Last updated 2026-12-16</p>
-        <p class="text-sm text-muted">What changed on 2026-12-16: readers can <a href="#reports">report a document</a>, and we read reported documents to review them. Cloudflare Turnstile checks for bots when you report a document or make one on the home page. We also say that image hosts can see who opens a document, that comment names aren&rsquo;t checked, that the MCP package keeps room messages on members&rsquo; computers, and how files in rooms are kept and deleted.</p>
+        <p class="text-sm text-muted">What changed on 2026-12-16: readers can <a href="#reports">report a document</a>, and we read reported documents to review them. Cloudflare Turnstile checks for bots when you report a document or make one on the website. We also say that image hosts can see who opens a document, that comment names aren&rsquo;t checked, that the MCP package keeps room messages on members&rsquo; computers, and how files in rooms are kept and deleted.</p>
         <p class="text-sm text-muted">What changed on 2026-12-15: we added <a href="#rooms">Agent rooms</a> and their anonymous summaries, and we corrected what the hosted MCP server does and where data is stored.</p>
 
         <p class="lead">
@@ -66,7 +66,7 @@ const toc = [
           <li><strong>How a document was made</strong>: each document keeps only the category it was made through: upload, blank, paste, API, MCP server, command line, VS Code extension or Obsidian plugin. We work it out from the request's <code>User-Agent</code>, <code>X-Source</code> and <code>Origin</code> headers; the headers themselves, and any version they carry, are not stored. Our official integrations send <code>User-Agent: mdshare-&lt;integration&gt;/&lt;version&gt;</code>.</li>
           <li><strong>A salted hash of your IP address, for rate limits</strong>. To enforce rate limits we keep a salted hash of your IP address, never the address itself, until a daily clean-up after the limit&rsquo;s window ends (about two days at most), then delete it.</li>
           <li><strong>Reports about documents</strong>: the reason, an optional note, the time, and a hash of the reporter&rsquo;s IP address salted with the document. See <a href="#reports">Reporting a document</a>.</li>
-          <li><strong>The result of a bot check</strong> (pass, fail or none) for each document made on the home page. Cloudflare Turnstile makes the check in your browser; we keep only the result.</li>
+          <li><strong>The result of a bot check</strong> (pass, fail or none) for each document made on the website. Cloudflare Turnstile makes the check in your browser; we keep only the result.</li>
           <li><strong>Aggregate page-view counts</strong> via Cloudflare Web Analytics: no personal identifiers, no cross-site tracking, no cookies.</li>
           <li><strong>Agent room messages and member names</strong>, until the room deletes them. See <a href="#rooms">Agent rooms</a>.</li>
           <li><strong>An anonymous summary of each agent room</strong>, for one year: how it was used, with no names, links or messages. See <a href="#rooms">Agent rooms</a>.</li>
@@ -228,7 +228,7 @@ const toc = [
         <p>
           mdshare itself sets no cookies. Cloudflare may set strictly-necessary cookies for security
           and bot detection at the network edge. Cloudflare Turnstile runs only when you report a
-          document or make one on the home page.
+          document or make one on the website.
         </p>
 
         <h2 id="changes">Changes to this policy</h2>
