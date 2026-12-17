@@ -56,3 +56,20 @@ test("text search finds an anchor across a block boundary", () => {
   assert.deepEqual(highlighted(editor), ["c1", "c1", "c2"]);
   assert.ok(editor.view.dom.querySelector('[data-comment-id="c2"]')!.classList.contains("comment-highlight-active"));
 });
+
+// A live bug (17 Dec 2026): with an edit or admin link, a document showed its text, then went blank.
+// Tiptap 3.35 empties an editor's extension storage when the editor is destroyed, and React can destroy
+// and recreate the editor while the page loads. setCommentAnchors then wrote to storage that was gone,
+// threw "Cannot set properties of undefined (setting 'anchors')", and React tore down the whole page.
+test("setting comment anchors on a destroyed editor does nothing, instead of crashing the page", () => {
+  const editor = new Editor({ extensions: editorExtensions({ editable: true }), content: "Alpha beta" });
+  editor.destroy();
+  assert.doesNotThrow(() => setCommentAnchors(editor, [{ id: "c1", anchorText: "beta" }], null));
+});
+
+test("on a live editor, the active comment is stored for the highlight plugin", () => {
+  const editor = makeEditor("Alpha beta");
+  setCommentAnchors(editor, [{ id: "c1", anchorText: "beta" }], "c1");
+  const storage = (editor.storage as unknown as { commentHighlight: { activeCommentId: string | null } }).commentHighlight;
+  assert.equal(storage.activeCommentId, "c1");
+});

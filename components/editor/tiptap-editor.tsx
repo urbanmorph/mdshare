@@ -71,7 +71,7 @@ export function TiptapEditor({
   // or closed the pending edit goes out with keepalive, so closing within 3 s loses nothing.
   useEffect(() => {
     if (!editor || !editable) return;
-    const saver = createDebouncedSave(() => getMarkdown(editor), (md, opts) => save(md, opts), SAVE_DELAY_MS);
+    const saver = createDebouncedSave(() => (editor.isDestroyed ? null : getMarkdown(editor)), (md, opts) => save(md, opts), SAVE_DELAY_MS);
     saverRef.current = saver;
     // "update" fires for local changes: remote content is applied with emitUpdate: false. A change
     // the editor's rules made on their own (no edit by the person) is not saved.
@@ -116,6 +116,7 @@ export function TiptapEditor({
     if (!editor || !activeCommentId) return;
     // Small delay to let decorations render
     const timer = setTimeout(() => {
+      if (editor.isDestroyed) return;
       editor.view.dom
         .querySelector(`[data-comment-id="${CSS.escape(activeCommentId)}"]`)
         ?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -132,7 +133,8 @@ export function TiptapEditor({
   // - Applied with emitUpdate: false, so receiving content never triggers a save.
   const appliedRevision = useRef(contentRevision);
   useEffect(() => {
-    if (!editor || contentRevision === appliedRevision.current) return;
+    // a destroyed editor (React can recreate it while the page loads) has no storage to read or write
+    if (!editor || editor.isDestroyed || contentRevision === appliedRevision.current) return;
     if (saverRef.current?.pending()) return;
     appliedRevision.current = contentRevision;
     if (getMarkdown(editor) !== content) {
