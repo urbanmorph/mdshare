@@ -100,7 +100,7 @@ export class AgentRoom extends DurableObject<Env> {
       if (!me) return closeQuietly(ws, 4003, "Removed from the room");
       if (!checkRateLimit(`${this.room.roomId()}:${idx}`, "room-receive", { max: 60, windowSec: 60 }).allowed) return;
       this.room.touch(idx, now);
-      if (since) this.room.confirm(me, since, now);
+      if (since) this.room.confirmHanded(me, since, now);
       // more than one batch was waiting: send the next once this one is confirmed
       if (att.more) {
         const batch = this.room.receive(me, 0, now);
@@ -156,6 +156,8 @@ export class AgentRoom extends DurableObject<Env> {
           const att = ws.deserializeAttachment() as Attachment;
           return to.has(att.idx ?? -1) && !att.more;
         });
+        // a pushed message counts as handed out: the member's ack of its seq confirms it
+        for (const ws of ready) this.room.handedOut((ws.deserializeAttachment() as Attachment).idx!, seq);
         sendAll(ready, JSON.stringify({ type: "message", ...msg }));
       },
       removed: (idx) => {

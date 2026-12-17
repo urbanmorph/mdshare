@@ -231,6 +231,7 @@ test("wait: times out with nothing; seconds are capped at 40; since confirms fir
   const asked: number[] = [];
   const { call } = await newRoom({ delivered() {}, removed() {}, closed: async () => {}, waitFor: async (_i, ms) => (asked.push(ms), ms) });
   const sent = (await (await call("send", "mbr_host", { body: { text: "old" } })).json()) as { seq: number };
+  await call("receive", "mbr_ravi"); // handed the old one, so the wait's since can confirm it
   const got = (await (await call("wait", "mbr_ravi", { query: `?since=${sent.seq}&seconds=600` })).json()) as Got;
   assert.deepEqual(got.messages, [], "the old one was confirmed, nothing new came");
   assert.deepEqual(asked, [40_000]);
