@@ -14,6 +14,7 @@ const CONTENT_PAGES = [
   "src/pages/about.astro",
   "src/pages/agent-rooms.astro",
   "src/pages/new.astro",
+  "src/pages/compare.astro",
   "src/pages/convert-and-share-markdown.astro",
   "src/pages/install-mdshare-plugin.astro",
   "src/pages/privacy.astro",

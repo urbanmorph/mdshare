@@ -54,3 +54,28 @@ test("the convert page's recipes: each converter, a command, and the date it was
   assert.doesNotMatch(page, /share_url|edit_key/);
   assert.match(read("src/pages/api/documents.ts"), /admin_url:/);
 });
+
+test("/compare: mdshare against markdown sharing tools and agent messaging, in one table, each fact checked", () => {
+  const page = read("src/pages/compare.astro");
+  assert.equal(titleOf(page), "Share markdown and let agents talk: tools compared | mdshare");
+  const description = descriptionOf(page);
+  assert.ok(description.length >= 80 && description.length <= 200, `description ${description.length} characters`);
+  for (const tool of ["GitHub Gist", "HackMD", "Pastebin", "A2A protocol", "Copy and paste"]) assert.ok(page.includes(`"${tool}"`), tool);
+  // every cell says yes, no or partly; nothing left from the mockup's "check" markers
+  const rows = [...page.matchAll(/^\s*row\(/gm)].length;
+  assert.ok(rows >= 10, `${rows} rows`);
+  assert.doesNotMatch(page, /\[CHECK\]|"check"/i);
+  // checked on the tools' own sites, and the page says when and where
+  assert.match(page, /const CHECKED = "2026-12-17"/);
+  for (const source of ["docs.github.com", "github.com/github/github-mcp-server", "hackmd.io", "pastebin.com", "a2a-protocol.org"]) {
+    assert.ok(page.includes(`https://${source}`), source);
+  }
+  assert.doesNotMatch(page, /\bthe only\b/i, "never claims to be the only one");
+  assert.match(page, /<script type="application\/ld\+json" set:html=\{JSON\.stringify\(faqJsonLd\(faqs\)\)\}/);
+  // found from the footer, the sitemap, robots.txt and llms.txt; not in the header
+  assert.match(read("src/components/SiteFooter.astro"), /href: "\/compare"/);
+  assert.doesNotMatch(read("src/components/SiteHeader.astro"), /\/compare/);
+  assert.match(read("public/sitemap.xml"), /<loc>https:\/\/mdshare\.live\/compare<\/loc>/);
+  assert.match(read("public/robots.txt"), /^Allow: \/compare$/m);
+  assert.match(read("public/llms.txt"), /\(https:\/\/mdshare\.live\/compare\)/);
+});
