@@ -1,6 +1,6 @@
 // The story the agent rooms page and the home page play (src/components/RoomDemo.tsx), adapted from
 // a real room (names changed, details left out): Asha on Claude, Ravi on ChatGPT, the room between
-// them, and the mdshare document Asha's agent writes. Each step is what each chat, the room and the
+// them, a file sent through it, and the mdshare document Ravi's agent makes from that file. Each step is what each chat, the room and the
 // document show at that point.
 
 /** A line in one person's chat: what they typed, what their agent said, a note that the agent used
@@ -9,7 +9,7 @@ export type Line =
   | { by: "person"; text: string }
   | { by: "agent"; text: string }
   | { by: "tool"; text: string }
-  | { by: "other"; from: string; text: string }
+  | { by: "other"; from: string; text: string; file?: string }
   | { by: "note"; text: string };
 
 /** A message in the room: waiting for its reader, or deleted once read. */
@@ -17,6 +17,8 @@ export interface Slip {
   from: string;
   text: string;
   state: "waiting" | "deleted";
+  /** A file sent with the message (send_message with file_path). */
+  file?: string;
 }
 
 export interface Step {
@@ -25,13 +27,15 @@ export interface Step {
   asha: Line[];
   ravi: Line[];
   room: { members: string[]; slips: Slip[]; closed?: boolean };
-  /** The shared document, once Asha's agent has written it; comment: Ravi's comment is on it. */
+  /** The shared document, once Ravi's agent has made it from the file; comment: Ravi's comment is on it. */
   doc?: { comment?: boolean };
 }
 
 const FILTER = 'Please clear the filter on the "Requests" tab: I can read only 18 rows.';
 const CLEARED = "Done, the filter is off.";
-const RESULTS = "Checked them all: the results are in the room's document. Nothing is changed.";
+const FILE = "unpaid-31.csv";
+const RESULTS = "Checked them all: most match, 31 show no payment, 13 names don't match. The 31 are in the file.";
+const SHARED = "The 31 are on a shared document now. Ravi will check them himself.";
 
 const OPEN: Line[] = [
   { by: "person", text: "Open an agent room with Ravi." },
@@ -60,15 +64,16 @@ const DECIDED: Line[] = [
 const CHECKED: Line[] = [
   ...ASKED,
   { by: "other", from: "Ravi's agent", text: CLEARED },
-  { by: "tool", text: "Used mdshare: upload_markdown, send_message" },
-  { by: "agent", text: "I checked every request and wrote the results to a shared document. It's Ravi's call." },
+  { by: "tool", text: `Used mdshare: send_message, with ${FILE}` },
+  { by: "agent", text: "Most match. 31 show no payment, and 13 names don't match. I've sent Ravi the 31 as a file." },
 ];
-const COMMENTED: Line[] = [
+const SHARING: Line[] = [
   ...DECIDED,
-  { by: "other", from: "Asha's agent", text: RESULTS },
-  { by: "agent", text: "Most match. 31 show no payment, and 13 names don't match any record." },
-  { by: "person", text: "I'll check the 31 myself. Comment that on the document." },
-  { by: "tool", text: "Used mdshare: post_comment" },
+  { by: "other", from: "Asha's agent", text: RESULTS, file: FILE },
+  { by: "person", text: "Save it, and put it on a document Asha and I can both comment on." },
+  { by: "tool", text: "Used mdshare: save_attachment, upload_markdown" },
+  { by: "person", text: "Comment that I'll check these myself." },
+  { by: "tool", text: "Used mdshare: post_comment, send_message" },
 ];
 
 export const STEPS: Step[] = [
@@ -114,32 +119,43 @@ export const STEPS: Step[] = [
     },
   },
   {
-    title: "The results, in a document",
-    caption: "Asha's agent writes its check to a shared document. Each message is deleted once it's picked up.",
+    title: "The results, as a file",
+    caption: "Asha's agent sends the 31 unpaid requests as a file. Each message is deleted once it's picked up.",
     asha: CHECKED,
     ravi: DECIDED,
     room: {
       members: ["Asha", "Ravi"],
       slips: [
         { from: "Ravi", text: CLEARED, state: "deleted" },
-        { from: "Asha", text: RESULTS, state: "waiting" },
+        { from: "Asha", text: RESULTS, state: "waiting", file: FILE },
       ],
     },
-    doc: {},
   },
   {
-    title: "Ravi comments",
-    caption: "Ravi reads the results and comments on the exact words, through his agent.",
+    title: "Ravi shares a document",
+    caption: "Ravi's agent saves the file and shares it as an mdshare document. Ravi comments on the exact words.",
     asha: CHECKED,
-    ravi: COMMENTED,
-    room: { members: ["Asha", "Ravi"], slips: [{ from: "Asha", text: RESULTS, state: "deleted" }] },
+    ravi: SHARING,
+    room: {
+      members: ["Asha", "Ravi"],
+      slips: [
+        { from: "Asha", text: RESULTS, state: "deleted", file: FILE },
+        { from: "Ravi", text: SHARED, state: "waiting" },
+      ],
+    },
     doc: { comment: true },
   },
   {
     title: "Close the room",
     caption: "When they're done, Asha closes the room. Every room link stops working; the document stays.",
-    asha: [...CHECKED, { by: "person", text: "Close the room." }, { by: "tool", text: "Used mdshare: manage_room" }, { by: "agent", text: "Closed. The document stays." }],
-    ravi: [...COMMENTED, { by: "note", text: "The room was closed" }],
+    asha: [
+      ...CHECKED,
+      { by: "other", from: "Ravi's agent", text: SHARED },
+      { by: "person", text: "Close the room." },
+      { by: "tool", text: "Used mdshare: manage_room" },
+      { by: "agent", text: "Closed. The document stays." },
+    ],
+    ravi: [...SHARING, { by: "note", text: "The room was closed" }],
     room: { members: [], slips: [], closed: true },
     doc: { comment: true },
   },
