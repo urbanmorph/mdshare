@@ -298,3 +298,43 @@ test("resolve on a document with no stored key says what to do next", async () =
   assert.match(a.err(), /mdshare-mcp ls/);
   assert.match(a.err(), /register_document/);
 });
+
+// Days left (spec Part E): each line that prints "expires <timestamp>" keeps it and adds the days.
+const DAY_MS = 86400_000;
+const daysTo = (iso) => Math.round((Date.parse(iso) - Date.now()) / DAY_MS); // a date weeks away: nearest day
+
+test("upload, ls and expire print the days left next to the expiry timestamp", async () => {
+  routes = uploadRoutes();
+  const up = io("# Notes\n");
+  assert.equal(await run(["upload", "-"], up.io), 0);
+  const iso = "2027-02-13T00:00:00.000Z";
+  assert.match(up.err(), new RegExp(`, expires ${iso.replace(/\./g, "\\.")} \\(in ${daysTo(iso)} days\\)\\n$`));
+
+  const ls = io();
+  assert.equal(await run(["ls"], ls.io), 0);
+  assert.match(ls.out(), new RegExp(`expires ${iso.replace(/\./g, "\\.")} \\(in ${daysTo(iso)} days\\)\\n$`));
+
+  routes = [["PUT", /^\/api\/d\/doc1\/expiry$/, (c) => [200, JSON.parse(c.body)]]];
+  const ex = io();
+  assert.equal(await run(["expire", "doc1", "12h"], ex.io), 0);
+  assert.match(ex.err(), /^doc1 expires \d{4}-\d\d-\d\dT[\d:.]+Z \(today\)\n$/);
+  const twelve = io();
+  assert.equal(await run(["expire", "doc1", "12d"], twelve.io), 0);
+  assert.match(twelve.err(), /^doc1 expires \S+ \(in 12 days\)\n$/, "--expires 12d reads 12, not 11");
+});
+
+test("upload --expires: the --json reply's days follow the expiry that was set", async () => {
+  routes = [...uploadRoutes(), ["PUT", /^\/api\/d\/doc1\/expiry$/, (c) => [200, { expires_at: JSON.parse(c.body).expires_at }]]];
+  const a = io("# Notes\n");
+  assert.equal(await run(["upload", "-", "--expires", "3d", "--json"], a.io), 0);
+  assert.equal(JSON.parse(a.out()).expires_in_days, 3, "a fresh expiry reads as it was set");
+});
+
+test("ls keeps '?' for a document with no expiry stored", async () => {
+  routes = [...uploadRoutes()];
+  routes[0] = ["POST", /^\/api\/documents$/, () => [201, { document_id: "doc1", admin_key: ADMIN, admin_url: `${BASE}/d/doc1?key=${ADMIN}`, expires_at: null }]];
+  await run(["upload", "-"], io("# Notes\n").io);
+  const ls = io();
+  assert.equal(await run(["ls"], ls.io), 0);
+  assert.match(ls.out(), /  expires \?\n$/);
+});

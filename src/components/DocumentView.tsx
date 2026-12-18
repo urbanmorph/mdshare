@@ -14,6 +14,7 @@ import { initialPanel, openCommentCount } from "../../lib/panel-state";
 import { useWideScreen } from "../../lib/use-wide-screen";
 import { downloadMarkdown } from "../../lib/download-markdown";
 import { countWords } from "../../lib/words";
+import { expiryNotice } from "../../lib/expiry-notice";
 import { useDialog } from "../../lib/use-dialog";
 import { switchLightDark } from "../../lib/color-mode";
 import { DocumentHeader, NewDocBanner, ConflictBanner, AccessEndedBanner, StatusBar, type Panel } from "./DocumentParts";
@@ -27,6 +28,8 @@ interface DocumentViewProps {
   document: DocumentRow;
   permission: Permission;
   tokenKey: string;
+  /** This link's own expiry, or null (the document's is on `document`). */
+  linkExpiresAt?: string | null;
   /** The document's HTML, rendered by the server (null for a very large document). */
   initialHtml?: string | null;
 }
@@ -34,7 +37,7 @@ interface DocumentViewProps {
 /** Whether this page was opened from "create", which adds ?new=1 to the admin link. */
 const isNewDocUrl = () => new URLSearchParams(window.location.search).get("new") === "1";
 
-export function DocumentView({ document: doc, permission, tokenKey, initialHtml }: DocumentViewProps) {
+export function DocumentView({ document: doc, permission, tokenKey, linkExpiresAt = null, initialHtml }: DocumentViewProps) {
   const editable = permission === "admin" || permission === "edit";
   // Commenters and editors get the Tiptap editor; view-only readers get the plain viewer.
   const canComment = editable || permission === "comment";
@@ -87,6 +90,16 @@ export function DocumentView({ document: doc, permission, tokenKey, initialHtml 
     return (m ? m[1].trim() : doc.title) || "Untitled";
   }, [liveContent, doc.title]);
   const wordCount = useMemo(() => countWords(liveContent), [liveContent]);
+
+  // Days left, for every reader: the clock moves on while the page stays open, and a new expiry set
+  // in Share links shows at once.
+  const [docExpiresAt, setDocExpiresAt] = useState(doc.expires_at);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 10 * 60_000);
+    return () => clearInterval(id);
+  }, []);
+  const expiry = useMemo(() => expiryNotice(docExpiresAt, linkExpiresAt, now), [docExpiresAt, linkExpiresAt, now]);
 
   useEffect(() => {
     saveRecentDoc({ id: doc.id, title: currentTitle, key: tokenKey, permission });
@@ -173,6 +186,7 @@ export function DocumentView({ document: doc, permission, tokenKey, initialHtml 
         unreadCount={unreadCount}
         openPanel={openPanel}
         onTogglePanel={togglePanel}
+        expiry={expiry}
       />
 
       {showNewBanner && <NewDocBanner onDismiss={() => setShowNewBanner(false)} />}
@@ -208,6 +222,8 @@ export function DocumentView({ document: doc, permission, tokenKey, initialHtml 
             displayName={displayName}
             onChangeName={canComment ? setDisplayName : undefined}
             hint={permission === "comment" ? "Select text to comment on it." : undefined}
+            expiry={expiry}
+            onDownload={() => downloadMarkdown(liveContent, currentTitle)}
           />
         </div>
 
@@ -275,7 +291,7 @@ export function DocumentView({ document: doc, permission, tokenKey, initialHtml 
             )}
             {openPanel === "links" && permission === "admin" && (
               <Suspense fallback={<div className="p-4"><Spinner context="panel-links" /></div>}>
-                <LinkManager documentId={doc.id} adminKey={tokenKey} documentExpiresAt={doc.expires_at} />
+                <LinkManager documentId={doc.id} adminKey={tokenKey} documentExpiresAt={docExpiresAt} onDocumentExpiryChange={setDocExpiresAt} />
               </Suspense>
             )}
           </div>

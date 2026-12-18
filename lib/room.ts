@@ -8,6 +8,8 @@
 // Callers pass key *hashes* (lib/tokens.ts hashToken), so raw keys never reach storage.
 import { NO_FEATURES, type RoomFeatures } from "./room-features.ts";
 
+import { sizeText } from "./room-transcript.ts";
+
 export const ROOM = {
   minMembers: 2,
   maxMembers: 8,
@@ -105,8 +107,7 @@ export const fileKind = (mime: string) =>
   mime.startsWith("image/") ? "image" : mime === "application/pdf" ? "pdf" : mime.includes("officedocument") ? "office" : "text";
 /** What a message says about its file, so an app that doesn't know files still sees one was sent. */
 export function fileLine(f: { name: string; size: number }): string {
-  const size = f.size < 1024 * 1024 ? `${Math.max(1, Math.round(f.size / 1024))} KB` : `${(f.size / 1024 / 1024).toFixed(1)} MB`;
-  return `File: ${f.name} (${size}). Get it with save_attachment (mdshare-mcp 1.8.8 or later) or open_attachment (mdshare.live/mcp).`;
+  return `File: ${f.name} (${sizeText(f.size)}). Get it with save_attachment (mdshare-mcp 1.8.8 or later) or open_attachment (mdshare.live/mcp).`;
 }
 /** The app groups room calls are counted under (clientOf), one room_calls_<name> stat each. */
 export const CLIENTS = [
