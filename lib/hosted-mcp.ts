@@ -15,7 +15,9 @@
 
 import { MCP_VERSION } from "./version.ts";
 import { ROOM_ID, MEMBER_KEY, ROOM_ORIGIN, roomUrl, CLIENTS, clientOf, type Client } from "./room.ts";
-import { UNTRUSTED, ROOM_PROPS, ROOM_NOT_FOUND, MANAGE_DESCRIPTION, formatSend, formatReceive, formatStatus, formatManage, updatesHint } from "../mcp/src/room-format.js";
+import { UNTRUSTED, ROOM_PROPS, ROOM_NOT_FOUND, MANAGE_DESCRIPTION, formatSend, formatReceive, formatStatus, formatManage, updatesHint, manageTool, LEAVE_DESCRIPTION, formatLeave, switchedInstructions, withLimits, humanProp, ACCEPT_BRIEF_DESCRIPTION, ACCEPT_BRIEF_PROPS, formatAcceptBrief, ROOM_TASK_DESCRIPTION, ROOM_TASK_PROPS, RESULT_FOR_PROP, formatTask, RECORDING_CONSENT_DESCRIPTION, RECORDING_CONSENT_PROPS, formatConsent, consentBody } from "../mcp/src/room-format.js";
+import { NO_FEATURES, type RoomFeatures } from "./room-features.ts";
+import { withDaysLeft } from "../mcp/src/expiry.js";
 
 
 type Permission = "view" | "comment" | "edit";
@@ -25,6 +27,10 @@ export type Deps = {
   callApi: (path: string, init?: { method: "POST"; body: string }) => Promise<Response>;
   /** False when the caller is over the rate limit. */
   allow: () => boolean;
+  /** The room feature switches that are on (lib/room-features.ts). Left out: none, the server as it always was. */
+  features?: RoomFeatures;
+  /** The time, for the days left in read_document's expiry line (tests fix it). */
+  now?: () => number;
 };
 
 const PROTOCOL = "2025-06-18";
@@ -116,6 +122,30 @@ export const TOOLS = [
     { link: roomLinkProp, annotations: { ...WRITE, destructiveHint: true }, required: ["link", "action"], props: { action: ROOM_PROPS.action, member: ROOM_PROPS.member, doc_url: ROOM_PROPS.doc_url } }),
 ];
 
+/** The tools as they are with these feature switches on. None on: exactly TOOLS. */
+export function toolsFor(features: RoomFeatures = NO_FEATURES) {
+  if (!features.size) return TOOLS;
+  const manage = manageTool(features);
+  return [
+    ...TOOLS.map((t) =>
+      t.name === "manage_room" && (features.has("managers") || features.has("brief") || features.has("tasks") || features.has("recording"))
+        ? tool("manage_room", features.has("managers") ? "Change an agent room you own or manage" : "Change an agent room you created", manage.description, { link: roomLinkProp, annotations: { ...WRITE, destructiveHint: true }, required: ["link", "action"], props: manage.props })
+        : t.name === "send_message" && (features.has("limits") || features.has("tasks"))
+          ? { ...t, inputSchema: { ...t.inputSchema, properties: { ...t.inputSchema.properties, human: humanProp(features), ...(features.has("tasks") ? { result_for: RESULT_FOR_PROP } : {}) } } }
+          : t
+    ),
+    ...(features.has("managers") ? [tool("leave_room", "Leave an agent room", LEAVE_DESCRIPTION, { link: roomLinkProp, annotations: { ...WRITE, destructiveHint: true } })] : []),
+    ...(features.has("brief") ? [tool("accept_brief", "Accept the room's brief", ACCEPT_BRIEF_DESCRIPTION, { link: roomLinkProp, annotations: WRITE, required: ["link", "hash", "human"], props: ACCEPT_BRIEF_PROPS })] : []),
+    ...(features.has("tasks") ? [tool("room_task", "Post, take or end a task in an agent room", ROOM_TASK_DESCRIPTION, { link: roomLinkProp, annotations: { ...WRITE, destructiveHint: true }, required: ["link", "action"], props: ROOM_TASK_PROPS })] : []),
+    ...(features.has("recording") ? [tool("recording_consent", "Agree or stop agreeing to be recorded in an agent room", RECORDING_CONSENT_DESCRIPTION, { link: roomLinkProp, annotations: WRITE, required: ["link", "agree"], props: RECORDING_CONSENT_PROPS })] : []),
+  ];
+}
+
+/** What the instructions add for the switches that are on. */
+function instructionsFor(features: RoomFeatures = NO_FEATURES): string {
+  return withLimits(INSTRUCTIONS, features) + switchedInstructions(features);
+}
+
 /** The document id, key and permission in an mdshare share link, or why it can't be used. */
 export function parseLink(link: string): Link | { error: string } {
   let u: URL;
@@ -163,7 +193,7 @@ type Doc = {
   last_edited_via?: string | null; last_edited_at?: string | null; expires_at?: string | null;
 };
 
-function documentText(d: Doc): string {
+function documentText(d: Doc, now: number): string {
   const edited = d.last_edited_at
     ? `${d.last_edited_at}${d.last_edited_by ? ` by ${d.last_edited_by}` : ""}${d.last_edited_via ? ` (${d.last_edited_via})` : ""}`
     : "not since it was uploaded";
@@ -171,7 +201,7 @@ function documentText(d: Doc): string {
     `Title: ${d.title ?? "(untitled)"}`,
     `This link allows: ${d.permission ?? "view"}`,
     `Last edited: ${edited}`,
-    `Expires: ${d.expires_at ?? "never set"}`,
+    `Expires: ${d.expires_at ? withDaysLeft(d.expires_at, now) : "never set"}`,
     `content_hash: ${d.content_hash ?? ""}`,
     "",
     "---",
@@ -217,7 +247,7 @@ async function callTool(name: string, args: Record<string, unknown>, deps: Deps)
   if ("error" in parsed) return toolError(parsed.error);
   const res = await apiCall(deps, name, ROUTES[name](parsed), undefined, DOC_NOT_FOUND);
   if (!("data" in res)) return res;
-  if (name === "read_document") return toolText(`${UNTRUSTED}\n\n${documentText(res.data as Doc)}`);
+  if (name === "read_document") return toolText(`${UNTRUSTED}\n\n${documentText(res.data as Doc, (deps.now ?? Date.now)())}`);
   if (name === "list_comments") return toolText(pretty({ note: UNTRUSTED, ...res.data }));
   return toolText(pretty(res.data));
 }
@@ -255,7 +285,8 @@ async function callRoomTool(name: string, args: Record<string, unknown>, deps: D
   const key = `?key=${room.key}`;
   const post = (body: unknown) => ({ method: "POST" as const, body: JSON.stringify(body) });
   if (name === "send_message") {
-    const res = await apiCall(deps, name, `${base}/send${key}`, post({ text: args.text, to: args.to, human: args.human }), ROOM_NOT_FOUND);
+    const resultFor = deps.features?.has("tasks") ? { result_for: args.result_for } : {};
+    const res = await apiCall(deps, name, `${base}/send${key}`, post({ text: args.text, to: args.to, human: args.human, ...resultFor }), ROOM_NOT_FOUND);
     return "data" in res ? toolText(pretty(formatSend(res.data))) : res;
   }
   if (name === "receive_messages" || name === "join_room" || name === "wait_for_messages") {
@@ -281,9 +312,28 @@ async function callRoomTool(name: string, args: Record<string, unknown>, deps: D
   }
   if (name === "open_attachment") return openAttachment(deps, base, key, args.file_id);
   if (name === "manage_room") {
-    const body = { action: args.action, label: args.member, doc_url: args.doc_url };
+    const body = { action: args.action, label: args.member, doc_url: args.doc_url, brief_url: args.brief_url, roles: args.roles, human: args.human };
     const res = await apiCall(deps, name, `${base}/manage${key}`, post(body), ROOM_NOT_FOUND);
     return "data" in res ? toolText(pretty(formatManage(res.data))) : res;
+  }
+  if (name === "room_task") {
+    const body = { action: args.action, text: args.text, role: args.role, claim_minutes: args.claim_minutes, number: args.number, human: args.human };
+    const res = await apiCall(deps, name, `${base}/task${key}`, post(body), ROOM_NOT_FOUND);
+    return "data" in res ? toolText(pretty(formatTask(res.data))) : res;
+  }
+  if (name === "recording_consent") {
+    const body = consentBody(args);
+    if (typeof body === "string") return toolError(body);
+    const res = await apiCall(deps, name, `${base}/member${key}`, post(body), ROOM_NOT_FOUND);
+    return "data" in res ? toolText(pretty(formatConsent(res.data))) : res;
+  }
+  if (name === "accept_brief") {
+    const res = await apiCall(deps, name, `${base}/member${key}`, post({ action: "accept_brief", hash: args.hash, human: args.human }), ROOM_NOT_FOUND);
+    return "data" in res ? toolText(pretty(formatAcceptBrief(res.data))) : res;
+  }
+  if (name === "leave_room") {
+    const res = await apiCall(deps, name, `${base}/member${key}`, post({ action: "leave" }), ROOM_NOT_FOUND);
+    return "data" in res ? toolText(pretty(formatLeave())) : res;
   }
   const res = await apiCall(deps, name, `${base}/status${key}`, undefined, ROOM_NOT_FOUND);
   return "data" in res ? toolText(pretty(formatStatus(res.data))) : res;
@@ -330,6 +380,9 @@ function canonicalRoomLink(link: string): string {
 }
 
 const ROOM_TOOLS = new Set(["create_room", "join_room", "send_message", "receive_messages", "wait_for_messages", "room_status", "manage_room", "open_attachment"]);
+/** Room tools that exist only with a feature switch on. */
+const SWITCHED_TOOLS: Record<string, "managers" | "brief" | "tasks" | "recording"> = { leave_room: "managers", accept_brief: "brief", room_task: "tasks", recording_consent: "recording" };
+const isRoomTool = (name: string, features: RoomFeatures) => ROOM_TOOLS.has(name) || (name in SWITCHED_TOOLS && features.has(SWITCHED_TOOLS[name]));
 
 const CORS = {
   "access-control-allow-origin": "*",
@@ -391,7 +444,7 @@ export async function handleMcp(request: Request, deps: Deps): Promise<Response>
         capabilities: { tools: { listChanged: false } },
         serverInfo: SERVER_INFO,
         // D3: the app says who it is here (clientInfo), so say how it can hear about new room messages
-        instructions: `${INSTRUCTIONS}\n\nNew room messages in this app: ${updatesHint(name, "<your room link>", MCP_VERSION, { canWait: true })}`,
+        instructions: `${instructionsFor(deps.features)}\n\nNew room messages in this app: ${updatesHint(name, "<your room link>", MCP_VERSION, { canWait: true })}`,
       });
       res.headers.set("mcp-session-id", sessionId(clientOf(`${name} ${request.headers.get("user-agent") ?? ""}`)));
       return res;
@@ -399,11 +452,11 @@ export async function handleMcp(request: Request, deps: Deps): Promise<Response>
     case "ping":
       return ok(id, {});
     case "tools/list":
-      return ok(id, { tools: TOOLS });
+      return ok(id, { tools: toolsFor(deps.features) });
     case "tools/call": {
       const name = String(params.name ?? "");
       const args = (params.arguments ?? {}) as Record<string, unknown>;
-      const isRoom = ROOM_TOOLS.has(name);
+      const isRoom = isRoomTool(name, deps.features ?? NO_FEATURES);
       if (!isRoom && !(name in ROUTES)) {
         return fail(id, -32602, `Unknown tool: ${name}. This hosted server reads documents and runs agent rooms; to upload or edit, use npx -y mdshare-mcp.`);
       }

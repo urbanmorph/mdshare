@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { Room, type Sql } from "./room.ts";
 import { hashToken } from "./tokens.ts";
 import { sqlite } from "./test-room-sql.ts";
+import { ALL_FEATURES, NO_FEATURES } from "./room-features.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const T0 = Date.UTC(2026, 11, 17, 9);
@@ -86,16 +87,36 @@ test("lib/room.ts never waits: no async, await, Promise or .then", () => {
 
 // The public route forwards only the fields it names (so a caller can never set a new member's key,
 // say). A field the room reads but the route doesn't name arrives as undefined, with no error.
-test("every field a host action reads is one the public route forwards", () => {
+test("every field a host, member, task or send action reads is one the public route forwards", () => {
   const api = read("./room-api.ts");
-  const manage = api.slice(api.indexOf("async function manage("));
-  const readByRoom = new Set([...manage.matchAll(/\bb\.([a-z_]+)\b/g)].map((m) => m[1]));
   const route = read("../src/pages/api/rooms/[id]/[action].ts");
-  const body = route.slice(route.indexOf("function manageBody("));
-  const forwarded = new Set([...body.matchAll(/^\s*(?:\.\.\.\(.*\{ )?([a-z_]+):/gm)].map((m) => m[1]));
-  assert.ok(readByRoom.size >= 4 && forwarded.size >= 4, "the two functions were found and read");
-  const dropped = [...readByRoom].filter((f) => !forwarded.has(f));
-  assert.deepEqual(dropped, [], `manage() reads ${dropped.join(", ")}, which manageBody() in the public route doesn't forward`);
+  const between = (text: string, from: string, to?: string) => text.slice(text.indexOf(from), to ? text.indexOf(to) : undefined);
+  const fieldsRead = (code: string) => new Set([...code.matchAll(/\bb\.([a-z_]+)\b/g)].map((m) => m[1]));
+  const fieldsSent = (code: string) => new Set([...code.matchAll(/^\s*(?:\.\.\.\(.*\{ )?([a-z_]+):/gm)].map((m) => m[1]));
+  // [what reads the body in lib/room-api.ts, what forwards it in the public route]
+  const pairs: [string, Set<string>, Set<string>, number][] = [
+    ["manage", fieldsRead(between(api, "function manageOwners(")), fieldsSent(between(route, "function manageBody(", "function memberBody(")), 5],
+    ["member", fieldsRead(between(api, "function member(", "function manageOwners(")), fieldsSent(between(route, "function memberBody(")), 1],
+    ["send", fieldsRead(between(api, "function sendMessage(", "function task(")), fieldsSent(between(read("./room-bodies.ts"), "export function sendBody(")), 5],
+    ["task", fieldsRead(between(api, "function task(", "function member(")), fieldsSent(between(route, "function taskBody(", "function manageBody(")), 6],
+  ];
+  for (const [name, readByRoom, forwarded, atLeast] of pairs) {
+    assert.ok(readByRoom.size >= atLeast && forwarded.size >= atLeast, `${name}: both functions were found and read`);
+    const dropped = [...readByRoom].filter((f) => !forwarded.has(f));
+    assert.deepEqual(dropped, [], `${name}() reads ${dropped.join(", ")}, which the public route doesn't forward`);
+  }
+});
+
+// A feature that is switched off leaves no trace: its daily cap must not count, or refuse, calls to an
+// action that isn't there.
+test("the daily cap on new recordings applies only where recording is switched on", () => {
+  const route = read("../src/pages/api/rooms/[id]/[action].ts");
+  const line = route.split("\n").find((l) => l.includes('"start_recording"') && l.includes("const starting"));
+  assert.ok(line, "the check was found");
+  assert.match(line!, /recordingOn\(\) &&/);
+  // and nothing about the cap runs unless `starting`
+  for (const l of route.split("\n").filter((x) => x.includes("room-recording-daily"))) assert.ok(route.slice(0, route.indexOf(l)).lastIndexOf("if (starting") > 0, l);
+  assert.match(route, /const recordingOn = \(\) => roomFeatures\(.*ROOM_FEATURES\)\.has\("recording"\)/);
 });
 
 // ----- what a call costs
@@ -103,25 +124,70 @@ test("every field a host action reads is one the public route forwards", () => {
 // Each room call runs a handful of SQL statements in the room's own storage. The count grows with
 // what a call checks (owner, roles, recording, limits), so it is capped here: a change that makes a
 // call much heavier, or adds a query per member or per message, has to raise the cap on purpose.
-test("a room call stays within its SQL statement budget, with 8 members", () => {
+for (const [mode, features] of [["every switch off", NO_FEATURES], ["every switch on", ALL_FEATURES]] as const)
+test(`a room call stays within its SQL statement budget, with 8 members (${mode})`, () => {
   let n = 0;
   const inner = sqlite();
   const sql: Sql = { exec: (q, ...b) => (n++, inner.exec(q, ...b)) };
-  const room = new Room(sql);
+  const room = new Room(sql, features);
   room.create("r1", ["A", "B", "C", "D", "E", "F", "G", "H"].map((label, i) => ({ label, keyHash: `h${i}` })), 3_600_000, T0);
   const a = room.member("h0")!;
   const b = room.member("h1")!;
+  // with the brief switch on, a room that has a brief (accepted by nobody): its real cost
+  if (features.has("brief")) room.setBrief(a, { url: "https://mdshare.live/d/brief01?key=cmt_" + "c".repeat(32), doc_id: "brief01", link_id: "L1", state: "ok", hash: "h1", bytes: 900, expires_at: null }, T0);
   const cost = (f: () => unknown) => ((n = 0), f(), n);
   room.send(a, "the first send also records the sender", undefined, T0 + 1);
   const sent = cost(() => room.send(a, "hello", undefined, T0 + 2));
   const got = cost(() => room.receive(b, 0, T0 + 3));
   const status = cost(() => room.status(b, T0 + 4));
   const swept = cost(() => room.expire(T0 + 5));
-  // measured on 17 Dec 2026: send 30, receive 13, status 8, expire 6
+  // measured on 17 Dec 2026: send 30, receive 13, status 8, expire 6. With the owner record (18 Dec):
+  // send 32, receive 14, status 9, expire 7; one more each with the managers switch on
   assert.ok(sent <= 45, `send ran ${sent} statements (budget 45)`);
   assert.ok(got <= 20, `receive ran ${got} statements (budget 20)`);
   assert.ok(status <= 12, `status ran ${status} statements (budget 12)`);
   assert.ok(swept <= 10, `expire ran ${swept} statements (budget 10)`);
+});
+
+// The test above measures a quiet room. This one measures a room with every feature in use at once: a
+// brief one member accepted, a recording both speakers agreed to, roles, an open task and a claimed one.
+// Found missing by the review of the whole branch, which measured status at 13 and a task's result at 48.
+test("a room call stays within its SQL statement budget with every feature in use at once", () => {
+  let n = 0;
+  const inner = sqlite();
+  const sql: Sql = { exec: (q, ...b) => (n++, inner.exec(q, ...b)) };
+  const room = new Room(sql, ALL_FEATURES);
+  room.create("r2", ["A", "B", "C", "D", "E", "F", "G", "H"].map((label, i) => ({ label, keyHash: `h${i}` })), 3_600_000, T0);
+  const a = room.member("h0")!;
+  const b = room.member("h1")!;
+  room.setBrief(a, { url: "https://mdshare.live/d/brief01?key=cmt_" + "c".repeat(32), doc_id: "brief01", link_id: "L1", state: "ok", hash: "h1", bytes: 900, expires_at: null }, T0);
+  room.acceptBrief(b, "h1", true, T0);
+  const { gen } = room.startRecording(a, true, T0);
+  room.startDone(gen, a, { content_hash: "h", bytes: 100 }, T0);
+  room.agreeRecording(a, true, T0);
+  room.agreeRecording(b, true, T0);
+  room.setRoles(a, { reviewer: ["B", "C"], writer: ["D"] }, true, T0);
+  room.postTask(a, "for a reviewer", "reviewer", 60, true, T0);
+  room.postTask(a, "for anyone", null, 60, true, T0);
+  room.postTask(a, "another", null, 60, true, T0);
+  room.claimTask(b, 1, true, T0);
+  room.status(b, T0); // B has checked in
+  const cost = (f: () => unknown) => ((n = 0), f(), n);
+  const counts = {
+    send: cost(() => room.send(a, "recorded", undefined, T0 + 2, true)),
+    result: cost(() => room.send(b, "done", undefined, T0 + 3, true, null, 1)),
+    receive: cost(() => room.receive(b, 0, T0 + 4)),
+    status: cost(() => room.status(b, T0 + 5)),
+    expire: cost(() => room.expire(T0 + 6)),
+    nextWake: cost(() => room.nextWake(T0 + 7)),
+  };
+  // measured on 18 Dec 2026: send 43, a task's result 48, receive 17, status 13, expire 8, nextWake 9.
+  // The budgets for status and for a result are raised here on purpose: this room is the worst case,
+  // and each statement is a point read in the room's own storage.
+  const budget = { send: 45, result: 52, receive: 20, status: 14, expire: 10, nextWake: 10 };
+  for (const [call, max] of Object.entries(budget)) {
+    assert.ok(counts[call as keyof typeof counts] <= max, `${call} ran ${counts[call as keyof typeof counts]} statements (budget ${max}); all: ${JSON.stringify(counts)}`);
+  }
 });
 
 // ----- after a wait, look again

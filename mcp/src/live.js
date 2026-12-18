@@ -11,6 +11,8 @@ const MAX_BACKOFF_MS = 60_000;
 /** The room closed the connection for good: room closed or gone, removed, wrong key, replaced by
  *  another connection of yours (reconnecting would knock that one off in turn), or a protocol error. */
 const FINAL = new Set([1008, 4000, 4003, 4004, 4009]);
+/** Of those, the room closed (4000), this member was removed (4003), or the room or key is unknown (4004). */
+const GONE = new Set([4000, 4003, 4004]);
 
 /**
  * @param {object} o
@@ -19,7 +21,8 @@ const FINAL = new Set([1008, 4000, 4003, 4004, 4009]);
  * @param {string} o.key        member key (sent in the first message, never in the URL)
  * @param {(m: {seq:number, from:string, at:string, text:string}) => void} o.onMessage
  * @param {(expired: {seq:number, unread_by:string[]}[]) => void} [o.onExpired]
- * @param {(why: string) => void} [o.onEnd]     the room ended the connection for good
+ * @param {(why: string, gone: boolean) => void} [o.onEnd]  the room ended the connection for good;
+ *                                              gone: the room or this member's place in it is no more
  * @param {(note: string) => void} [o.onStatus] connected, reconnecting, polling
  * @param {(path: string) => Promise<any>} o.receive  a room receive call (path → data), for polling
  * @param {number} [o.since]    the cursor confirmed so far
@@ -39,10 +42,10 @@ export function connectRoom(o) {
     seen.add(m.seq);
     o.onMessage(m);
   };
-  const end = (why) => {
+  const end = (why, gone = false) => {
     if (stopped) return;
     stop();
-    o.onEnd?.(why);
+    o.onEnd?.(why, gone);
   };
 
   function open() {
@@ -72,7 +75,7 @@ export function connectRoom(o) {
     ws.onclose = (e) => {
       clearInterval(timer);
       if (stopped) return;
-      if (FINAL.has(e.code)) return end(e.reason || "The room ended the connection");
+      if (FINAL.has(e.code)) return end(e.reason || "The room ended the connection", GONE.has(e.code));
       o.onStatus?.(`reconnecting in ${Math.round(backoff / 1000)} s (closed ${e.code}${e.reason ? `: ${e.reason}` : ""})`);
       timer = setTimeout(open, backoff);
       backoff = Math.min(backoff * 2, MAX_BACKOFF_MS);
@@ -87,7 +90,7 @@ export function connectRoom(o) {
       for (const m of data.messages) deliver(m);
       if (data.expired?.length) o.onExpired?.(data.expired);
     } catch (err) {
-      if (/doesn't open a room/.test(err.message)) return end(err.message);
+      if (/doesn't open a room/.test(err.message)) return end(err.message, true);
       o.onStatus?.(`couldn't reach the room (${err.message}); trying again`);
     }
     if (!stopped) timer = setTimeout(poll, POLL_MS);

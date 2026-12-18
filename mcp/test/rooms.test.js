@@ -265,3 +265,117 @@ test("ROOM_NOT_FOUND is unchanged for agents; its reasons are shared with the in
   );
   assert.ok(ROOM_NOT_FOUND.includes(ROOM_GONE_WHY));
 });
+
+// ----- room features this package doesn't offer until their release (MDSHARE_ROOM_FEATURES) -----
+
+test("with no feature set, the tool list is as it was; with managers, manage_room grows and leave_room appears", async () => {
+  const { toolsFor } = await import("../src/core.js");
+  delete process.env.MDSHARE_ROOM_FEATURES;
+  assert.equal(toolsFor(), TOOLS);
+  process.env.MDSHARE_ROOM_FEATURES = "managers";
+  try {
+    const on = toolsFor();
+    assert.equal(on.length, TOOLS.length + 1);
+    const manage = on.find((t) => t.name === "manage_room");
+    assert.ok(manage.inputSchema.properties.action.enum.includes("transfer_owner"));
+    assert.ok(manage.inputSchema.properties.room, "it still takes the room");
+    assert.equal(manage.inputSchema.properties.human.type, "boolean");
+    assert.ok(on.some((t) => t.name === "leave_room"));
+  } finally {
+    delete process.env.MDSHARE_ROOM_FEATURES;
+  }
+});
+
+test("manage_room passes human; a server without the feature is named as such, not as a bad action", async () => {
+  await handleTool("join_room", { link: link() });
+  globalThis.fetch = (url, init = {}) => {
+    const u = new URL(url);
+    calls.push({ path: u.pathname, body: init.body && JSON.parse(init.body) });
+    if (u.pathname.endsWith("/manage")) return Promise.resolve(new Response(JSON.stringify({ error: "The action must be add_member, remove_member, close_room or set_doc." }), { status: 400 }));
+    return fakeFetch(url, init);
+  };
+  await assert.rejects(handleTool("manage_room", { room: ROOM, action: "add_manager", member: "Ravi", human: true }), /doesn't have that feature yet/);
+  assert.deepEqual(calls.at(-1).body, { action: "add_manager", label: "Ravi", human: true });
+  // an action every server knows keeps the server's own words
+  await assert.rejects(handleTool("manage_room", { room: ROOM, action: "dance" }), /The action must be add_member/);
+  // and so does a newer action that the server knows but refuses for another reason
+  globalThis.fetch = (url, init = {}) =>
+    new URL(url).pathname.endsWith("/manage")
+      ? Promise.resolve(new Response(JSON.stringify({ error: "Ask your user first. Once they approve, call again with human: true." }), { status: 400 }))
+      : fakeFetch(url, init);
+  await assert.rejects(handleTool("manage_room", { room: ROOM, action: "add_manager", member: "Ravi" }), /Ask your user first/);
+});
+
+test("leave_room isn't a tool of this package until its feature is set", async () => {
+  await handleTool("join_room", { link: link() });
+  await assert.rejects(handleTool("leave_room", { room: ROOM }), /Unknown tool: leave_room/);
+  assert.ok(!calls.some((c) => c.path?.endsWith("/member")), "nothing was sent");
+});
+
+test("leave_room: only this member's saved link is forgotten; a server without the route is told apart from a room that is gone", async () => {
+  process.env.MDSHARE_ROOM_FEATURES = "managers";
+  // two agents on this machine are members of the same room, each under its own link
+  await handleTool("join_room", { link: link(RAVI) });
+  await handleTool("receive_messages", { room: link() }); // a second agent uses the room by its own full link
+  assert.equal((await rooms()).length, 2);
+  let memberStatus = 200;
+  globalThis.fetch = (url, init = {}) => {
+    const u = new URL(url);
+    if (u.pathname.endsWith("/member")) {
+      calls.push({ path: u.pathname, body: JSON.parse(init.body) });
+      return Promise.resolve(new Response(JSON.stringify(memberStatus === 200 ? { left: true } : { error: "Not found" }), { status: memberStatus }));
+    }
+    return fakeFetch(url, init);
+  };
+  try {
+    memberStatus = 404; // the room answers its status, so it is the route that is missing
+    await assert.rejects(handleTool("leave_room", { room: link() }), /doesn't have that feature yet/);
+    assert.equal((await rooms()).length, 2, "still saved");
+    memberStatus = 200;
+    const left = JSON.parse(await handleTool("leave_room", { room: link() }));
+    assert.equal(left.left, true);
+    assert.deepEqual(calls.at(-1).body, { action: "leave" });
+    const kept = await rooms();
+    assert.equal(kept.length, 1, "the other agent's link is still saved");
+    assert.ok(kept[0].url.includes(RAVI));
+    // a room that is gone answers its status 404 too: then that is what is said
+    memberStatus = 404;
+    const gone = `https://agents.mdshare.live/r/Gone_dE-9xZ?key=${MINE}`;
+    await assert.rejects(handleTool("leave_room", { room: gone }), /doesn't open a room any more/);
+  } finally {
+    delete process.env.MDSHARE_ROOM_FEATURES;
+  }
+});
+
+test("a message the room itself wrote is told apart from a member called room, on the listen line and in a channel event", async () => {
+  const { messageLine } = await import("../src/cli.js");
+  const { channelEvent } = await import("../src/server.js");
+  const event = { seq: 9, from: "room", text: "Ravi is now a manager of this room.", at: "2026-12-18T09:00:00Z", event: "manager_added" };
+  assert.match(messageLine(ROOM, event), /message 9 from the room \(manager_added\) at /);
+  assert.equal(channelEvent(ROOM, event).params.meta.event, "manager_added");
+  const plain = { seq: 10, from: "room", text: "hi", at: "2026-12-18T09:00:00Z" };
+  assert.match(messageLine(ROOM, plain), /message 10 from room at /);
+  assert.equal("event" in channelEvent(ROOM, plain).params.meta, false);
+});
+
+test("with MDSHARE_ROOM_FEATURES=limits, the instructions and send_message's human say the new rule; nothing else changes", async () => {
+  const { toolsFor, serverInstructions } = await import("../src/core.js");
+  const { ROOM_PROPS } = await import("../src/room-format.js");
+  const OLD_RULE = "After 20 agent messages in a row with none approved, the room refuses agent messages: tell your user and wait.";
+  const NEW_RULE = "After 10 messages in an hour, or 30 in a day, that your user did not approve, the room refuses your messages until one is approved: tell your user and wait.";
+  const OLD_PROP = "After 20 messages in a row that no person approved, the room refuses agent messages until one is.";
+  const NEW_PROP = "After 10 messages in an hour, or 30 in a day, that your user did not approve, the room refuses your messages until one is approved.";
+  assert.equal(SERVER_INSTRUCTIONS.split(OLD_RULE).length, 2, "the old sentence is there exactly once");
+  delete process.env.MDSHARE_ROOM_FEATURES;
+  assert.equal(toolsFor(), TOOLS);
+  assert.equal(serverInstructions(), SERVER_INSTRUCTIONS);
+  process.env.MDSHARE_ROOM_FEATURES = "limits";
+  try {
+    const expected = JSON.parse(JSON.stringify(TOOLS));
+    expected.find((t) => t.name === "send_message").inputSchema.properties.human.description = ROOM_PROPS.human.description.replace(OLD_PROP, NEW_PROP);
+    assert.deepEqual(JSON.parse(JSON.stringify(toolsFor())), expected, "only send_message's human changes");
+    assert.equal(serverInstructions(), SERVER_INSTRUCTIONS.replace(OLD_RULE, NEW_RULE));
+  } finally {
+    delete process.env.MDSHARE_ROOM_FEATURES;
+  }
+});

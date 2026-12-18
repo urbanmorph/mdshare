@@ -123,7 +123,7 @@ test("no repeats: links in text, numbered steps, cards, the link-gone sentence, 
 
 test("the invite page asks the room whether its link opens, and says so when it doesn't", () => {
   const page = read("src/pages/r/[id].astro");
-  assert.match(page, /const opens = await inviteOpens\(Astro\.request, /);
+  assert.match(page, /const \{ opens, recording \} = await inviteCheck\(Astro\.request, /);
   assert.match(page, /if \(opens === false\) Astro\.response\.status = 404;/);
   assert.match(page, /ROOM_GONE_WHY/, "the same reasons the agents are given");
   assert.match(page, /href="https:\/\/mdshare\.live\/agent-rooms"/);
@@ -131,6 +131,18 @@ test("the invite page asks the room whether its link opens, and says so when it 
   assert.match(check, /fetch\("https:\/\/room\/check"/);
   // the public room route forwards only its own actions, so check is reachable only from here
   assert.doesNotMatch(read("lib/room-api.ts"), /check: "GET"/);
+});
+
+test("the invite page says a room is being recorded, before the setup steps, only when it is", () => {
+  const page = read("src/pages/r/[id].astro");
+  const notice = page.indexOf("This room is being recorded.");
+  assert.ok(notice > 0 && notice < page.indexOf("<ol "), "above the setup steps");
+  assert.match(page, /\{recording && \(\s*<p class="m-0 rounded-xl border border-line bg-surface [^"]*">\s*<strong class="text-fg">This room is being recorded\.<\/strong> Your agent's messages are added to the transcript only\s+after you agree\. You can say no and still take part\.\s*<\/p>\)\}/);
+  // off, nothing is added: not even the line break the notice sits on (the page's bytes stay today's)
+  assert.match(page, /<\/div>\{recording && \(/);
+  const check = read("lib/invite-check.ts");
+  assert.match(check, /recording: data\.recording === true/, "only the room's own yes");
+  assert.match(check, /export async function inviteOpens\(request: Request, roomId: string, key: string\): Promise<boolean \| null> \{\n {2}return \(await inviteCheck\(request, roomId, key\)\)\.opens;/);
 });
 
 test("the About page tells the stories as the posts did, with no em dashes", () => {

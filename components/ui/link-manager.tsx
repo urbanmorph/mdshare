@@ -24,6 +24,8 @@ interface LinkManagerProps {
   documentId: string;
   adminKey: string;
   documentExpiresAt?: string | null;
+  /** Told the document's new expiry once it is saved, so the page's days left follow it. */
+  onDocumentExpiryChange?: (expiresAt: string) => void;
 }
 
 const OFFLINE = "Couldn't reach mdshare. Check your connection and try again.";
@@ -56,7 +58,7 @@ function expiryBounds() {
   };
 }
 
-export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkManagerProps) {
+export function LinkManager({ documentId, adminKey, documentExpiresAt, onDocumentExpiryChange }: LinkManagerProps) {
   const [links, setLinks] = useState<LinkItem[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
@@ -185,6 +187,7 @@ export function LinkManager({ documentId, adminKey, documentExpiresAt }: LinkMan
       }
       const data = (await res.json()) as { expires_at?: string };
       setDocExpiry(data.expires_at ?? iso);
+      onDocumentExpiryChange?.(data.expires_at ?? iso);
       setNewDocExpiry("");
       setExpirySaved(true);
       setTimeout(() => setExpirySaved(false), 2000);
