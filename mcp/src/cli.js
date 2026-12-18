@@ -5,6 +5,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { ROOM_NOT_FOUND } from "./room-format.js";
+import { daysLeft, withDaysLeft } from "./expiry.js";
 import { VERSION, setClient, handleTool, readDoc, readStore, parseDocLink, resolveRoom, roomApi, logRoom, saveRoom, baseUrl, savedRooms, forgetRooms } from "./core.js";
 import { connectRoom } from "./live.js";
 
@@ -340,6 +341,7 @@ const COMMANDS = {
     if (expires) {
       try {
         r.expires_at = (await tool("set_expiry", { document_id: r.document_id, expires_at: expires })).expires_at || expires;
+        r.expires_in_days = daysLeft(r.expires_at);
       } catch (e) {
         io.err(`uploaded, but the expiry was not set: ${e.message}\n`);
         code = 1;
@@ -349,7 +351,7 @@ const COMMANDS = {
     else {
       if (r.warning) io.err(`${r.warning}\n`);
       io.out(`${r.share_url ?? ""}\n`);
-      io.err(`${r.document_id}: ${r.title}, ${r.share_permission ?? "no"} link, expires ${r.expires_at}\n`);
+      io.err(`${r.document_id}: ${r.title}, ${r.share_permission ?? "no"} link, expires ${withDaysLeft(r.expires_at)}\n`);
     }
     return code;
   },
@@ -389,7 +391,7 @@ const COMMANDS = {
       io.err("no documents stored here yet\n");
       return 0;
     }
-    for (const d of r.documents) io.out(`${d.id}  ${d.title}  ${d.share_url ?? "-"}  expires ${d.expires_at ?? "?"}\n`);
+    for (const d of r.documents) io.out(`${d.id}  ${d.title}  ${d.share_url ?? "-"}  expires ${d.expires_at ? withDaysLeft(d.expires_at) : "?"}\n`);
   },
 
   async link(argv, io) {
@@ -419,7 +421,7 @@ const COMMANDS = {
     const [id, when] = need(pos, 2, "expire <doc-id> <30d|12h>");
     const r = await tool("set_expiry", { document_id: id, expires_at: isoAfter(when) });
     if (flags["--json"]) return printJson(io, r);
-    io.err(`${id} expires ${r.expires_at}\n`);
+    io.err(`${id} expires ${withDaysLeft(r.expires_at)}\n`);
   },
 
   async comments(argv, io) {

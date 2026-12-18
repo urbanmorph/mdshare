@@ -5,12 +5,15 @@ import { menuIndex } from "../../lib/focus-keys";
 import { useModeChoice, type ModeChoice } from "../../lib/color-mode";
 import { shareLabelFor, shareLinkFor } from "../../lib/share-link";
 import type { Permission } from "../../lib/tokens";
+import type { ExpiryNotice } from "../../lib/expiry-notice";
 
 interface DocumentMenuProps {
   /** The markdown as this tab shows it. */
   content: string;
   title: string;
   permission: Permission;
+  /** When the document, or this link, stops working: shown under Download markdown. */
+  expiry?: ExpiryNotice | null;
   /** Admins share by making links in the Share links panel, never by sharing their own key. */
   onOpenLinks: () => void;
 }
@@ -37,11 +40,13 @@ async function shareLink(url: string, title: string): Promise<boolean> {
   return writeClipboard(url);
 }
 
-const ITEM =
-  "flex w-full min-h-11 sm:min-h-9 items-center rounded-md px-3 text-left text-sm text-fg-soft hover:bg-raised focus:bg-raised focus:outline-none";
+const ITEM_BASE = "flex w-full min-h-11 sm:min-h-9 rounded-md px-3 text-left text-sm text-fg-soft hover:bg-raised focus:bg-raised focus:outline-none";
+const ITEM = `${ITEM_BASE} items-center`;
+/** An item with a second, smaller line under its label. */
+const ITEM_TWO_LINES = `${ITEM_BASE} flex-col items-start justify-center py-1.5`;
 
 /** The "⋯" menu of the document header (menu button pattern): download, share, theme, About, Report. */
-export function DocumentMenu({ content, title, permission, onOpenLinks }: DocumentMenuProps) {
+export function DocumentMenu({ content, title, permission, expiry, onOpenLinks }: DocumentMenuProps) {
   const [choice, setChoice] = useModeChoice();
   const [open, setOpen] = useState(false);
   const [reporting, setReporting] = useState(false);
@@ -131,8 +136,9 @@ export function DocumentMenu({ content, title, permission, onOpenLinks }: Docume
           onKeyDown={onMenuKey}
           className="absolute right-0 top-full z-50 mt-1 w-56 rounded-lg border border-line bg-surface p-1 shadow-lg"
         >
-          <button type="button" role="menuitem" tabIndex={-1} className={ITEM} onClick={() => choose(() => downloadMarkdown(content, title))}>
-            Download markdown
+          <button type="button" role="menuitem" tabIndex={-1} className={expiry ? ITEM_TWO_LINES : ITEM} onClick={() => choose(() => downloadMarkdown(content, title))}>
+            <span>Download markdown</span>
+            {expiry && <span className={`text-xs ${expiry.soon ? "text-accent" : "text-muted"}`}>{expiry.text}</span>}
           </button>
           <button
             type="button"

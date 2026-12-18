@@ -87,6 +87,19 @@ test("an expired link is refused; one expiring later still opens", async () => {
   assert.equal((await resolveDocument(db, EDIT, "doc1"))?.permission, "edit");
 });
 
+test("the link's own expiry comes back on its own, for the page's days-left notice", async () => {
+  const { d, db } = sqliteD1();
+  addDoc(d, "doc1");
+  const soon = new Date(Date.now() + 3 * 86400_000).toISOString();
+  await addLink(d, "doc1", VIEW, "view", { expiresAt: soon });
+  await addLink(d, "doc1", EDIT, "edit");
+  const view = await resolveDocument(db, VIEW, "doc1");
+  assert.equal(view?.linkExpiresAt, soon);
+  assert.equal(view?.doc.expires_at, "2099-01-01T00:00:00.000Z", "the document keeps its own expiry");
+  assert.ok(!("link_expires_at" in view!.doc), "still no link column in the document row");
+  assert.equal((await resolveDocument(db, EDIT, "doc1"))?.linkExpiresAt, null);
+});
+
 test("a link whose document is gone is refused", async () => {
   const { d, db } = sqliteD1();
   // links.document_id references documents, but SQLite only enforces that with
