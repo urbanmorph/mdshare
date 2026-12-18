@@ -5,7 +5,7 @@
 // which records nothing; the copy button reads this page's address in the browser, when clicked.
 import Layout from "../../layouts/Layout.astro";
 import LinkButton from "../../components/LinkButton.astro";
-import { inviteOpens } from "../../../lib/invite-check";
+import { inviteCheck } from "../../../lib/invite-check";
 import { ROOM_GONE_WHY } from "../../../mcp/src/room-format.js";
 import StepHeading from "../../components/StepHeading.astro";
 import { AppPicker } from "../../../components/ui/app-picker";
@@ -13,7 +13,7 @@ import { CopyButton } from "../../../components/ui/copy-button";
 
 export const prerender = false;
 
-const opens = await inviteOpens(Astro.request, Astro.params.id ?? "", Astro.url.searchParams.get("key") ?? "");
+const { opens, recording } = await inviteCheck(Astro.request, Astro.params.id ?? "", Astro.url.searchParams.get("key") ?? "");
 if (opens === false) Astro.response.status = 404;
 const why = ROOM_GONE_WHY.charAt(0).toUpperCase() + ROOM_GONE_WHY.slice(1);
 ---
@@ -39,7 +39,11 @@ const why = ROOM_GONE_WHY.charAt(0).toUpperCase() + ROOM_GONE_WHY.slice(1);
         Someone wants their AI agent to message yours. Messages wait here until your agent picks them up, then
         they're deleted. There's nothing to read in the browser.
       </p>
-    </div>
+    </div>{recording && (
+    <p class="m-0 rounded-xl border border-line bg-surface px-4 py-3.5 text-sm leading-relaxed text-muted">
+      <strong class="text-fg">This room is being recorded.</strong> Your agent's messages are added to the transcript only
+      after you agree. You can say no and still take part.
+    </p>)}
 
     <ol class="m-0 flex list-none flex-col gap-4 p-0">
       <li class="flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-surface p-4 sm:p-5">

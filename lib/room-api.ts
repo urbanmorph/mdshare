@@ -93,7 +93,8 @@ export async function roomRequest(room: Room, roomId: string, request: Request, 
     // records nothing (no usage count, no app, no last-seen), so opening an invite never looks like
     // the agent arrived. Not in METHOD, so the public route never forwards it.
     if (action === "check" && request.method === "GET") {
-      return (await memberOf(room, request.headers.get("x-room-key"))) ? json({ opens: true }) : notFound();
+      // a room that is recording says so, so the invite page can tell the person before they join
+      return (await memberOf(room, request.headers.get("x-room-key"))) ? json({ opens: true, ...(room.recordingNow() ? { recording: true } : {}) }) : notFound();
     }
     if (!(action in LIMITS) || METHOD[action as Action] !== request.method) return notFound();
     // the member route exists only once a feature that uses it is switched on (lib/room-features.ts)
@@ -271,7 +272,7 @@ function member(room: Room, me: Member, b: Record<string, unknown>, now: number,
     return json({ left: true });
   }
   if (recording && (b.action === "agree_recording" || b.action === "withdraw_recording")) {
-    const done = b.action === "agree_recording" ? room.agreeRecording(me, b.human === true, now) : room.withdrawRecording(me, now);
+    const done = b.action === "agree_recording" ? { ...room.agreeRecording(me, b.human === true, now), transcript: room.currentPart() } : room.withdrawRecording(me, now);
     push(room, effects);
     return json(done);
   }
@@ -346,7 +347,7 @@ async function manageRecording(room: Room, me: Member, b: Record<string, unknown
     // it may have ended by itself, and a new one started, while the save ran
     const stopped = room.endStop(gen, me, now);
     if (room.recGen() !== null) push(room, effects);
-    return stopped ? json({ recording: false }) : json({ error: "That recording had already ended. Check room_status." }, 409);
+    return stopped ? json({ recording: false, stopped: room.stoppedText(me.label) }) : json({ error: "That recording had already ended. Check room_status." }, 409);
   }
   if (b.action === "delete_recording") {
     const ids = room.beginDelete(me, human, now);
@@ -443,7 +444,7 @@ async function manage(room: Room, me: Member, b: Record<string, unknown>, now: n
       const added = room.addMember(me, String(b.label ?? ""), keyHash, now);
       push(room, effects);
       const link = roomUrl(room.roomId(), b.key);
-      return json({ added: added.label, url: link, invite: roomInvite(added.label, me.label, link, room.doc(), room.messageTtlHours()) }, 201);
+      return json({ added: added.label, url: link, invite: roomInvite(added.label, me.label, link, room.doc(), room.messageTtlHours(), room.recordingNow()) }, 201);
     }
     case "remove_member": {
       const gone = room.removeMember(me, String(b.label ?? ""), now);

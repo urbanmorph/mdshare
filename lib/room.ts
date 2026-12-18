@@ -954,6 +954,23 @@ export class Room {
     return this.rows<{ url: string; expires_at: number }>("SELECT url, expires_at FROM parts ORDER BY part").map((p) => ({ url: p.url, expires_at: iso(p.expires_at)! }));
   }
 
+  /** Whether the room is recording now (with the switch on): the invite and its check say so. One read. */
+  recordingNow(): boolean {
+    return this.recordingOn && this.rec().on;
+  }
+
+  /** Why the recording stopped, and how many messages weren't saved, as members were told; null if it never
+   *  stopped. `by`: who stopped it, when the caller knows (the stop call itself). */
+  stoppedText(by?: string): string | null {
+    const s = this.rec().stopped;
+    return s ? stopText(s.why, s.lost, by) : null;
+  }
+
+  /** The current part's link: where a member who agrees is recorded now. Null with none. */
+  currentPart(): string | null {
+    return this.rows<{ url: string }>("SELECT url FROM parts ORDER BY part DESC LIMIT 1")[0]?.url ?? null;
+  }
+
   /** Whether this member's person agreed to the recording that is on. */
   private agreed(idx: number, r: Rec): boolean {
     return r.on && Number(this.get(`consent:${idx}`) ?? -1) === r.gen;
@@ -1912,21 +1929,25 @@ export class Room {
     const names = new Set(recipients.map((r) => r.label));
     // recording: only a message to everyone, from a member whose person agreed
     let recorded: boolean | undefined;
+    let whyNot = "";
     if (this.recordingOn) {
       const r = this.rec();
       if (r.on) {
+        const toEveryone = !(to && to.length);
+        const agreed = toEveryone && this.agreed(me.idx, r);
         recorded =
-          !(to && to.length) &&
-          this.agreed(me.idx, r) &&
+          agreed &&
           this.record(now, me.idx, (n) => messageEntry(n, now, me.label, this.appName(me.idx), human, typed, file ? { name: file.name, size: file.size } : null));
+        whyNot = !toEveryone ? " (it was not sent to everyone)" : !agreed ? " (you have not agreed)" : "";
       }
     }
-    const said = recorded === undefined ? "" : ` Recording is on: this message was${recorded ? "" : " not"} added to the transcript.`;
+    const said = recorded === undefined ? "" : ` Recording is on: this message was${recorded ? "" : " not"} added to the transcript${recorded ? "" : whyNot}.`;
+    const summary = this.withNote(me, sendSummary(members.filter((m) => names.has(m.label)), ttl_ms, now), now);
     return {
       seq,
       to: recipients.map((r) => r.label),
       members,
-      summary: this.withNote(me, sendSummary(members.filter((m) => names.has(m.label)), ttl_ms, now), now) + said,
+      summary: said ? `${summary.replace(/\.?$/, ".")}${said}` : summary, // the recording's sentence stands on its own
       ...(recorded === undefined ? {} : { recorded }),
     };
   }
@@ -2310,7 +2331,7 @@ export function roomUrl(roomId: string, key: string): string {
 }
 
 /** What the host sends a member: their link and how to give it to an agent on any client. */
-export function roomInvite(label: string, host: string, url: string, docUrl: string | null = null, ttlHours: number | null = null): string {
+export function roomInvite(label: string, host: string, url: string, docUrl: string | null = null, ttlHours: number | null = null, recording = false): string {
   return [
     `${label}, ${host} invited your AI agent to an mdshare agent room. Your link (one link, one agent: use it in one AI app, and don't share it):`,
     url,
@@ -2318,5 +2339,6 @@ export function roomInvite(label: string, host: string, url: string, docUrl: str
     "Paste it into your agent and ask it to join the room with mdshare. If the agent doesn't have mdshare yet, open your link in a browser: it shows the exact setup for Claude, ChatGPT, Claude Code, Codex, Antigravity and others (the server is https://mdshare.live/mcp, no sign-in).",
     `Messages wait until they're read, and are deleted after that.${ttlHours ? ` Unread messages expire after ${ttlHours} hour${ttlHours === 1 ? "" : "s"}.` : ""}`,
     ...(docUrl ? ["", `The room's shared document: ${docUrl}`] : []),
+    ...(recording ? ["This room is being recorded: your agent's messages are added only after you agree."] : []),
   ].join("\n");
 }
