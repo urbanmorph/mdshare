@@ -140,10 +140,14 @@ test("status bar: the notice sits before the word count, quiet until soon, then 
   assert.ok(notice > 0 && notice < bar.indexOf("words</span>"), "before the word count");
   assert.match(bar, /expiry\.soon \? "text-accent" : "text-muted"/);
   assert.match(bar, /\{expiry\.soon && onDownload && \(/);
-  assert.match(bar, />\s*Download a copy\s*</);
+  // shorter words below sm, by two spans (no script decides): "Link ends in 3 days", "Download"
+  assert.match(bar, /<span className="truncate sm:hidden">\{expiry\.short\}<\/span>/);
+  assert.match(bar, /<span className="hidden truncate sm:inline">\{expiry\.text\}<\/span>/);
+  assert.match(bar, /<span className="sm:hidden">Download<\/span>\s*<span className="hidden sm:inline">Download a copy<\/span>/);
   assert.match(bar, /className="[^"]*\bunderline\b[^"]*text-accent[^"]*"/);
-  // on a phone the hint gives way first, then the notice; the download stays whole
-  assert.match(bar, /\{hint && <span className="[^"]*shrink-\[10000\][^"]*truncate/);
+  // on a phone the hint gives way first, then the notice; the download stays whole. The hint takes
+  // only space left over (flex-1: no width of its own), so the notice is never cut while it has some.
+  assert.match(bar, /\{hint && <span className="min-w-0 flex-1 truncate text-center text-muted">/);
   assert.match(VIEW, /onDownload=\{\(\) => downloadMarkdown\(liveContent, currentTitle\)\}/);
 });
 

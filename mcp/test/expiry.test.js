@@ -11,12 +11,18 @@ const NOW = Date.UTC(2026, 11, 18, 9, 0, 0);
 const DAY = 86400_000;
 const at = (ms) => new Date(NOW + ms).toISOString();
 
-test("daysLeft: whole days left, rounded down; null with no expiry or an unreadable one", () => {
-  assert.equal(daysLeft(at(12 * DAY + 5), NOW), 12);
+test("daysLeft: the nearest whole day, 0 under 24 hours; null with no expiry or an unreadable one", () => {
+  const H = 3600_000, M = 60_000;
   assert.equal(daysLeft(at(DAY), NOW), 1, "exactly 24 hours");
-  assert.equal(daysLeft(at(DAY - 1), NOW), 0, "under 24 hours");
+  assert.equal(daysLeft(at(36 * H - 1), NOW), 1);
+  assert.equal(daysLeft(at(36 * H), NOW), 2, "a half day rounds up");
+  assert.equal(daysLeft(at(11 * DAY + 23 * H), NOW), 12);
+  assert.equal(daysLeft(at(89 * DAY + 23 * H + 59 * M), NOW), 90);
+  assert.equal(daysLeft(at(7 * DAY + 11 * H), NOW), 7);
+  assert.equal(daysLeft(at(7 * DAY + 13 * H), NOW), 8);
+  assert.equal(daysLeft(at(23 * H + 59 * M), NOW), 0, "under 24 hours: not rounded up");
   assert.equal(daysLeft(at(0), NOW), 0);
-  assert.equal(daysLeft(at(-1), NOW), -1, "past: below zero");
+  assert.ok(daysLeft(at(-1), NOW) < 0, "past: below zero");
   assert.equal(daysLeft(null, NOW), null);
   assert.equal(daysLeft(undefined, NOW), null);
   assert.equal(daysLeft("not a date", NOW), null);
@@ -33,7 +39,7 @@ test("withDaysLeft keeps the timestamp and adds the days in brackets", () => {
 // ----- tool replies -----
 
 const ADMIN = `adm_${"a".repeat(32)}`;
-const IN_12 = () => new Date(Date.now() + 12 * DAY + 60_000).toISOString();
+const IN_12 = () => new Date(Date.now() + 12 * DAY).toISOString();
 let expiresAt;
 
 beforeEach(async () => {
@@ -58,7 +64,7 @@ test("upload_markdown, list_my_documents, set_expiry and register_document add e
   assert.equal(list.documents[0].expires_at, expiresAt);
   assert.equal(list.documents[0].expires_in_days, 12);
 
-  const set = JSON.parse(await handleTool("set_expiry", { document_id: "Doc3_dE-9x", expires_at: new Date(Date.now() + 3 * DAY + 60_000).toISOString() }));
+  const set = JSON.parse(await handleTool("set_expiry", { document_id: "Doc3_dE-9x", expires_at: new Date(Date.now() + 3 * DAY).toISOString() }));
   assert.equal(set.expires_in_days, 3);
 
   const reg = JSON.parse(await handleTool("register_document", { admin_url: `https://mdshare.live/d/Doc3_dE-9x?key=${ADMIN}` }));

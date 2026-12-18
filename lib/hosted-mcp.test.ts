@@ -195,8 +195,8 @@ test("read_document: the markdown and what the link allows, from the link alone"
 });
 
 test("read_document: the expiry line keeps the timestamp and adds the days left", async () => {
-  const { json } = await call("read_document", { link: link(VIEW) }, deps({ now: () => Date.parse("2027-01-17T09:00:00Z") }));
-  assert.match(json.result.content[0].text, /\nExpires: 2027-01-30T00:00:00Z \(in 12 days\)\n/);
+  const { json } = await call("read_document", { link: link(VIEW) }, deps({ now: () => Date.parse("2027-01-17T13:00:00Z") }));
+  assert.match(json.result.content[0].text, /\nExpires: 2027-01-30T00:00:00Z \(in 12 days\)\n/, "12 days 11 hours: the nearest day");
   const today = await call("read_document", { link: link(VIEW) }, deps({ now: () => Date.parse("2027-01-29T09:00:00Z") }));
   assert.match(today.json.result.content[0].text, /\nExpires: 2027-01-30T00:00:00Z \(today\)\n/);
 });

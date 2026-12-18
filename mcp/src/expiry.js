@@ -3,11 +3,14 @@
 
 const DAY_MS = 86400_000;
 
-/** Whole days left until `expiresAt` (an ISO date), rounded down: 0 under 24 hours, below 0 once past.
- *  Null when there is no expiry, or it can't be read. */
+/** Days left until `expiresAt` (an ISO date): the nearest whole day, so a fresh 12-day expiry reads 12;
+ *  0 under 24 hours (never rounded up to a day); below 0 once past. Null when there is no expiry, or it
+ *  can't be read. */
 export function daysLeft(expiresAt, now = Date.now()) {
   const end = Date.parse(expiresAt ?? "");
-  return Number.isNaN(end) ? null : Math.floor((end - now) / DAY_MS);
+  if (Number.isNaN(end)) return null;
+  const ms = end - now;
+  return ms < 0 ? Math.floor(ms / DAY_MS) : ms < DAY_MS ? 0 : Math.round(ms / DAY_MS);
 }
 
 /** "today", "in 1 day", "in 12 days", or "expired" (below 0). */

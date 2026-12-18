@@ -301,7 +301,7 @@ test("resolve on a document with no stored key says what to do next", async () =
 
 // Days left (spec Part E): each line that prints "expires <timestamp>" keeps it and adds the days.
 const DAY_MS = 86400_000;
-const daysTo = (iso) => Math.floor((Date.parse(iso) - Date.now()) / DAY_MS);
+const daysTo = (iso) => Math.round((Date.parse(iso) - Date.now()) / DAY_MS); // a date weeks away: nearest day
 
 test("upload, ls and expire print the days left next to the expiry timestamp", async () => {
   routes = uploadRoutes();
@@ -318,13 +318,16 @@ test("upload, ls and expire print the days left next to the expiry timestamp", a
   const ex = io();
   assert.equal(await run(["expire", "doc1", "12h"], ex.io), 0);
   assert.match(ex.err(), /^doc1 expires \d{4}-\d\d-\d\dT[\d:.]+Z \(today\)\n$/);
+  const twelve = io();
+  assert.equal(await run(["expire", "doc1", "12d"], twelve.io), 0);
+  assert.match(twelve.err(), /^doc1 expires \S+ \(in 12 days\)\n$/, "--expires 12d reads 12, not 11");
 });
 
 test("upload --expires: the --json reply's days follow the expiry that was set", async () => {
   routes = [...uploadRoutes(), ["PUT", /^\/api\/d\/doc1\/expiry$/, (c) => [200, { expires_at: JSON.parse(c.body).expires_at }]]];
   const a = io("# Notes\n");
   assert.equal(await run(["upload", "-", "--expires", "3d", "--json"], a.io), 0);
-  assert.equal(JSON.parse(a.out()).expires_in_days, 2, "3 days less the moments since: rounded down");
+  assert.equal(JSON.parse(a.out()).expires_in_days, 3, "a fresh expiry reads as it was set");
 });
 
 test("ls keeps '?' for a document with no expiry stored", async () => {

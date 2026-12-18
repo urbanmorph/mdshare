@@ -208,19 +208,22 @@ export function StatusBar({
           </span>
         )}
       </span>
-      {/* on a phone the hint gives way first, then the notice; the download stays whole */}
-      {hint && <span className="min-w-0 shrink-[10000] truncate text-muted">{hint}</span>}
+      {/* the hint takes only space left over, so on a phone it gives way before the notice is cut */}
+      {hint && <span className="min-w-0 flex-1 truncate text-center text-muted">{hint}</span>}
       <span className="flex min-w-0 items-center gap-3">
         {expiry && (
           <span className={`flex min-w-0 items-center gap-2 ${expiry.soon ? "text-accent" : "text-muted"}`}>
-            <span className="truncate">{expiry.text}</span>
+            {/* fewer words on a phone, so the days stay visible beside the other controls */}
+            <span className="truncate sm:hidden">{expiry.short}</span>
+            <span className="hidden truncate sm:inline">{expiry.text}</span>
             {expiry.soon && onDownload && (
               <button
                 type="button"
                 onClick={onDownload}
                 className="tap inline-flex shrink-0 items-center whitespace-nowrap underline underline-offset-2 text-accent hover:text-accent-hover"
               >
-                Download a copy
+                <span className="sm:hidden">Download</span>
+                <span className="hidden sm:inline">Download a copy</span>
               </button>
             )}
           </span>
