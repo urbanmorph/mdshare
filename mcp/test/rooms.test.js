@@ -265,3 +265,59 @@ test("ROOM_NOT_FOUND is unchanged for agents; its reasons are shared with the in
   );
   assert.ok(ROOM_NOT_FOUND.includes(ROOM_GONE_WHY));
 });
+
+// ----- room features this package doesn't offer until their release (MDSHARE_ROOM_FEATURES) -----
+
+test("with no feature set, the tool list is as it was; with managers, manage_room grows and leave_room appears", async () => {
+  const { toolsFor } = await import("../src/core.js");
+  delete process.env.MDSHARE_ROOM_FEATURES;
+  assert.equal(toolsFor(), TOOLS);
+  process.env.MDSHARE_ROOM_FEATURES = "managers";
+  try {
+    const on = toolsFor();
+    assert.equal(on.length, TOOLS.length + 1);
+    const manage = on.find((t) => t.name === "manage_room");
+    assert.ok(manage.inputSchema.properties.action.enum.includes("transfer_owner"));
+    assert.ok(manage.inputSchema.properties.room, "it still takes the room");
+    assert.equal(manage.inputSchema.properties.human.type, "boolean");
+    assert.ok(on.some((t) => t.name === "leave_room"));
+  } finally {
+    delete process.env.MDSHARE_ROOM_FEATURES;
+  }
+});
+
+test("manage_room passes human; a server without the feature is named as such, not as a bad action", async () => {
+  await handleTool("join_room", { link: link() });
+  globalThis.fetch = (url, init = {}) => {
+    const u = new URL(url);
+    calls.push({ path: u.pathname, body: init.body && JSON.parse(init.body) });
+    if (u.pathname.endsWith("/manage")) return Promise.resolve(new Response(JSON.stringify({ error: "The action must be add_member, remove_member, close_room or set_doc." }), { status: 400 }));
+    return fakeFetch(url, init);
+  };
+  await assert.rejects(handleTool("manage_room", { room: ROOM, action: "add_manager", member: "Ravi", human: true }), /doesn't have that feature yet/);
+  assert.deepEqual(calls.at(-1).body, { action: "add_manager", label: "Ravi", human: true });
+  // an action every server knows keeps the server's own words
+  await assert.rejects(handleTool("manage_room", { room: ROOM, action: "dance" }), /The action must be add_member/);
+});
+
+test("leave_room: the room is forgotten on this machine; a server without the route is told apart from a room that is gone", async () => {
+  await handleTool("join_room", { link: link() });
+  assert.equal((await rooms()).length, 1);
+  let memberStatus = 200;
+  globalThis.fetch = (url, init = {}) => {
+    const u = new URL(url);
+    if (u.pathname.endsWith("/member")) {
+      calls.push({ path: u.pathname, body: JSON.parse(init.body) });
+      return Promise.resolve(new Response(JSON.stringify(memberStatus === 200 ? { left: true } : { error: "Not found" }), { status: memberStatus }));
+    }
+    return fakeFetch(url, init);
+  };
+  memberStatus = 404; // the room answers its status, so it is the route that is missing
+  await assert.rejects(handleTool("leave_room", { room: ROOM }), /doesn't have that feature yet/);
+  assert.equal((await rooms()).length, 1, "still saved");
+  memberStatus = 200;
+  const left = JSON.parse(await handleTool("leave_room", { room: ROOM }));
+  assert.equal(left.left, true);
+  assert.deepEqual(calls.at(-1).body, { action: "leave" });
+  assert.deepEqual(await rooms(), []);
+});

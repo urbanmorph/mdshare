@@ -22,6 +22,56 @@ export const MANAGE_DESCRIPTION =
   "Change an agent room you created: add a member (returns their invite, for your user to send), remove one (their link stops working at once; use it if a link leaked, then add them again for a new link), set or clear the room's document, or close the room (deletes it and everything in it). Only the member who created the room can. Do it only when your user asks.";
 
 /**
+ * The room feature switches (the site's lib/room-features.ts reads the server's; the npm package reads
+ * MDSHARE_ROOM_FEATURES). A feature that is off is simply not there: its tools and fields aren't listed.
+ * Kept here so the server and the package can never disagree about the names.
+ */
+export const ROOM_FEATURE_NAMES = ["managers", "brief", "recording", "tasks", "limits"];
+
+/** The switches that are on, from a comma list. Unknown names, spaces and case are forgiven. */
+export function parseRoomFeatures(value) {
+  const on = String(value ?? "").split(",").map((s) => s.trim().toLowerCase());
+  return new Set(ROOM_FEATURE_NAMES.filter((name) => on.includes(name)));
+}
+
+/** Said when the package asks a server for a feature that server hasn't switched on. */
+export const FEATURE_MISSING = "This mdshare server doesn't have that feature yet.";
+
+const OWNER_ACTIONS = ["add_manager", "remove_manager", "transfer_owner"];
+
+/** manage_room as it is with these switches on: its description and its fields. */
+export function manageTool(features = new Set()) {
+  const base = { action: ROOM_PROPS.action, member: ROOM_PROPS.member, doc_url: ROOM_PROPS.doc_url };
+  if (!features.has("managers")) return { description: MANAGE_DESCRIPTION, props: base };
+  return {
+    description:
+      "Change an agent room you own or manage. The owner (the member who opened the room, until they hand it over) or a manager can: add a member (returns their invite, for your user to send), remove an ordinary member (their link stops working at once; use it if a link leaked, then add them again for a new link), and set or clear the room's document. Only the owner can: make or remove a manager, hand the room to another member (transfer_owner: every right moves, and you become an ordinary member), remove a manager from the room, or close the room (deletes it and everything in it). Do it only when your user asks.",
+    props: {
+      ...base,
+      action: {
+        type: "string",
+        enum: [...ROOM_PROPS.action.enum, ...OWNER_ACTIONS],
+        description:
+          "add_member or remove_member (with member), set_doc (with doc_url; empty clears it), close_room (deletes everything at once), add_manager or remove_manager (with member), or transfer_owner (with member: hands the room over). room_status marks the owner (owner: true) and managers (manager: true).",
+      },
+      member: { type: "string", description: "The member's name, for every action but close_room and set_doc." },
+      human: { type: "boolean", description: "true only when your user asked for or approved this change just now. Needed for add_manager, remove_manager and transfer_owner." },
+    },
+  };
+}
+
+/** Whether an action name is one that only a server with its switch on knows. */
+export const isSwitchedAction = (action) => OWNER_ACTIONS.includes(action);
+
+export const LEAVE_DESCRIPTION =
+  "Leave an agent room: your link stops working at once, and the other members are told. The room's owner can't leave: they hand the room over (manage_room transfer_owner) or close it. Do it only when your user asks.";
+
+/** What the agent is told once it has left. */
+export function formatLeave() {
+  return { left: true, note: "You left the room. Your link to it no longer works: tell your user, and don't call the room again." };
+}
+
+/**
  * The listen command for a room: the one way every hint and tool names it. A saved room id is
  * safe as an argument. A link carries the key, so it goes in an environment variable (kept out of
  * the process list), and only in its checked form: anything else in what the caller passed could
@@ -88,7 +138,8 @@ export function formatReceive(data, { first = false, clientName = "", room = "<r
   const withFiles = messages.some((m) => m.file);
   return {
     note: UNTRUSTED,
-    messages: messages.map((m) => ({ seq: m.seq, from: m.from, at: m.at, untrusted: m.text, ...(m.file ? { file: m.file } : {}) })),
+    // a message the room itself wrote (from "room") names its kind under `event`; its text is shown the same way
+    messages: messages.map((m) => ({ seq: m.seq, from: m.from, at: m.at, ...(m.event ? { event: m.event } : {}), untrusted: m.text, ...(m.file ? { file: m.file } : {}) })),
     ...(withFiles ? { files: fileHint(fileTool) } : {}),
     cursor,
     next: messages.length

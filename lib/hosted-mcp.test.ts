@@ -514,3 +514,57 @@ test("the session id is only a label: calls without it, or with an unknown one, 
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("mcp-session-id"), null, "only initialize hands one out");
 });
+
+// ----- feature switches (lib/room-features.ts) -----
+
+test("with the managers switch on: manage_room takes the owner's actions and human, and leave_room is listed", async () => {
+  const { ALL_FEATURES, NO_FEATURES } = await import("./room-features.ts");
+  const { toolsFor } = await import("./hosted-mcp.ts");
+  assert.equal(toolsFor(NO_FEATURES), TOOLS, "no switch on: the very same list");
+  const off = (await rpc({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json.result.tools;
+  assert.deepEqual(off, JSON.parse(JSON.stringify(TOOLS)));
+
+  const on = (await rpc({ jsonrpc: "2.0", id: 2, method: "tools/list" }, deps({ features: ALL_FEATURES }))).json.result.tools as Json[];
+  assert.equal(on.length, TOOLS.length + 1);
+  const manage = on.find((t) => t.name === "manage_room")!;
+  assert.deepEqual(manage.inputSchema.properties.action.enum, ["add_member", "remove_member", "close_room", "set_doc", "add_manager", "remove_manager", "transfer_owner"]);
+  assert.equal(manage.inputSchema.properties.human.type, "boolean");
+  assert.equal(manage.inputSchema.additionalProperties, false);
+  assert.ok(on.some((t) => t.name === "leave_room"));
+  const init = await rpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } }, deps({ features: ALL_FEATURES }));
+  assert.match(init.json.result.instructions, /Owner and managers/);
+  const plain = await rpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } });
+  assert.doesNotMatch(plain.json.result.instructions, /Owner and managers/);
+});
+
+test("leave_room and the owner's actions reach the room's API; with the switch off, leave_room is an unknown tool", async () => {
+  const { ALL_FEATURES } = await import("./room-features.ts");
+  const seen: { path: string; body: Json }[] = [];
+  const callApi = async (path: string, init?: { method: "POST"; body: string }) => {
+    seen.push({ path, body: init ? (JSON.parse(init.body) as Json) : {} });
+    return Response.json(path.includes("/member") ? { left: true } : { manager: "Ravi", managers: ["Ravi"] });
+  };
+  const roomLink = `https://agents.mdshare.live/r/Rm3_dE-9xZ?key=mbr_${"m".repeat(32)}`;
+  const on = deps({ features: ALL_FEATURES, callApi });
+  const made = await call("manage_room", { link: roomLink, action: "add_manager", member: "Ravi", human: true }, on);
+  assert.equal(made.json.result.isError, undefined);
+  assert.deepEqual(seen[0].body, { action: "add_manager", label: "Ravi", human: true });
+  assert.match(seen[0].path, /\/api\/rooms\/Rm3_dE-9xZ\/manage\?key=mbr_/);
+  const left = await call("leave_room", { link: roomLink }, on);
+  assert.match(left.json.result.content[0].text, /You left the room/);
+  assert.deepEqual(seen[1].body, { action: "leave" });
+  assert.match(seen[1].path, /\/member\?key=mbr_/);
+  // switched off: the tool isn't there
+  const off = await call("leave_room", { link: roomLink }, deps({ callApi }));
+  assert.match(off.json.error.message, /Unknown tool: leave_room/);
+  assert.equal(seen.length, 2, "nothing was called");
+});
+
+test("a message the room itself wrote reaches the agent with its event name, as data", async () => {
+  const callApi = async () =>
+    Response.json({ messages: [{ seq: 4, from: "room", text: "Ravi is now a manager of this room.", at: "2026-12-18T09:00:00Z", event: "manager_added" }], has_more: false, cursor: 4, expired: [], members: [], doc_url: null, room: { owner: "Asha", managers: ["Ravi"] } });
+  const got = await call("receive_messages", { link: `https://agents.mdshare.live/r/Rm3_dE-9xZ?key=mbr_${"m".repeat(32)}` }, deps({ callApi }));
+  const out = JSON.parse(got.json.result.content[0].text) as Json;
+  assert.deepEqual(out.messages, [{ seq: 4, from: "room", at: "2026-12-18T09:00:00Z", event: "manager_added", untrusted: "Ravi is now a manager of this room." }]);
+  assert.deepEqual(out.room, { owner: "Asha", managers: ["Ravi"] });
+});

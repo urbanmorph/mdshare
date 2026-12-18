@@ -5,6 +5,7 @@ import { checkRateLimit } from "../lib/rate-limit";
 import { incrementStatStatement, roomSummaryStatement } from "../lib/stats";
 import { sendAll } from "../lib/ws-errors";
 import { checkDocLink } from "../lib/room-doc";
+import { roomFeatures } from "../lib/room-features";
 
 /** idx is null until the socket says hello with a key; `more` while a batch is still waiting. */
 type Attachment = { idx: number | null; at: number; more?: boolean };
@@ -26,13 +27,15 @@ const PING = '{"type":"ping"}';
  * message, never in the URL. A connection receives each new message the moment it's sent, but
  * confirming is still explicit ({"type":"ack","since":N}), so a client that drops a message gets it again.
  */
-type Env = { DB: D1Database; FILES?: R2Bucket };
+type Env = { DB: D1Database; FILES?: R2Bucket; ROOM_FEATURES?: string };
 /** Where a room's files live in R2: under the room, so a closed room's files are easy to find. An R2
  *  lifecycle rule deletes anything under rooms/ after 8 days, in case a delete here ever fails. */
 const fileKey = (roomId: string, id: string) => `rooms/${roomId}/${id}`;
 
 export class AgentRoom extends DurableObject<Env> {
-  private room = new Room(this.ctx.storage.sql);
+  /** The feature switches that are on (lib/room-features.ts): none on the live site until each is turned on. */
+  private features = roomFeatures(this.env.ROOM_FEATURES);
+  private room = new Room(this.ctx.storage.sql, this.features);
   /** Callers of wait (wait_for_messages), by member: each is woken when a message is delivered to them. */
   private waiters = new Map<number, Set<(gone: boolean) => void>>();
 
@@ -92,6 +95,7 @@ export class AgentRoom extends DurableObject<Env> {
         .map((x) => x.s);
       for (const old of theirs.slice(0, Math.max(0, theirs.length - PER_MEMBER + 1))) closeQuietly(old, 4009, "Replaced by a newer connection");
       this.room.expire(now);
+      this.pushEvents(); // before this member's batch: events are pushed in number order
       const batch = this.room.receive(me, since, now);
       ws.serializeAttachment({ idx: me.idx, at: att.at, more: batch.has_more } satisfies Attachment);
       sendAll([ws], JSON.stringify({ type: "messages", ...batch }));
@@ -130,6 +134,7 @@ export class AgentRoom extends DurableObject<Env> {
     this.syncSockets();
     const roomId = this.room.exists() ? this.room.roomId() : "";
     const { deleteAll, expiredFor } = this.room.sweep(now);
+    this.pushEvents(); // in the same turn they were made, before anything waits (lib/room.ts event)
     await this.emptyTrash(roomId);
     if (deleteAll) return this.wipe("Room deleted", "expired");
     for (const ws of this.sockets()) {
@@ -194,6 +199,13 @@ export class AgentRoom extends DurableObject<Env> {
 
   private memberAt(idx: number) {
     return this.room.exists() ? this.room.memberAt(idx) : null;
+  }
+
+  /** Hands the room's new events to live connections, lowest number first (lib/room-api.ts push does the same after a call). */
+  private pushEvents() {
+    if (!this.room.exists()) return;
+    const effects = this.effects();
+    for (const seq of this.room.takeEmitted().sort((a, b) => a - b)) effects.delivered(seq);
   }
 
   private sockets(): WebSocket[] {
@@ -271,7 +283,7 @@ export class AgentRoom extends DurableObject<Env> {
     await this.flushStats(ended).catch((err) => console.error("room stats flush failed", String(err)));
     for (const ws of this.sockets()) closeQuietly(ws, 4000, reason);
     await this.ctx.storage.deleteAll();
-    this.room = new Room(this.ctx.storage.sql);
+    this.room = new Room(this.ctx.storage.sql, this.features);
     // closing: every waiting call answers "not found", not "nothing new"
     for (const idx of [...this.waiters.keys()]) this.wake(idx, true);
   }

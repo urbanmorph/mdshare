@@ -9,7 +9,7 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { VERSION, SERVER_INSTRUCTIONS, TOOLS, handleTool, setMcpClient, setWatcher, roomApi, logRoom, baseUrl } from "./core.js";
+import { VERSION, SERVER_INSTRUCTIONS, toolsFor, handleTool, setMcpClient, setWatcher, roomApi, logRoom, baseUrl } from "./core.js";
 import { connectRoom } from "./live.js";
 import { UNTRUSTED } from "./room-format.js";
 
@@ -80,7 +80,7 @@ export function createServer({ connect = connectRoom } = {}) {
   server.onclose = stopAll;
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: TOOLS,
+    tools: toolsFor(),
   }));
 
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
