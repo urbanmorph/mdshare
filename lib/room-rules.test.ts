@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { Room, type Sql } from "./room.ts";
 import { hashToken } from "./tokens.ts";
 import { sqlite } from "./test-room-sql.ts";
+import { ALL_FEATURES, NO_FEATURES } from "./room-features.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const T0 = Date.UTC(2026, 11, 17, 9);
@@ -86,16 +87,22 @@ test("lib/room.ts never waits: no async, await, Promise or .then", () => {
 
 // The public route forwards only the fields it names (so a caller can never set a new member's key,
 // say). A field the room reads but the route doesn't name arrives as undefined, with no error.
-test("every field a host action reads is one the public route forwards", () => {
+test("every field a host or member action reads is one the public route forwards", () => {
   const api = read("./room-api.ts");
-  const manage = api.slice(api.indexOf("async function manage("));
-  const readByRoom = new Set([...manage.matchAll(/\bb\.([a-z_]+)\b/g)].map((m) => m[1]));
   const route = read("../src/pages/api/rooms/[id]/[action].ts");
-  const body = route.slice(route.indexOf("function manageBody("));
-  const forwarded = new Set([...body.matchAll(/^\s*(?:\.\.\.\(.*\{ )?([a-z_]+):/gm)].map((m) => m[1]));
-  assert.ok(readByRoom.size >= 4 && forwarded.size >= 4, "the two functions were found and read");
-  const dropped = [...readByRoom].filter((f) => !forwarded.has(f));
-  assert.deepEqual(dropped, [], `manage() reads ${dropped.join(", ")}, which manageBody() in the public route doesn't forward`);
+  const between = (text: string, from: string, to?: string) => text.slice(text.indexOf(from), to ? text.indexOf(to) : undefined);
+  const fieldsRead = (code: string) => new Set([...code.matchAll(/\bb\.([a-z_]+)\b/g)].map((m) => m[1]));
+  const fieldsSent = (code: string) => new Set([...code.matchAll(/^\s*(?:\.\.\.\(.*\{ )?([a-z_]+):/gm)].map((m) => m[1]));
+  // [what reads the body in lib/room-api.ts, what forwards it in the public route]
+  const pairs: [string, Set<string>, Set<string>, number][] = [
+    ["manage", fieldsRead(between(api, "function manageOwners(")), fieldsSent(between(route, "function manageBody(", "function memberBody(")), 5],
+    ["member", fieldsRead(between(api, "function member(", "function manageOwners(")), fieldsSent(between(route, "function memberBody(")), 1],
+  ];
+  for (const [name, readByRoom, forwarded, atLeast] of pairs) {
+    assert.ok(readByRoom.size >= atLeast && forwarded.size >= atLeast, `${name}: both functions were found and read`);
+    const dropped = [...readByRoom].filter((f) => !forwarded.has(f));
+    assert.deepEqual(dropped, [], `${name}() reads ${dropped.join(", ")}, which the public route doesn't forward`);
+  }
 });
 
 // ----- what a call costs
@@ -103,11 +110,12 @@ test("every field a host action reads is one the public route forwards", () => {
 // Each room call runs a handful of SQL statements in the room's own storage. The count grows with
 // what a call checks (owner, roles, recording, limits), so it is capped here: a change that makes a
 // call much heavier, or adds a query per member or per message, has to raise the cap on purpose.
-test("a room call stays within its SQL statement budget, with 8 members", () => {
+for (const [mode, features] of [["every switch off", NO_FEATURES], ["every switch on", ALL_FEATURES]] as const)
+test(`a room call stays within its SQL statement budget, with 8 members (${mode})`, () => {
   let n = 0;
   const inner = sqlite();
   const sql: Sql = { exec: (q, ...b) => (n++, inner.exec(q, ...b)) };
-  const room = new Room(sql);
+  const room = new Room(sql, features);
   room.create("r1", ["A", "B", "C", "D", "E", "F", "G", "H"].map((label, i) => ({ label, keyHash: `h${i}` })), 3_600_000, T0);
   const a = room.member("h0")!;
   const b = room.member("h1")!;
@@ -117,7 +125,8 @@ test("a room call stays within its SQL statement budget, with 8 members", () => 
   const got = cost(() => room.receive(b, 0, T0 + 3));
   const status = cost(() => room.status(b, T0 + 4));
   const swept = cost(() => room.expire(T0 + 5));
-  // measured on 17 Dec 2026: send 30, receive 13, status 8, expire 6
+  // measured on 17 Dec 2026: send 30, receive 13, status 8, expire 6. With the owner record (18 Dec):
+  // send 32, receive 14, status 9, expire 6; one more each with the managers switch on
   assert.ok(sent <= 45, `send ran ${sent} statements (budget 45)`);
   assert.ok(got <= 20, `receive ran ${got} statements (budget 20)`);
   assert.ok(status <= 12, `status ran ${status} statements (budget 12)`);

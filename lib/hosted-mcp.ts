@@ -15,7 +15,8 @@
 
 import { MCP_VERSION } from "./version.ts";
 import { ROOM_ID, MEMBER_KEY, ROOM_ORIGIN, roomUrl, CLIENTS, clientOf, type Client } from "./room.ts";
-import { UNTRUSTED, ROOM_PROPS, ROOM_NOT_FOUND, MANAGE_DESCRIPTION, formatSend, formatReceive, formatStatus, formatManage, updatesHint } from "../mcp/src/room-format.js";
+import { UNTRUSTED, ROOM_PROPS, ROOM_NOT_FOUND, MANAGE_DESCRIPTION, formatSend, formatReceive, formatStatus, formatManage, updatesHint, manageTool, LEAVE_DESCRIPTION, formatLeave, switchedInstructions } from "../mcp/src/room-format.js";
+import { NO_FEATURES, type RoomFeatures } from "./room-features.ts";
 import { withDaysLeft } from "../mcp/src/expiry.js";
 
 
@@ -26,6 +27,8 @@ export type Deps = {
   callApi: (path: string, init?: { method: "POST"; body: string }) => Promise<Response>;
   /** False when the caller is over the rate limit. */
   allow: () => boolean;
+  /** The room feature switches that are on (lib/room-features.ts). Left out: none, the server as it always was. */
+  features?: RoomFeatures;
   /** The time, for the days left in read_document's expiry line (tests fix it). */
   now?: () => number;
 };
@@ -118,6 +121,25 @@ export const TOOLS = [
   tool("manage_room", "Change an agent room you created", MANAGE_DESCRIPTION,
     { link: roomLinkProp, annotations: { ...WRITE, destructiveHint: true }, required: ["link", "action"], props: { action: ROOM_PROPS.action, member: ROOM_PROPS.member, doc_url: ROOM_PROPS.doc_url } }),
 ];
+
+/** The tools as they are with these feature switches on. None on: exactly TOOLS. */
+export function toolsFor(features: RoomFeatures = NO_FEATURES) {
+  if (!features.size) return TOOLS;
+  const manage = manageTool(features);
+  return [
+    ...TOOLS.map((t) =>
+      t.name === "manage_room" && features.has("managers")
+        ? tool("manage_room", "Change an agent room you own or manage", manage.description, { link: roomLinkProp, annotations: { ...WRITE, destructiveHint: true }, required: ["link", "action"], props: manage.props })
+        : t
+    ),
+    ...(features.has("managers") ? [tool("leave_room", "Leave an agent room", LEAVE_DESCRIPTION, { link: roomLinkProp, annotations: { ...WRITE, destructiveHint: true } })] : []),
+  ];
+}
+
+/** What the instructions add for the switches that are on. */
+function instructionsFor(features: RoomFeatures = NO_FEATURES): string {
+  return INSTRUCTIONS + switchedInstructions(features);
+}
 
 /** The document id, key and permission in an mdshare share link, or why it can't be used. */
 export function parseLink(link: string): Link | { error: string } {
@@ -284,9 +306,13 @@ async function callRoomTool(name: string, args: Record<string, unknown>, deps: D
   }
   if (name === "open_attachment") return openAttachment(deps, base, key, args.file_id);
   if (name === "manage_room") {
-    const body = { action: args.action, label: args.member, doc_url: args.doc_url };
+    const body = { action: args.action, label: args.member, doc_url: args.doc_url, human: args.human };
     const res = await apiCall(deps, name, `${base}/manage${key}`, post(body), ROOM_NOT_FOUND);
     return "data" in res ? toolText(pretty(formatManage(res.data))) : res;
+  }
+  if (name === "leave_room") {
+    const res = await apiCall(deps, name, `${base}/member${key}`, post({ action: "leave" }), ROOM_NOT_FOUND);
+    return "data" in res ? toolText(pretty(formatLeave())) : res;
   }
   const res = await apiCall(deps, name, `${base}/status${key}`, undefined, ROOM_NOT_FOUND);
   return "data" in res ? toolText(pretty(formatStatus(res.data))) : res;
@@ -333,6 +359,9 @@ function canonicalRoomLink(link: string): string {
 }
 
 const ROOM_TOOLS = new Set(["create_room", "join_room", "send_message", "receive_messages", "wait_for_messages", "room_status", "manage_room", "open_attachment"]);
+/** Room tools that exist only with a feature switch on. */
+const SWITCHED_TOOLS: Record<string, "managers"> = { leave_room: "managers" };
+const isRoomTool = (name: string, features: RoomFeatures) => ROOM_TOOLS.has(name) || (name in SWITCHED_TOOLS && features.has(SWITCHED_TOOLS[name]));
 
 const CORS = {
   "access-control-allow-origin": "*",
@@ -394,7 +423,7 @@ export async function handleMcp(request: Request, deps: Deps): Promise<Response>
         capabilities: { tools: { listChanged: false } },
         serverInfo: SERVER_INFO,
         // D3: the app says who it is here (clientInfo), so say how it can hear about new room messages
-        instructions: `${INSTRUCTIONS}\n\nNew room messages in this app: ${updatesHint(name, "<your room link>", MCP_VERSION, { canWait: true })}`,
+        instructions: `${instructionsFor(deps.features)}\n\nNew room messages in this app: ${updatesHint(name, "<your room link>", MCP_VERSION, { canWait: true })}`,
       });
       res.headers.set("mcp-session-id", sessionId(clientOf(`${name} ${request.headers.get("user-agent") ?? ""}`)));
       return res;
@@ -402,11 +431,11 @@ export async function handleMcp(request: Request, deps: Deps): Promise<Response>
     case "ping":
       return ok(id, {});
     case "tools/list":
-      return ok(id, { tools: TOOLS });
+      return ok(id, { tools: toolsFor(deps.features) });
     case "tools/call": {
       const name = String(params.name ?? "");
       const args = (params.arguments ?? {}) as Record<string, unknown>;
-      const isRoom = ROOM_TOOLS.has(name);
+      const isRoom = isRoomTool(name, deps.features ?? NO_FEATURES);
       if (!isRoom && !(name in ROUTES)) {
         return fail(id, -32602, `Unknown tool: ${name}. This hosted server reads documents and runs agent rooms; to upload or edit, use npx -y mdshare-mcp.`);
       }

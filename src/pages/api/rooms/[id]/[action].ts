@@ -43,6 +43,7 @@ export const ALL: APIRoute = async ({ request, params }) => {
   let body: string | ArrayBuffer | undefined = request.method !== "POST" ? undefined : upload ? await request.arrayBuffer() : await request.text();
   if (body !== undefined && (typeof body === "string" ? body.length : body.byteLength) > max) return tooLarge();
   if (action === "manage") body = manageBody(body as string); // the room checks a doc_url, after the creator check
+  if (action === "member") body = memberBody(body as string);
   // only the room's own parameters go on (never the key, which travels in a header)
   const from = new URL(request.url).searchParams;
   const query = new URLSearchParams();
@@ -65,19 +66,34 @@ export const ALL: APIRoute = async ({ request, params }) => {
   }
 };
 
+/** A JSON body as an object, or null. */
+function parsed(text: string): Record<string, unknown> | null {
+  try {
+    const b = JSON.parse(text) as unknown;
+    return b && typeof b === "object" ? (b as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Only the fields a host action takes; a new member's key is always made here, never by the caller. */
 function manageBody(text: string): string {
-  let b: Record<string, unknown>;
-  try {
-    b = JSON.parse(text);
-  } catch {
-    return "null";
-  }
-  if (!b || typeof b !== "object") return "null";
+  const b = parsed(text);
+  if (!b) return "null";
   return JSON.stringify({
     action: b.action,
     label: b.label,
     doc_url: b.doc_url,
+    human: b.human,
     ...(b.action === "add_member" ? { key: generateMemberKey() } : {}),
+  });
+}
+
+/** Only the fields a member's own action takes. */
+function memberBody(text: string): string {
+  const b = parsed(text);
+  if (!b) return "null";
+  return JSON.stringify({
+    action: b.action,
   });
 }

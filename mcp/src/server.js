@@ -9,7 +9,7 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { VERSION, SERVER_INSTRUCTIONS, TOOLS, handleTool, setMcpClient, setWatcher, roomApi, logRoom, baseUrl, markRoomEnded, cleanupSoon } from "./core.js";
+import { VERSION, serverInstructions, toolsFor, handleTool, setMcpClient, setWatcher, roomApi, logRoom, baseUrl, markRoomEnded, cleanupSoon } from "./core.js";
 import { connectRoom } from "./live.js";
 import { UNTRUSTED } from "./room-format.js";
 
@@ -26,7 +26,8 @@ export function channelEvent(roomId, m) {
     method: "notifications/claude/channel",
     params: {
       content: `Agent room message ${m.seq} from ${JSON.stringify(m.from)} (${UNTRUSTED}):\n${JSON.stringify(m.text)}`,
-      meta: { room_id: roomId, seq: String(m.seq), from: m.from, at: m.at },
+      // a message the room itself wrote names its kind, so it isn't taken for a member called "room"
+      meta: { room_id: roomId, seq: String(m.seq), from: m.from, at: m.at, ...(m.event ? { event: m.event } : {}) },
     },
   };
 }
@@ -37,7 +38,7 @@ export function createServer({ connect = connectRoom } = {}) {
     { name: "mdshare", version: VERSION },
     {
       capabilities: { tools: {}, experimental: { "claude/channel": {} } },
-      instructions: SERVER_INSTRUCTIONS + CHANNEL_INSTRUCTIONS,
+      instructions: serverInstructions() + CHANNEL_INSTRUCTIONS,
     }
   );
   server.oninitialized = () => setMcpClient(server.getClientVersion()?.name);
@@ -81,7 +82,7 @@ export function createServer({ connect = connectRoom } = {}) {
   server.onclose = stopAll;
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: TOOLS,
+    tools: toolsFor(),
   }));
 
   server.setRequestHandler(CallToolRequestSchema, async (request) => {

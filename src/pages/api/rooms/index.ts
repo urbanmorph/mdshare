@@ -9,6 +9,8 @@ import { roomStub, roomRestarting } from "../../../../lib/room-stub";
 import { isSessionGone } from "../../../../lib/ws-errors";
 import { incrementStat } from "../../../../lib/stats";
 import { checkDocLink } from "../../../../lib/room-doc";
+import { roomFeatures } from "../../../../lib/room-features";
+import { env } from "cloudflare:workers";
 
 export const prerender = false;
 
@@ -29,7 +31,7 @@ export const POST: APIRoute = async ({ request }) => {
 
   const body = await readJson(request);
   if (body instanceof Response) return body;
-  const parsed = parseCreate(body);
+  const parsed = parseCreate(body, roomFeatures((env as { ROOM_FEATURES?: string }).ROOM_FEATURES));
   if ("error" in parsed) return Response.json({ error: parsed.error }, { status: 400 });
   if (parsed.docUrl) {
     const doc = await checkDocLink(db, parsed.docUrl);
