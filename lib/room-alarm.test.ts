@@ -97,3 +97,14 @@ test("the next alarm is never set in the past, however long the alarm's own wait
   await roomAlarm(fx, T0 + 11 * MIN);
   assert.ok(alarms[0] >= late + 1000);
 });
+
+// The sweep uses the time the alarm began; the last look uses the time after its waits. If the room's
+// delete time falls between the two, the last look says "delete everything": the alarm must come back
+// for that at once, not end with no alarm (a room with no alarm is never deleted).
+test("a room whose delete time passed while the alarm waited: the alarm comes back for it", async () => {
+  const late = T0 + 400 * 24 * 60 * MIN;
+  const { fx, alarms, log } = setup({ clock: () => late });
+  await roomAlarm(fx, T0 + MIN);
+  assert.ok(!log.includes("wipe"), "not at the time the alarm began");
+  assert.deepEqual(alarms, [late + 1000]);
+});

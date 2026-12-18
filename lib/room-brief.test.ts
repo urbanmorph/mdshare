@@ -520,3 +520,17 @@ test("a read that never answers ends within its limit, in each of the three plac
     assert.deepEqual(r.db.calls, [], "and it is tried again a minute later, not at once");
   }
 });
+
+// ----- found by the independent review of the whole branch
+
+test("accept_brief: the room closed during the read, and the read then failed: 404, nothing thrown", async () => {
+  const r = await newRoom();
+  await r.manage("Asha", { action: "set_brief", brief_url: URL1 });
+  const release = r.db.hold("state:brief01");
+  r.db.failing.add("state:brief01");
+  const pending = r.accept("Ravi", "h1");
+  await new Promise((res) => setTimeout(res, 5));
+  assert.equal((await r.manage("Asha", { action: "close_room" })).status, 200);
+  release();
+  assert.equal((await pending).status, 404);
+});

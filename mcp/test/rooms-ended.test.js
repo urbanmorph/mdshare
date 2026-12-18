@@ -294,3 +294,26 @@ test("rooms shows when an ended room ended and when it will be deleted; clean st
   assert.match(t.join(""), /removed Ended00001/);
   assert.deepEqual((await saved()).map((r) => r.id), ["Open000001"]);
 });
+
+// Found by the independent review of the whole branch. One "not found" can be wrong about the room:
+// a session pointed at another server (MDSHARE_URL on staging or a local site) asks a server that has
+// never had it. A room that answers again is not ended, and must not lose its link 90 days later.
+test("a room marked ended that answers again is not ended: the mark is cleared, and nothing is deleted at day 90", async () => {
+  await save([{ id: "BackRoom01", label: "Me", url: link("BackRoom01", "a"), joined_at: ago(3) }], { logDaysAgo: { BackRoom01: 1 } });
+  answer.BackRoom01 = "gone";
+  await assert.rejects(handleTool("room_status", { room: "BackRoom01" }));
+  assert.ok((await saved())[0].ended_at, "marked");
+  answer.BackRoom01 = "open";
+  await handleTool("room_status", { room: "BackRoom01" });
+  assert.equal((await saved())[0].ended_at, undefined, "the room answered: it has not ended");
+  await cleanupRooms(NOW + 91 * DAY);
+  assert.equal((await saved()).length, 1, "the link is kept");
+  assert.equal(await exists(logOf("BackRoom01")), true, "and its log");
+});
+
+test("a room that was never marked costs no write when it answers", async () => {
+  await save([{ id: "OpenRoom01", label: "Me", url: link("OpenRoom01", "b"), joined_at: ago(3) }]);
+  const before = await readFile(join(store, "rooms.json"), "utf-8");
+  await handleTool("room_status", { room: "OpenRoom01" });
+  assert.equal(await readFile(join(store, "rooms.json"), "utf-8"), before);
+});
