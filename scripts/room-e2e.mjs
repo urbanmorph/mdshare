@@ -1,19 +1,20 @@
-// An agent room, end to end, against a LOCAL site: the real Worker, Durable Object, local D1 and R2
-// (wrangler dev). The unit tests run the room's logic on SQLite in Node; this checks the parts they
+// An agent room, end to end, against a LOCAL site (the real Worker, Durable Object, local D1 and R2:
+// wrangler dev) or against the staging Worker (ROOM_E2E_BASE=https://mdshare-staging.<account>.workers.dev). The unit tests run the room's logic on SQLite in Node; this checks the parts they
 // can't reach: the public route, the Durable Object's glue and its alarm.
 //
 //   npm run dev                      # in one terminal: builds, then serves http://localhost:3737
 //   npm run db:migrate:local         # once, and after adding a migration
 //   node scripts/room-e2e.mjs        # in another
 //
-// It never runs against production: a real room writes a summary row there, and the user's rule is
-// no test data in production tables. Add a step here with each piece of rooms work.
+// It never runs against the live site: a real room writes a summary row there, and the rule is no
+// test data in production tables. Add a step here with each piece of rooms work.
 import assert from "node:assert/strict";
 
 const BASE = process.env.ROOM_E2E_BASE ?? "http://localhost:3737";
 const host = new URL(BASE).hostname;
-if (host !== "localhost" && host !== "127.0.0.1") {
-  console.error(`Refusing to run against ${host}: this test makes real rooms. Use a local site (npm run dev).`);
+const staging = /^mdshare-staging\.[a-z0-9-]+\.workers\.dev$/.test(host);
+if (host !== "localhost" && host !== "127.0.0.1" && !staging) {
+  console.error(`Refusing to run against ${host}: this test makes real rooms. Use a local site (npm run dev) or the staging Worker.`);
   process.exit(2);
 }
 

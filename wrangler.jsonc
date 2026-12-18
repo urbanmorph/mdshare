@@ -56,5 +56,46 @@
   ],
   "triggers": {
     "crons": ["0 3 * * *"]
+  },
+  // Staging: a second Worker (mdshare-staging, on its workers.dev address) with its own database,
+  // file bucket and rooms. It shares nothing with the live site. New room features are switched on
+  // here first (ROOM_FEATURES), so they can be tried with real apps, ChatGPT and claude.ai included,
+  // which can't reach a local machine. Deploy it with `npm run deploy:staging` (scripts/deploy-staging.mjs),
+  // never with a bare `wrangler deploy --env staging`: the script also tells search engines to keep out.
+  // A plain `wrangler deploy` (the live site) ignores this block.
+  "env": {
+    "staging": {
+      "name": "mdshare-staging",
+      "workers_dev": true,
+      "vars": {
+        "STAGING": "1",
+        "ROOM_FEATURES": "managers,brief,recording,tasks,limits"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "mdshare-staging-db",
+          "database_id": "afef4981-26f5-427c-a428-15c325485e48"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "FILES",
+          "bucket_name": "mdshare-staging-room-files"
+        }
+      ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "DOCUMENT_WS",
+            "class_name": "DocumentWebSocket"
+          },
+          {
+            "name": "AGENT_ROOM",
+            "class_name": "AgentRoom"
+          }
+        ]
+      }
+    }
   }
 }
