@@ -7,7 +7,7 @@ import { join, basename, extname } from "node:path";
 import { createHash } from "node:crypto";
 import { checkReadPath, checkWritePath } from "./files.js";
 import { daysLeft } from "./expiry.js";
-import { UNTRUSTED, ROOM_PROPS, formatSend, formatReceive, formatStatus, formatManage, updatesHint, listenCommand, ROOM_NOT_FOUND, parseRoomFeatures, manageTool, isSwitchedAction, FEATURE_MISSING, LEAVE_DESCRIPTION, formatLeave, switchedInstructions, withLimits, humanProp } from "./room-format.js";
+import { UNTRUSTED, ROOM_PROPS, formatSend, formatReceive, formatStatus, formatManage, updatesHint, listenCommand, ROOM_NOT_FOUND, parseRoomFeatures, manageTool, isSwitchedAction, FEATURE_MISSING, LEAVE_DESCRIPTION, formatLeave, switchedInstructions, withLimits, humanProp, ACCEPT_BRIEF_DESCRIPTION, ACCEPT_BRIEF_PROPS, BRIEF_NOTE, formatAcceptBrief } from "./room-format.js";
 
 export const VERSION = "1.8.8";
 // MDSHARE_URL points at another server (a local `npm run dev` for testing); read at call time.
@@ -17,6 +17,8 @@ const storePath = () => join(storeDir(), "documents.json");
 const roomsPath = () => join(storeDir(), "rooms.json");
 /** N3: a room's messages, kept only on this machine (one JSON line each). MDSHARE_ROOM_LOG=0 turns it off. */
 export const roomLogPath = (id) => join(storeDir(), "rooms", `${id}.jsonl`);
+/** The text of a room's brief that this user accepted, with its hash (the `brief` switch), kept so a new session has it. */
+const roomBriefPath = (id) => join(storeDir(), "rooms", `${id}.brief.md`);
 /**
  * The room features this package offers (room-format.js ROOM_FEATURE_NAMES). None until the release
  * that turns them on: a feature's tools and fields aren't listed before the servers have it. To try
@@ -290,7 +292,7 @@ export async function forgetRooms(ids) {
 /** A room's log and accepted brief on this machine. Never its saved files (rooms/<id>/files): those are the user's. */
 async function forgetRoomFiles(id) {
   await rm(roomLogPath(id), { force: true });
-  await rm(join(storeDir(), "rooms", `${id}.brief.md`), { force: true });
+  await rm(roomBriefPath(id), { force: true });
 }
 
 // ---------- Ended rooms: clean-up (rooms spec, "Local logs: clean-up on start") ----------
@@ -977,7 +979,40 @@ export function toolsFor(features = roomFeatures()) {
           inputSchema: { type: "object", properties: { room: ROOM }, required: ["room"] },
         }]
       : []),
+    ...(features.has("brief")
+      ? [{
+          name: "accept_brief",
+          description: ACCEPT_BRIEF_DESCRIPTION,
+          annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+          inputSchema: { type: "object", properties: { room: ROOM, ...ACCEPT_BRIEF_PROPS }, required: ["room", "hash", "human"] },
+        }]
+      : []),
   ];
+}
+
+/** The document id and key in a brief's link. The room keeps it as an mdshare.live link; it is read from
+ *  this package's server (MDSHARE_URL), whichever that is. */
+function briefDocRef(url) {
+  const m = /\/d\/([A-Za-z0-9_-]{6,32})\?key=((?:viw|cmt)_[A-Za-z0-9_-]{16,64})$/.exec(String(url ?? ""));
+  return m ? { documentId: m[1], key: m[2] } : null;
+}
+
+const BRIEF_HEAD = /^<!-- mdshare brief, accepted version ([^ ]+) -->\n/;
+
+/** Keeps the accepted text of a room's brief on this machine (0600), replacing the version before. */
+async function keepAcceptedBrief(roomId, hash, text) {
+  await mkdir(join(storeDir(), "rooms"), { recursive: true, mode: 0o700 });
+  const path = roomBriefPath(roomId);
+  const tmp = `${path}.${process.pid}.tmp`;
+  await writeFile(tmp, `<!-- mdshare brief, accepted version ${hash} -->\n${text}`, { mode: 0o600 });
+  await rename(tmp, path);
+}
+
+/** The accepted text kept for a room, and its hash; null when there is none or it can't be read. */
+async function readAcceptedBrief(roomId) {
+  const saved = await readFile(roomBriefPath(roomId), "utf-8").catch(() => null);
+  const m = saved && BRIEF_HEAD.exec(saved);
+  return m ? { hash: m[1], text: saved.slice(m[0].length) } : null;
 }
 
 /** A name in `dir` that no file has yet: chart.png, then chart-2.png, chart-3.png. */
@@ -1499,7 +1534,14 @@ export async function handleTool(name, args) {
       // a room used by its full link is saved too, so later calls need only its id
       const record = await knownRoom(room, args.room, data.members);
       await logRoom(record, data.messages.map((m) => ({ dir: "in", ...m })));
-      return JSON.stringify(formatReceive(data, { first: since === undefined, clientName: mcpClient, room: await roomRef(room), version: VERSION }), null, 2);
+      const out = formatReceive(data, { first: since === undefined, clientName: mcpClient, room: await roomRef(room), version: VERSION });
+      // a new session: the brief this user accepted, kept on this machine, if the room still has that version
+      const brief = data.room?.brief;
+      if (since === undefined && roomFeatures().has("brief") && brief?.accepted && brief.state === "ok") {
+        const kept = await readAcceptedBrief(room.id);
+        if (kept && kept.hash === brief.hash) Object.assign(out, { brief_text: kept.text, brief_note: BRIEF_NOTE });
+      }
+      return JSON.stringify(out, null, 2);
     }
 
     case "room_status": {
@@ -1509,7 +1551,7 @@ export async function handleTool(name, args) {
 
     case "manage_room": {
       const room = await resolveRoom(args.room);
-      const body = { action: args.action, label: args.member, doc_url: args.doc_url, human: args.human };
+      const body = { action: args.action, label: args.member, doc_url: args.doc_url, brief_url: args.brief_url, human: args.human };
       const { status, data } = await callApi(`/api/rooms/${room.id}/manage?key=${room.key}`, { method: "POST", body: JSON.stringify(body), headers: { "x-room-client": mcpClient } });
       if (status === 404) {
         await markRoomEnded(room).catch(() => {}); // called without roomApi, so it marks the room itself
@@ -1520,6 +1562,30 @@ export async function handleTool(name, args) {
       if (status < 200 || status >= 300) throw new Error(data?.error || `mdshare answered ${status}`);
       if (data.closed) await forgetRoom(room.id);
       return JSON.stringify(formatManage(data), null, 2);
+    }
+
+    case "accept_brief": {
+      if (!roomFeatures().has("brief")) throw new Error(`Unknown tool: ${name}`); // not offered until its release
+      if (typeof args.hash !== "string" || !args.hash) throw new Error("Pass the brief's content_hash (from read_document) as hash.");
+      const room = await resolveRoom(args.room);
+      const st = await roomApi(`/api/rooms/${room.id}/status?key=${room.key}`);
+      if (!st.room || !("brief" in st.room)) throw new Error(FEATURE_MISSING);
+      if (!st.room.brief) throw new Error("This room has no brief to accept.");
+      // the text this user accepts is the text read here, through the brief's own link
+      const ref = briefDocRef(st.room.brief.url);
+      if (!ref) throw new Error("The room's brief link can't be read here.");
+      const { content, contentHash } = await readDoc(ref.documentId, ref.key);
+      if (contentHash !== args.hash) throw new Error("The brief changed since you read it. Read it again, show your user the new text, and accept that.");
+      const { status, data } = await callApi(`/api/rooms/${room.id}/member?key=${room.key}`, { method: "POST", body: JSON.stringify({ action: "accept_brief", hash: args.hash, human: args.human }), headers: { "x-room-client": mcpClient } });
+      if (status === 404) {
+        // the room is gone, or this server has no such route yet: the room's status tells which
+        await roomApi(`/api/rooms/${room.id}/status?key=${room.key}`);
+        throw new Error(FEATURE_MISSING);
+      }
+      if (status === 400 && /^The action must be /.test(data?.error ?? "")) throw new Error(FEATURE_MISSING);
+      if (status < 200 || status >= 300) throw new Error(data?.error || `mdshare answered ${status}`);
+      await keepAcceptedBrief(room.id, contentHash, content);
+      return JSON.stringify(formatAcceptBrief(data), null, 2);
     }
 
     case "leave_room": {

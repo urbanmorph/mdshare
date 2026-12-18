@@ -239,4 +239,48 @@ if (eleventh.status === 201) {
 }
 await room("manage", asha, { body: { action: "close_room" } }); // leave nothing behind
 
+// ----- the room's brief (the `brief` switch; local and staging have it on)
+
+const briefRoom = await call("/api/rooms", { body: { members: ["Asha", "Ravi"], message_ttl_hours: 1 } });
+assert.equal(briefRoom.status, 201, JSON.stringify(briefRoom.data));
+id = briefRoom.data.room_id;
+[asha, ravi] = briefRoom.data.members.map((m) => keyOf(m.url));
+const briefStatus = await room("status", ravi);
+if (!briefStatus.data.room || !("brief" in briefStatus.data.room)) {
+  console.log("skipped: the brief switch is off on this server (set ROOM_FEATURES)");
+} else {
+  // a document on this same server, and links to it; the room takes them in their mdshare.live form
+  const doc = await fetch(`${BASE}/api/documents`, { method: "POST", headers: { "content-type": "text/markdown" }, body: "# Room brief\n\nPurpose: test the brief end to end.\n" }).then((r) => r.json());
+  const linkFor = async (permission) => {
+    const made = await fetch(`${BASE}/api/d/${doc.document_id}/links?key=${doc.admin_key}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ permission, label: "e2e" }) }).then((r) => r.json());
+    return `https://mdshare.live/d/${doc.document_id}?key=${new URL(made.url).searchParams.get("key")}`;
+  };
+  const commentLink = await linkFor("comment");
+  const hash = (await fetch(`${BASE}/api/d/${doc.document_id}?key=${new URL(commentLink).searchParams.get("key")}`, { headers: { accept: "application/json" } }).then((r) => r.json())).content_hash;
+
+  await step("set_brief: an edit link is refused; a comment link becomes the brief, and the others are told", async () => {
+    const edit = await room("manage", asha, { body: { action: "set_brief", brief_url: await linkFor("edit") } });
+    assert.equal(edit.status, 400, JSON.stringify(edit.data));
+    assert.match(edit.data.error, /rewrite the brief/);
+    const set = await room("manage", asha, { body: { action: "set_brief", brief_url: commentLink } });
+    assert.equal(set.status, 200, JSON.stringify(set.data));
+    assert.equal(set.data.brief.hash, hash);
+    const got = await room("receive", ravi);
+    assert.deepEqual(got.data.messages.map((m) => [m.from, m.event]), [["room", "brief_set"]]);
+    assert.equal(got.data.room.brief.accepted, false);
+    await room("receive", ravi, { query: `&since=${got.data.cursor}` });
+  });
+
+  await step("accept_brief: a wrong hash is refused (409), the right one with human: true is kept, and status says accepted", async () => {
+    const wrong = await room("member", ravi, { body: { action: "accept_brief", hash: "not-the-hash", human: true } });
+    assert.equal(wrong.status, 409, JSON.stringify(wrong.data));
+    const right = await room("member", ravi, { body: { action: "accept_brief", hash, human: true } });
+    assert.equal(right.status, 200, JSON.stringify(right.data));
+    assert.equal((await room("status", ravi)).data.room.brief.accepted, true);
+    assert.equal((await room("status", asha)).data.room.brief.accepted, false, "Asha's person hasn't accepted it");
+  });
+  await fetch(`${BASE}/api/d/${doc.document_id}?key=${doc.admin_key}`, { method: "DELETE" }); // leave nothing behind
+}
+await room("manage", asha, { body: { action: "close_room" } });
+
 console.log(`\n${steps} steps passed against ${BASE}`);

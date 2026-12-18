@@ -4,7 +4,8 @@ import { memberOf, roomRequest, push, type Effects } from "../lib/room-api";
 import { checkRateLimit } from "../lib/rate-limit";
 import { incrementStatStatement, roomSummaryStatement } from "../lib/stats";
 import { sendAll } from "../lib/ws-errors";
-import { checkDocLink } from "../lib/room-doc";
+import { checkDocLink, briefLink, briefState } from "../lib/room-doc";
+import { briefAfterCall } from "../lib/room-brief";
 import { roomFeatures } from "../lib/room-features";
 import { Recorder } from "../lib/room-recorder";
 import { recorderDeps } from "../lib/room-parts";
@@ -80,6 +81,9 @@ export class AgentRoom extends DurableObject<Env> {
     this.syncSockets();
     const roomId = this.room.exists() ? this.room.roomId() : "";
     const response = await roomRequest(this.room, roomId, request, now, this.effects());
+    // the brief's state, at most every 15 minutes and only after a call (never from the alarm). It reads
+    // this.room again after its wait, and never changes or fails the response in hand
+    await briefAfterCall({ room: () => this.room, briefState: (doc, link) => briefState(this.env.DB, doc, link), pushEvents: () => this.pushEvents() }, now);
     await this.emptyTrash(roomId);
     await this.schedule(now);
     return response;
@@ -220,6 +224,8 @@ export class AgentRoom extends DurableObject<Env> {
         const r = await checkDocLink(this.env.DB, url);
         return "error" in r ? r.error : null;
       },
+      briefLink: (url) => briefLink(this.env.DB, url),
+      briefState: (doc, link) => briefState(this.env.DB, doc, link),
       recorder: this.recorder,
     };
   }

@@ -20,3 +20,7 @@ export const ROOM_NOT_FOUND: string;
 export const ROOM_GONE_WHY: string;
 export function withLimits(instructions: string, features?: { has(name: string): boolean }): string;
 export function humanProp(features?: { has(name: string): boolean }): Json;
+export const ACCEPT_BRIEF_DESCRIPTION: string;
+export const ACCEPT_BRIEF_PROPS: Record<"hash" | "human", Json>;
+export const BRIEF_NOTE: string;
+export function formatAcceptBrief(data: Json): Json;

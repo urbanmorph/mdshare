@@ -69,6 +69,18 @@ export const ROOM = {
      *  each change writes could be used to fill the transcript */
     agreeAgainMs: 10 * 60_000,
   },
+  /** the room's brief (the `brief` switch; spec §1, B5) */
+  brief: {
+    /** its state is read after a call at most this often; no alarm ever wakes a room for it */
+    checkMs: 15 * 60_000,
+    /** a changed brief is announced at most this often (the stored hash changes every time) */
+    tellMs: 60 * 60_000,
+    /** every reply warns this long before the brief (or its link) expires */
+    warnMs: 7 * 24 * 3_600_000,
+    /** a read that failed (or ran out of time) is tried again this long after, not at the very next call:
+     *  with the database down, every call would otherwise wait for it */
+    retryMs: 60_000,
+  },
 } as const;
 
 /** Names the room itself speaks under, so no new member may take them (with the `managers` switch). */
@@ -212,9 +224,22 @@ export type Member = { idx: number; label: string };
  *  `owner` and `manager` come with the `managers` switch. */
 export type MemberState = { label: string; state: "live" | "async" | "away"; last_seen: string | null; you?: true; creator?: true; owner?: true; manager?: true };
 /** What a reply says about the room itself. Each part comes with its feature's switch; none on, no block. */
+/** The brief's state as the database holds it now (lib/room-doc.ts briefState): no content. */
+export type BriefRead = { state: "ok" | "too_large" | "gone"; why?: string; hash: string | null; bytes: number; expires_at: string | null };
+/** A link that may be the room's brief (lib/room-doc.ts briefLink), with its state read just now. */
+export type BriefFound = { url: string; doc_id: string; link_id: string } & BriefRead;
+/** Which brief a read was for. */
+export type BriefChecking = { doc_id: string; link_id: string };
+/** The brief as the room keeps it (kv `brief`). `why` says why it can't be followed, when it can't. */
+type Brief = {
+  url: string; doc_id: string; link_id: string; hash: string; bytes: number; expires_at: string | null;
+  state: BriefRead["state"]; why: string | null; checked_at: number; told_at: number | null;
+};
+
 export type RoomBlock = {
   owner?: string;
   managers?: string[];
+  brief?: { url: string; hash: string; state: BriefRead["state"]; accepted: boolean; expires: string | null } | null;
   recording?: { on: true; you_agreed: boolean; transcript: string[] } | { on: false; stopped: string | null; transcript: string[] };
 };
 
@@ -284,6 +309,12 @@ CREATE TABLE IF NOT EXISTS notices (sender INTEGER NOT NULL, seq INTEGER NOT NUL
 ${FILE_TABLES}${V4_TABLES}`;
 
 const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "17 Mar": a date as people read it, in UTC. */
+const dayMonth = (at: string) => {
+  const d = new Date(at);
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+};
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 
 /** A message as stored, with its file's columns (null without a file, or once the file is gone). */
@@ -814,6 +845,7 @@ export class Room {
     this.set(`app:${gone.idx}`, null);
     this.set(`shared:${gone.idx}`, null);
     this.set(`auto:${gone.idx}`, null);
+    if (this.briefOn) this.set(`accepted:${gone.idx}`, null);
     const managers = this.managerSet();
     if (managers.delete(gone.idx)) this.setManagers(managers);
     if (this.recordingOn) {
@@ -1127,6 +1159,147 @@ export class Room {
 
   deleteFailed() {
     if (this.recGen() !== null) this.setRec({ ...this.rec(), deleting_at: null });
+  }
+
+  // ----- the room's brief (the `brief` switch; spec §1, B5). The two calls that wait on the database
+  // (set_brief, accept_brief) and the check after a call run their reads in lib/room-api.ts and
+  // lib/room-brief.ts; every step here is synchronous, and each one after a read checks again.
+
+  private get briefOn(): boolean {
+    return this.features.has("brief");
+  }
+
+  private brief(): Brief | null {
+    const v = this.get("brief");
+    return v === null ? null : (JSON.parse(String(v)) as Brief);
+  }
+
+  private keepBrief(b: Brief | null) {
+    this.set("brief", b === null ? null : JSON.stringify(b));
+  }
+
+  /**
+   * Sets (or, with null, clears) the room's brief: the owner or a manager. `found` was looked up and read
+   * just now (a link that may be a brief, its state ok). Every acceptance goes: each person accepts the
+   * new text themselves. Everyone but the one who set it is told.
+   */
+  setBrief(me: Member, found: BriefFound | null, now: number) {
+    this.ttl();
+    this.host(me);
+    if (found && (found.state !== "ok" || !found.hash)) throw new RoomError(400, `That document can't be the brief: ${found.why ?? "it can't be read"}.`);
+    this.seen(me, now);
+    const had = this.brief() !== null;
+    this.sql.exec("DELETE FROM kv WHERE k LIKE 'accepted:%'");
+    if (!found) {
+      if (had) {
+        this.keepBrief(null);
+        this.event("brief_gone", `The brief was removed by ${me.label}. Stop following it.`, now, [me.idx]);
+        this.recordLine(now, (r) => `${this.shown(me, r)} removed the brief.`);
+      }
+      return { brief: null };
+    }
+    const { url, doc_id, link_id, hash, bytes, expires_at } = found;
+    this.keepBrief({ url, doc_id, link_id, hash: hash!, bytes, expires_at, state: "ok", why: null, checked_at: now, told_at: null });
+    // the link last, with nothing after it: some clients take a full stop as part of the key
+    this.event("brief_set", `${me.label} set the room's brief. Read it and show it to your user: ${url}`, now, [me.idx]);
+    this.recordLine(now, (r) => `${this.shown(me, r)} set a new brief.`);
+    return { brief: this.briefBlock(this.brief(), null) }; // every acceptance was just cleared
+  }
+
+  /** Whether the brief's state is due to be read after this call: at most every 15 minutes. With the
+   *  switch off it reads nothing. */
+  briefDue(now: number): boolean {
+    if (!this.briefOn) return false;
+    const b = this.brief();
+    return b !== null && now - b.checked_at >= ROOM.brief.checkMs;
+  }
+
+  /** A read of the brief's state is starting: marked now, so calls ending together make one read. Null with no brief. */
+  briefChecking(now: number): BriefChecking | null {
+    const b = this.brief();
+    if (!b) return null;
+    this.keepBrief({ ...b, checked_at: now });
+    return { doc_id: b.doc_id, link_id: b.link_id };
+  }
+
+  /** A read failed or ran out of time: it is due again a minute from now, unless the brief changed meanwhile. */
+  briefCheckFailed(at: BriefChecking, now: number) {
+    const b = this.brief();
+    if (b && b.doc_id === at.doc_id && b.link_id === at.link_id && b.checked_at === now) {
+      this.keepBrief({ ...b, checked_at: now - ROOM.brief.checkMs + ROOM.brief.retryMs });
+    }
+  }
+
+  /**
+   * The outcome of a read of the brief's state. Nothing happens if the room's brief is no longer the one
+   * that was read (a set_brief ran during the read). A new hash is kept at once and announced at most once
+   * an hour; a move to gone or too large is announced once; back to ok is quiet.
+   */
+  briefChecked(read: BriefRead, docId: string, linkId: string, now: number) {
+    const b = this.brief();
+    if (!b || b.doc_id !== docId || b.link_id !== linkId) return;
+    const next: Brief = { ...b, bytes: read.bytes, expires_at: read.expires_at, checked_at: now, state: read.state, why: read.state === "ok" ? null : (read.why ?? null) };
+    if (read.hash && read.hash !== b.hash) {
+      next.hash = read.hash;
+      if (read.state === "ok" && (b.told_at === null || now - b.told_at >= ROOM.brief.tellMs)) {
+        next.told_at = now;
+        this.event("brief_changed", "The brief changed. Show your user the new text. Keep following the text they accepted until they accept the new one.", now);
+      }
+    }
+    if (read.state !== "ok" && b.state !== read.state) {
+      this.event("brief_gone", `The brief can't be read any more (${next.why ?? "it can't be read"}). Stop following it.`, now);
+    }
+    this.keepBrief(next);
+  }
+
+  /** Before accept_brief reads the brief's hash now: the checks that need no read. Then the read starts. */
+  briefAcceptStart(human: boolean, now: number): BriefChecking {
+    this.ttl();
+    if (!human) throw new RoomError(400, NEEDS_PERSON);
+    const at = this.briefChecking(now);
+    if (!at) throw new RoomError(409, "This room has no brief to accept.");
+    return at;
+  }
+
+  /** This member's person accepted the brief with this hash (read just now, through briefChecked). Their own business: no event. */
+  acceptBrief(me: Member, hash: string, human: boolean, now: number) {
+    this.ttl();
+    if (!human) throw new RoomError(400, NEEDS_PERSON);
+    const b = this.brief();
+    if (!b) throw new RoomError(409, "This room has no brief to accept.");
+    if (b.state !== "ok") throw new RoomError(409, `The brief can't be accepted now: ${b.why ?? "it can't be read"}.`);
+    if (hash !== b.hash) throw new RoomError(409, "The brief changed since you read it. Read it again.");
+    this.seen(me, now);
+    this.set(`accepted:${me.idx}`, b.hash);
+    return { accepted: true, hash: b.hash };
+  }
+
+  /** The brief and the hash this member accepted, read in one statement (a reply's only cost for the brief). */
+  private briefFor(me: Member): { brief: Brief | null; accepted: unknown } {
+    const rows = this.rows<{ k: string; v: unknown }>("SELECT k, v FROM kv WHERE k IN (?, ?)", "brief", `accepted:${me.idx}`);
+    const v = rows.find((r) => r.k === "brief")?.v;
+    return { brief: v === undefined || v === null ? null : (JSON.parse(String(v)) as Brief), accepted: rows.find((r) => r.k !== "brief")?.v ?? null };
+  }
+
+  /** What a reply says about the brief (`b`, as the reply read it, and the hash this member accepted): null with none. */
+  private briefBlock(b: Brief | null, acceptedHash: unknown): NonNullable<RoomBlock["brief"]> | null {
+    if (!b) return null;
+    const accepted = b.state === "ok" && acceptedHash === b.hash;
+    return { url: b.url, hash: b.hash, state: b.state, accepted, expires: b.expires_at?.slice(0, 10) ?? null };
+  }
+
+  /** The summary's sentences about the brief, for clients that don't read the `room` block. */
+  private briefNote(b: Brief | null, brief: RoomBlock["brief"], members: MemberState[], now: number): string {
+    if (!b || !brief) return "";
+    if (b.state !== "ok") return ` The brief can't be followed now (${b.why ?? "it can't be read"}).`;
+    let note = brief.accepted ? "" : " This room has a brief you have not accepted: read it and show it to your user.";
+    const left = b.expires_at ? Date.parse(b.expires_at) - now : Infinity;
+    if (left > 0 && left <= ROOM.brief.warnMs) {
+      const owner = members.find((m) => m.creator);
+      const ask = owner?.you ? "extend it, or set a new one" : `ask ${owner?.label ?? "the room's owner"} to extend it`;
+      note += ` The brief expires on ${dayMonth(b.expires_at!)}: ${ask}.`;
+    }
+    return note;
   }
 
   /** What a reply says about recording. */
@@ -1489,10 +1662,10 @@ export class Room {
     const since_note = upTo < since
       ? `Your since=${since} is past the last cursor you were given (${upTo}), so nothing after ${upTo} was confirmed. Pass the cursor from your last receive, never the seq of a message you sent.`
       : undefined;
-    const block = this.roomBlock(me, members);
+    const { block, notes } = this.aboutRoom(me, members, now);
     return {
       messages, has_more, cursor, expired, members, doc_url: this.doc(),
-      summary: this.withNote(me, roomSummary(members, expired, ttl_ms, now), now) + this.recordingNote(block.room),
+      summary: this.withNote(me, roomSummary(members, expired, ttl_ms, now), now) + notes,
       ...(since_note ? { since_note } : {}),
       ...block,
     };
@@ -1538,22 +1711,30 @@ export class Room {
     const { ttl_ms } = this.ttl();
     this.seen(me, now);
     const members = this.states(me, now);
-    const block = this.roomBlock(me, members);
+    const { block, notes } = this.aboutRoom(me, members, now);
     return {
       message_ttl_hours: ttl_ms / 3_600_000, members, doc_url: this.doc(),
-      summary: this.withNote(me, roomSummary(members, this.notices(me), ttl_ms, now), now) + this.recordingNote(block.room),
+      summary: this.withNote(me, roomSummary(members, this.notices(me), ttl_ms, now), now) + notes,
       ...block,
     };
   }
 
-  /** What a reply says about the room itself, under `room`: one part per feature that is switched on.
-   *  From the member list the reply already holds, so it costs no query of its own. */
-  private roomBlock(me: Member, members: MemberState[]): { room?: RoomBlock } {
+  /** What a reply says about the room itself: the `room` block (one part per feature that is switched on)
+   *  and the summary's sentences for clients that don't read it. */
+  private aboutRoom(me: Member, members: MemberState[], now: number): { block: { room?: RoomBlock }; notes: string } {
+    const { brief, accepted } = this.briefOn ? this.briefFor(me) : { brief: null, accepted: null }; // one read, for the block and the sentences
+    const block = this.roomBlock(me, members, brief, accepted);
+    return { block, notes: this.recordingNote(block.room) + this.briefNote(brief, block.room?.brief, members, now) };
+  }
+
+  /** The `room` block. Owner and managers come from the member list the reply already holds. */
+  private roomBlock(me: Member, members: MemberState[], brief: Brief | null, acceptedHash: unknown): { room?: RoomBlock } {
     const room: RoomBlock = {};
     if (this.managersOn) {
       room.owner = members.find((m) => m.owner)?.label ?? "";
       room.managers = members.filter((m) => m.manager).map((m) => m.label);
     }
+    if (this.briefOn) room.brief = this.briefBlock(brief, acceptedHash);
     if (this.recordingOn) room.recording = this.recordingBlock(me);
     return Object.keys(room).length ? { room } : {};
   }
