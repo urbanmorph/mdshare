@@ -118,6 +118,28 @@ export async function checkDurableRateLimit(
   };
 }
 
+/**
+ * A durable limit as it stands, counting nothing: for a limit that counts what succeeded, where the
+ * caller looks first and counts (checkDurableRateLimit) only once the action went through. Two calls
+ * that look at the same moment can both pass, so the count can end a little over the limit.
+ */
+export async function peekDurableRateLimit(
+  db: D1Database,
+  ip: string,
+  action: string,
+  config: RateLimitConfig,
+  salt: string | undefined
+): Promise<RateLimitResult> {
+  const now = Date.now();
+  const row = await db
+    .prepare("SELECT count, reset_at FROM rate_limits WHERE key = ?")
+    .bind(await rateLimitKey(action, ip, salt))
+    .first<{ count: number; reset_at: number }>();
+  const live = row && row.reset_at >= now ? row : null;
+  const count = live?.count ?? 0;
+  return { allowed: count < config.max, remaining: Math.max(0, config.max - count), resetAt: live?.reset_at ?? now + config.windowSec * 1000 };
+}
+
 export function rateLimitResponse(result: RateLimitResult): Response {
   const retryAfter = Math.ceil((result.resetAt - Date.now()) / 1000);
   return Response.json(
