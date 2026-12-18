@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { Room, RoomError, type Member, type Sql } from "./room.ts";
+import { Room, RoomError, parseCreate, type Member, type Sql } from "./room.ts";
 import { roomRequest, type Effects } from "./room-api.ts";
 import { roomFeatures, NO_FEATURES, ALL_FEATURES, type RoomFeatures } from "./room-features.ts";
 import { hashToken } from "./tokens.ts";
@@ -528,4 +528,43 @@ test("statements with every switch on and 8 members, 3 tasks (one claimed)", () 
     expire: cost(() => room.expire(T0 + 5)),
   };
   assert.ok(counts.send <= 45 && counts.receive <= 20 && counts.status <= 15 && counts.expire <= 10, JSON.stringify(counts));
+});
+
+// ----- found by the independent review of the whole branch
+
+// A task post is an event to every member's agent. With `limits` off, the room-wide rule that stops two
+// agents answering each other with no person in the loop must count posts too, or it can be walked round.
+test("limits off: task posts count toward the 20 in a row with no person approving, as messages do", async () => {
+  const r = await newRoom();
+  await r.call("status", "Ravi");
+  for (let i = 0; i < 12; i++) assert.equal((await r.post("Asha", `task ${i}`)).status, 201);
+  for (let i = 0; i < 8; i++) assert.equal((await r.call("send", "Ravi", { text: `m${i}` })).status, 201);
+  const refused = await r.post("Asha", "one more");
+  assert.equal(refused.status, 409);
+  assert.match(refused.data.error, /20 messages in a row were sent by agents with no person approving one/);
+  assert.equal(taskRows(r.d).length, 12, "a refused post made no task");
+  assert.equal((await r.call("send", "Ravi", { text: "still refused" })).status, 409);
+  assert.equal((await r.post("Asha", "approved by Asha's person", { human: true })).status, 201);
+  assert.equal((await r.post("Asha", "counts from zero again")).status, 201);
+});
+
+// room_status lists every task. 50 tasks of 8 KB would make each member's status reply 400 KB.
+test("status lists a long task's first 2000 characters and says it was cut; the claim reply has it all", async () => {
+  const r = await newRoom();
+  const long = "x".repeat(5000);
+  await r.post("Asha", long, { human: true });
+  await r.post("Asha", "short", { human: true });
+  const tasks = (await r.status("Ravi")).room.tasks as Json[];
+  assert.deepEqual(tasks.map((t) => [t.text.length, t.text_cut ?? false]), [[2000, true], [5, false]]);
+  assert.equal((await r.claim("Ravi", 1)).data.text, long);
+});
+
+test("the room's own names are refused for members with any switch that makes the room speak, and allowed with none", async () => {
+  for (const [features, refused] of [["brief", true], ["tasks", true], ["recording", true], ["managers", true], ["limits", false], ["", false]] as const) {
+    assert.equal("error" in parseCreate({ members: ["Asha", "Room"] }, roomFeatures(features)), refused, `create with [${features}]`);
+  }
+  const r = await newRoom(roomFeatures("tasks"));
+  const added = await r.call("manage", "Asha", { action: "add_member", label: "mdshare", key: "mbr_" + "c".repeat(24) });
+  assert.equal(added.status, 400);
+  assert.match(added.data.error, /the room itself speaks under that name/);
 });

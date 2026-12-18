@@ -113,7 +113,9 @@ async function newRoom(features: RoomFeatures = ALL_FEATURES) {
     assert.equal((await manage("Asha", { action: "start_recording", human: true })).status, 201);
     for (const who of ["Asha", "Ravi"] as const) assert.equal((await call("member", who, { action: "agree_recording", human: true })).status, 200);
   };
-  return { d, room: () => room, parts, recorder, call, manage, say, outbox, rec, recording, keys };
+  /** The same storage, opened with other switches: what a deploy that turns one off does. */
+  const reopen = (f: RoomFeatures) => void (room = new Room(sqlite(d), f));
+  return { d, room: () => room, parts, recorder, call, manage, say, outbox, rec, recording, keys, reopen };
 }
 const entries = (text: string) => [...text.matchAll(/^### #(\d+) · [^·]+ · (.*)$/gm)].map((m) => [Number(m[1]), m[2]]);
 
@@ -800,4 +802,31 @@ test("with the switch turned off, a recording room wakes at once so that what wa
   const later = new Room(sqlite(on.d), roomFeatures("managers"));
   later.takeStats();
   assert.equal(later.nextWake(T0 + MIN).nextAt, T0 + MIN);
+});
+
+// ----- found by the independent review of the whole branch
+
+// Turning the switch off must not leave a transcript that nobody can delete for 90 days.
+test("with the switch turned off, the owner can still delete a transcript the room made; a room with none has no such action", async () => {
+  const { manage, call, say, recording, recorder, parts, reopen, rec } = await newRoom();
+  await recording();
+  await say("Asha", "written before the switch went off");
+  await recorder.flush(T0 + 10 * MIN, true);
+  assert.equal(parts.text().length, 1);
+  reopen(roomFeatures("managers"));
+  await call("status", "Ravi", undefined, T0 + 11 * MIN); // any call: the recording stops, the switch is off
+  assert.equal(rec().on, false);
+  assert.equal((await manage("Ravi", { action: "delete_recording", human: true }, T0 + 12 * MIN)).status, 403, "still the owner's alone");
+  assert.equal((await manage("Asha", { action: "delete_recording" }, T0 + 12 * MIN)).status, 400, "still needs the person");
+  const done = await manage("Asha", { action: "delete_recording", human: true }, T0 + 12 * MIN);
+  assert.deepEqual([done.status, done.data], [200, { deleted: 1 }]);
+  assert.equal(parts.text().length, 0, "the document is gone");
+  // nothing left to delete: the action is unknown again, as in a room that never recorded
+  const unknown = await manage("Asha", { action: "delete_recording", human: true }, T0 + 13 * MIN);
+  assert.equal(unknown.status, 400);
+  assert.match(unknown.data.error, /^The action must be /);
+  assert.ok(!unknown.data.error.includes("recording"));
+  for (const action of ["start_recording", "stop_recording"]) {
+    assert.match((await manage("Asha", { action, human: true }, T0 + 13 * MIN)).data.error, /^The action must be /, action);
+  }
 });
