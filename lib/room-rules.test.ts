@@ -129,6 +129,8 @@ test(`a room call stays within its SQL statement budget, with 8 members (${mode}
   room.create("r1", ["A", "B", "C", "D", "E", "F", "G", "H"].map((label, i) => ({ label, keyHash: `h${i}` })), 3_600_000, T0);
   const a = room.member("h0")!;
   const b = room.member("h1")!;
+  // with the brief switch on, a room that has a brief (accepted by nobody): its real cost
+  if (features.has("brief")) room.setBrief(a, { url: "https://mdshare.live/d/brief01?key=cmt_" + "c".repeat(32), doc_id: "brief01", link_id: "L1", state: "ok", hash: "h1", bytes: 900, expires_at: null }, T0);
   const cost = (f: () => unknown) => ((n = 0), f(), n);
   room.send(a, "the first send also records the sender", undefined, T0 + 1);
   const sent = cost(() => room.send(a, "hello", undefined, T0 + 2));

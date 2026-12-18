@@ -8,8 +8,13 @@
 // - The room is asked for again after the read (closing a room replaces it), and the result is applied
 //   only if the brief is still the one that was read (Room.briefChecked).
 // - A failure is logged by the error's name only (a message could carry a document's text or a key),
-//   never fails the response in hand, and is tried again after the next call.
+//   never fails the response in hand, and is tried again a minute later (not at once: with the
+//   database down, every call would wait for it). The read has a time limit of 5 seconds.
 import type { Room, BriefRead } from "./room.ts";
+import { within } from "./within.ts";
+
+/** The longest the read may take: the response in hand waits for it. Over it, it counts as failed. */
+const CHECK_MS = 5_000;
 
 export type BriefCheckEffects = {
   /** The room as it is now: closing a room replaces the object, so never keep one across a wait. */
@@ -18,6 +23,8 @@ export type BriefCheckEffects = {
   briefState(docId: string, linkId: string): Promise<BriefRead>;
   /** Hands the room's new events to live connections, lowest number first. */
   pushEvents(): void;
+  /** The read's time limit (default 5 seconds; tests make it short). */
+  limitMs?: number;
 };
 
 export async function briefAfterCall(fx: BriefCheckEffects, now: number): Promise<void> {
@@ -36,11 +43,11 @@ async function check(fx: BriefCheckEffects, now: number): Promise<void> {
   if (!at) return;
   let read: BriefRead;
   try {
-    read = await fx.briefState(at.doc_id, at.link_id);
+    read = await within(fx.limitMs ?? CHECK_MS, fx.briefState(at.doc_id, at.link_id));
   } catch (err) {
     console.error("room brief check failed", { error: err instanceof Error ? err.name : typeof err });
     const room = fx.room();
-    if (room.exists()) room.briefCheckFailed(at, now); // tried again after the next call
+    if (room.exists()) room.briefCheckFailed(at, now); // due again a minute from now
     return;
   }
   const room = fx.room();

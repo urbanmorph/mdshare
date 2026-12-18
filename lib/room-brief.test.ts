@@ -63,7 +63,7 @@ function fakeDb() {
 }
 
 let rooms = 0;
-async function newRoom(features: RoomFeatures = BRIEF) {
+async function newRoom(features: RoomFeatures = BRIEF, waitMs?: number) {
   const d = new DatabaseSync(":memory:");
   const room = new Room(sqlite(d), features);
   const id = `brief${++rooms}`; // its own id: the per-member rate limits are keyed by room
@@ -78,6 +78,7 @@ async function newRoom(features: RoomFeatures = BRIEF) {
       for (const t of d.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all() as { name: string }[]) d.exec(`DROP TABLE ${t.name}`);
     },
     ...db.fx,
+    ...(waitMs ? { briefWaitMs: waitMs } : {}),
   };
   const raw = (action: string, who: Who, body?: unknown, now = T0) =>
     roomRequest(
@@ -101,7 +102,7 @@ async function newRoom(features: RoomFeatures = BRIEF) {
   const accept = (who: Who, hash: string, now = T0, human = true) => call("member", who, { action: "accept_brief", hash, human }, now);
   const status = async (who: Who, now = T0) => (await call("status", who, undefined, now)).data;
   /** What the Durable Object does after each call (lib/room-brief.ts). */
-  const after = (now: number) => briefAfterCall({ room: () => room, briefState: db.fx.briefState, pushEvents: () => push(room, effects) }, now);
+  const after = (now: number) => briefAfterCall({ room: () => room, briefState: db.fx.briefState, pushEvents: () => push(room, effects), ...(waitMs ? { limitMs: waitMs } : {}) }, now);
   return { d, room, db, call, manage, accept, status, after, raw };
 }
 const kv = (d: DatabaseSync, k: string) => (d.prepare("SELECT v FROM kv WHERE k = ?").get(k) as { v: unknown } | undefined)?.v ?? null;
@@ -158,7 +159,8 @@ test("the owner sets a brief: everyone else is told, and each reply carries it",
   assert.equal(set.status, 200, JSON.stringify(set.data));
   assert.deepEqual(set.data.brief, { url: URL1, hash: "h1", state: "ok", accepted: false, expires: "2027-01-17" });
   assert.deepEqual(r.db.calls, ["link", "state:brief01"]);
-  const told: [string, string] = ["brief_set", `Asha set the room's brief: ${URL1}. Read it and show it to your user.`];
+  // the link last, with nothing after it: some clients take a full stop as part of the key
+  const told: [string, string] = ["brief_set", `Asha set the room's brief. Read it and show it to your user: ${URL1}`];
   assert.deepEqual(await drain(r, "Ravi"), [told]);
   assert.deepEqual(await drain(r, "Meera"), [told]);
   assert.deepEqual(await drain(r, "Asha"), [], "not the one who set it");
@@ -388,7 +390,7 @@ test("gone or too large is announced once, and every reply says the brief can't 
   assert.match(st.summary, /This room has a brief you have not accepted/);
 });
 
-test("a failed read changes nothing, says nothing that could hold a key, and is tried after the next call", async () => {
+test("a failed read changes nothing, says nothing that could hold a key, and is tried again a minute later", async () => {
   const r = await newRoom();
   await r.manage("Asha", { action: "set_brief", brief_url: URL1 });
   r.db.calls.length = 0;
@@ -405,8 +407,10 @@ test("a failed read changes nothing, says nothing that could hold a key, and is 
   assert.equal((await r.status("Ravi", T0 + 15 * MIN)).room.brief.hash, "h1");
   assert.ok(logged.length && !logged.join().includes("secret text"), "the error's name only");
   r.db.failing.clear();
+  await r.after(T0 + 15 * MIN + 59_000);
+  assert.deepEqual(r.db.calls, ["state:brief01"], "not at once: with the database down, every call would wait");
   await r.after(T0 + 16 * MIN);
-  assert.deepEqual(r.db.calls, ["state:brief01", "state:brief01"], "tried again after the next call");
+  assert.deepEqual(r.db.calls, ["state:brief01", "state:brief01"], "a minute later");
   assert.equal((await r.status("Ravi", T0 + 16 * MIN)).room.brief.hash, "h2");
 });
 
@@ -416,6 +420,7 @@ test("from 7 days before the brief expires, every reply names the date and the o
   await r.manage("Asha", { action: "set_brief", brief_url: URL1 });
   assert.doesNotMatch((await r.status("Ravi")).summary, /expires on/, "8 days ahead: not yet");
   assert.match((await r.status("Ravi", T0 + DAY)).summary, / The brief expires on 26 Dec: ask Asha to extend it\./);
+  assert.match((await r.status("Asha", T0 + DAY)).summary, / The brief expires on 26 Dec: extend it, or set a new one\./, "the owner is told to extend it");
 });
 
 // ----- recording
@@ -432,14 +437,20 @@ test("with a recording on, a new brief is a line in the transcript, naming the s
   const found = { url: URL1, doc_id: "brief01", link_id: "L1", ...ok("h1") };
   room.setBrief(asha, found, T0 + 1);
   room.setBrief(ravi, found, T0 + 2);
+  room.setBrief(asha, null, T0 + 3);
+  room.setBrief(ravi, found, T0 + 4);
+  room.setBrief(ravi, null, T0 + 5);
   const lines = (d.prepare("SELECT body FROM outbox ORDER BY n").all() as { body: string }[]).map((o) => o.body);
-  assert.ok(lines.some((b) => b.includes("Asha set a new brief.")), lines.join("\n"));
-  assert.ok(lines.some((b) => b.includes("A member set a new brief.")), "Ravi hasn't agreed: not named");
+  const said = (line: string) => lines.filter((b) => b.includes(line)).length;
+  assert.equal(said("Asha set a new brief."), 1, lines.join("\n"));
+  assert.equal(said("A member set a new brief."), 2, "Ravi hasn't agreed: not named");
+  assert.equal(said("Asha removed the brief."), 1);
+  assert.equal(said("A member removed the brief."), 1);
 });
 
 // ----- what it costs
 
-test("a reply costs one more statement with the switch on and no brief, two with a brief", () => {
+test("a reply costs one more statement with the switch on, with or without a brief", () => {
   const measure = (features: RoomFeatures, withBrief: boolean) => {
     let n = 0;
     const inner = sqlite();
@@ -455,7 +466,57 @@ test("a reply costs one more statement with the switch on and no brief, two with
   const none = measure(BRIEF, false);
   const one = measure(BRIEF, true);
   assert.deepEqual([none.status - off.status, none.receive - off.receive], [1, 1]);
-  assert.deepEqual([one.status - off.status, one.receive - off.receive], [2, 2]);
+  assert.deepEqual([one.status - off.status, one.receive - off.receive], [1, 1]);
   const all = measure(ALL_FEATURES, true);
   assert.ok(all.status <= 14 && all.receive <= 20, JSON.stringify(all));
+});
+
+// ----- every read of the brief has a time limit
+
+test("a read that never answers ends within its limit, in each of the three places; its late answer changes nothing", async () => {
+  const LIMIT = 30;
+  // set_brief: the lookup never answers
+  {
+    const r = await newRoom(BRIEF, LIMIT);
+    const release = r.db.hold("link");
+    const started = Date.now();
+    const res = await r.manage("Asha", { action: "set_brief", brief_url: URL1 });
+    assert.equal(res.status, 503);
+    assert.ok(Date.now() - started < 1000, "within its limit");
+    release();
+    await new Promise((res) => setTimeout(res, 10));
+    assert.equal(kv(r.d, "brief"), null, "the late answer stored nothing");
+  }
+  // accept_brief: the read of the hash never answers
+  {
+    const r = await newRoom(BRIEF, LIMIT);
+    await r.manage("Asha", { action: "set_brief", brief_url: URL1 });
+    const release = r.db.hold("state:brief01");
+    const res = await r.accept("Ravi", "h1");
+    assert.equal(res.status, 503);
+    r.db.states.set("brief01", ok("h9"));
+    release();
+    await new Promise((res) => setTimeout(res, 10));
+    assert.deepEqual(acceptedKeys(r.d), []);
+    assert.equal((await r.status("Ravi")).room.brief.hash, "h1", "and kept nothing from it");
+  }
+  // after a call: the response in hand is unchanged, and the check ends within its limit
+  {
+    const r = await newRoom(BRIEF, LIMIT);
+    await r.manage("Asha", { action: "set_brief", brief_url: URL1 });
+    const release = r.db.hold("state:brief01");
+    const res = await r.call("status", "Ravi", undefined, T0 + 15 * MIN);
+    const started = Date.now();
+    await r.after(T0 + 15 * MIN);
+    assert.ok(Date.now() - started < 1000, "within its limit");
+    assert.equal(res.status, 200);
+    assert.equal(res.data.room.brief.hash, "h1");
+    r.db.states.set("brief01", ok("h9"));
+    release();
+    await new Promise((res) => setTimeout(res, 10));
+    assert.equal((await r.status("Ravi", T0 + 15 * MIN)).room.brief.hash, "h1", "the late answer changed nothing");
+    r.db.calls.length = 0;
+    await r.after(T0 + 15 * MIN + 59_000);
+    assert.deepEqual(r.db.calls, [], "and it is tried again a minute later, not at once");
+  }
 });

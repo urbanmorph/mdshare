@@ -10,6 +10,7 @@
 // Like lib/room-api.ts it has no Worker in it: the database is passed in, so tests can pause and
 // break each step.
 import type { Room, PartPlan, PartDoc, Stored } from "./room.ts";
+import { within } from "./within.ts";
 
 /** What the saver needs from the database (lib/room-parts.ts gives the real ones). */
 export type RecorderDeps = {
@@ -27,12 +28,6 @@ export type RecorderDeps = {
  *  ends; if its write lands after all, the next run finds out (the unknown save is settled first). */
 export const STEP_MS = 15_000;
 
-/** `run`, or a rejection once `ms` have passed. */
-function within<T>(ms: number, run: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error("the database step took too long")), ms)));
-  return Promise.race([run, late]).finally(() => clearTimeout(timer));
-}
 
 export class Recorder {
   private getRoom: () => Room;

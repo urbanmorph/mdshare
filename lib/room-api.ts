@@ -8,6 +8,7 @@ import { hashToken } from "./tokens.ts";
 import { checkRateLimit, rateLimitResponse } from "./rate-limit.ts";
 import { checkFile } from "./room-files.ts";
 import type { Recorder } from "./room-recorder.ts";
+import { within } from "./within.ts";
 
 // Per member, and global: every request for a room reaches its one Durable Object.
 const LIMITS = {
@@ -40,6 +41,8 @@ export type Effects = {
   briefLink?(url: unknown): Promise<{ url: string; doc_id: string; link_id: string } | { error: string }>;
   /** The brief's state now (lib/room-doc.ts briefState): no content. (D1) */
   briefState?(docId: string, linkId: string): Promise<BriefRead>;
+  /** The longest each read of the brief may take in set_brief and accept_brief (default 10 seconds). */
+  briefWaitMs?: number;
   /**
    * Resolves when a message is delivered to this member, or after ms, with how long it waited; or with
    * null when the room was closed or the member removed meanwhile. (Durable Object only.)
@@ -243,6 +246,9 @@ function member(room: Room, me: Member, b: Record<string, unknown>, now: number,
   return json({ error: oneOf([...(managers ? ["leave"] : []), ...(recording ? ["agree_recording", "withdraw_recording"] : []), ...(room.features.has("brief") ? ["accept_brief"] : [])]) }, 400);
 }
 
+/** The longest each read of the brief may take in set_brief and accept_brief: over it, the call answers 503. */
+const BRIEF_WAIT_MS = 10_000;
+
 /** The error's kind only: a message could carry a document's text or a key. */
 const failed = (what: string, err: unknown) => console.error(`room ${what} failed`, { error: err instanceof Error ? err.name : typeof err });
 
@@ -259,9 +265,9 @@ async function acceptBrief(room: Room, me: Member, b: Record<string, unknown>, n
   let read: BriefRead;
   try {
     if (!effects.briefState) throw new Error("no database");
-    read = await effects.briefState(at.doc_id, at.link_id);
+    read = await within(effects.briefWaitMs ?? BRIEF_WAIT_MS, effects.briefState(at.doc_id, at.link_id));
   } catch (err) {
-    failed("brief read", err);
+    failed("brief read", err); // failed, or took too long: tried again a minute later
     if (room.exists()) room.briefCheckFailed(at, now);
     return json({ error: "Couldn't read the brief just now. Try again." }, 503);
   }
@@ -366,9 +372,10 @@ async function setBrief(room: Room, me: Member, b: Record<string, unknown>, now:
   let read: BriefRead;
   try {
     if (!effects.briefLink || !effects.briefState) throw new Error("no database");
-    found = await effects.briefLink(b.brief_url);
+    const limit = effects.briefWaitMs ?? BRIEF_WAIT_MS;
+    found = await within(limit, effects.briefLink(b.brief_url));
     if ("error" in found) return json({ error: found.error }, 400);
-    read = await effects.briefState(found.doc_id, found.link_id);
+    read = await within(limit, effects.briefState(found.doc_id, found.link_id));
   } catch (err) {
     failed("brief lookup", err);
     return json({ error: "Couldn't check that link just now. Try again." }, 503);
