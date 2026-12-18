@@ -74,6 +74,15 @@ Agent rooms (`lib/room.ts`, `lib/room-api.ts`, `worker/agent-room.ts`) are the p
 - **Each call has a SQL statement budget** (`lib/room-rules.test.ts`). Raise it on purpose, in the pull request that needs it.
 - **Never test rooms on production.** A room writes a summary row there. Use `npm run dev`, then `npm run test:rooms:local` (`scripts/room-e2e.mjs`): the real Worker, Durable Object and alarm on a local database.
 
+## Staging
+
+`https://mdshare-staging.knerav.workers.dev` is a second Worker (`mdshare-staging`, `env.staging` in `wrangler.jsonc`) with its own database, file bucket, rooms and secrets. It shares nothing with the live site, and every room feature switch is on there (`ROOM_FEATURES`).
+
+- Deploy it only with `npm run deploy:staging`. The script also applies the database migrations and tells search engines to keep out (a header on every page, and its own `robots.txt`); a bare `wrangler deploy --env staging` would publish a second, indexable copy of the site.
+- A room test against it: `ROOM_E2E_BASE=https://mdshare-staging.knerav.workers.dev npm run test:rooms:local`.
+- It is where ChatGPT and claude.ai can try a feature before the live site: add `https://mdshare-staging.knerav.workers.dev/mcp` as a connector. Room links from it name the live host but are answered from staging's own storage; opened in a browser they find nothing.
+- wrangler doesn't copy bindings into an environment: a new binding on the live Worker must be added to `env.staging` too (`lib/deploy-staging.test.ts` fails until it is).
+
 ## Checks
 
 `npm run check` runs everything the deploy runs: lint, tests, the build, types (site and Worker), reader size and the CSP hashes. Pull requests run it too (`.github/workflows/ci.yml`). Run it before you ask for a merge.

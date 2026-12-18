@@ -11,6 +11,7 @@
     "test": "node --test",
     "check": "npm run lint && npm test && astro build && tsc --noEmit && tsc --noEmit -p tsconfig.worker.json && node scripts/reader-size.mjs --max-kb 85 && node --test lib/csp.test.ts",
     "test:rooms:local": "node scripts/room-e2e.mjs",
+    "deploy:staging": "node scripts/deploy-staging.mjs",
     "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
     "db:migrate": "wrangler d1 migrations apply mdshare-db",
     "db:migrate:local": "wrangler d1 migrations apply mdshare-db --local"
