@@ -26,8 +26,11 @@ export type AlarmEffects = {
   tellExpired(senders: number[]): void;
   /** Writes the usage counts to the stats table. */
   flushStats(): Promise<void>;
-  /** One save run of the recording (lib/room-recorder.ts), bounded in time. */
-  save(now: number): Promise<void>;
+  /** One save run of the recording (lib/room-recorder.ts), bounded in time. False if a run was already
+   *  going on, or this one is still going on when the wait ended: the next alarm must then not come at once. */
+  save(now: number): Promise<boolean | void>;
+  /** The time now, read again after the waits (they can take many seconds). Left out: the time the alarm began. */
+  clock?(): number;
   /** Sets the next alarm; may throw only when no alarm could be set at all. */
   setAlarm(at: number): Promise<void>;
 };
@@ -56,12 +59,17 @@ export async function roomAlarm(fx: AlarmEffects, now: number): Promise<void> {
       console.error(`room alarm failed: ${what}`, { error: err instanceof Error ? err.name : typeof err });
     }
   };
-  await quietly("recording save", () => fx.save(now));
+  await quietly("recording save", async () => {
+    // a save run that is still going: come back in a minute, not a second
+    if ((await fx.save(now)) === false) failed = true;
+  });
   if (!fx.room().exists()) return;
   fx.pushEvents(); // a save can stop the recording or start a new part: each tells the members
   if (fx.room().statsDue(now)) await quietly("stats", () => fx.flushStats());
   if (!fx.room().exists()) return;
-  // after the flush, which moves the next wake-up past the counts
-  const { nextAt } = fx.room().nextWake(now);
-  if (nextAt !== null) await fx.setAlarm(Math.max(nextAt, now + (failed ? RETRY_MS : 1000)));
+  // after the flush, which moves the next wake-up past the counts; and by the time it is now, not the
+  // time the alarm began: the waits above can take many seconds, and an alarm set in the past fires at once
+  const after = fx.clock?.() ?? now;
+  const { nextAt } = fx.room().nextWake(after);
+  if (nextAt !== null) await fx.setAlarm(Math.max(nextAt, after + (failed ? RETRY_MS : 1000)));
 }

@@ -245,8 +245,9 @@ async function saveNow(effects: Effects, now: number): Promise<void> {
 }
 
 /** The recording actions (the `recording` switch); null when the action isn't one of them. */
-async function manageRecording(room: Room, me: Member, b: Record<string, unknown>, now: number, effects: Effects): Promise<Response | null> {
-  if (!room.features.has("recording")) return null;
+const RECORDING_ACTIONS = new Set<unknown>(["start_recording", "stop_recording", "delete_recording"]);
+
+async function manageRecording(room: Room, me: Member, b: Record<string, unknown>, now: number, effects: Effects): Promise<Response> {
   const human = b.human === true;
   if (b.action === "start_recording") {
     const { gen, plan } = room.startRecording(me, human, now);
@@ -285,7 +286,7 @@ async function manageRecording(room: Room, me: Member, b: Record<string, unknown
     }
     return json({ deleted: room.deleteDone(ids) });
   }
-  return null;
+  return json({ error: manageActions(room) }, 400);
 }
 
 /** The owner's actions that come with the `managers` switch; null when the action isn't one of them. */
@@ -313,8 +314,10 @@ function manageActions(room: Room): string {
 
 /** Host actions (R6, R9). A new member's key is made by the public route; only its hash arrives here. */
 async function manage(room: Room, me: Member, b: Record<string, unknown>, now: number, effects: Effects): Promise<Response> {
-  const switched = manageOwners(room, me, b, now, effects) ?? (await manageRecording(room, me, b, now, effects));
-  if (switched) return switched;
+  const owners = manageOwners(room, me, b, now, effects);
+  if (owners) return owners;
+  // only a recording action waits here: every other action still runs with nothing waited since the member lookup
+  if (room.features.has("recording") && RECORDING_ACTIONS.has(b.action)) return manageRecording(room, me, b, now, effects);
   switch (b.action) {
     case "add_member": {
       if (typeof b.key !== "string" || !b.key.startsWith("mbr_")) return json({ error: "Missing key" }, 500);

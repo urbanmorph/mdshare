@@ -10,6 +10,8 @@ import { getDB, rateLimitSalt } from "../../../../../lib/db";
 import { checkDurableRateLimit, rateLimitResponse } from "../../../../../lib/rate-limit";
 import { clientIp } from "../../../../../lib/request";
 import { FILE_LIMITS } from "../../../../../lib/room-files";
+import { roomFeatures } from "../../../../../lib/room-features";
+import { env } from "cloudflare:workers";
 
 export const prerender = false;
 
@@ -46,7 +48,8 @@ export const ALL: APIRoute = async ({ request, params }) => {
   // content-length can be absent (chunked), so the body read is capped too
   let body: string | ArrayBuffer | undefined = request.method !== "POST" ? undefined : upload ? await request.arrayBuffer() : await request.text();
   if (body !== undefined && (typeof body === "string" ? body.length : body.byteLength) > max) return tooLarge();
-  if (action === "manage" && parsed(body as string)?.action === "start_recording") {
+  // only where recording is switched on: where it is off, the action is answered as any unknown one, with no trace
+  if (action === "manage" && recordingOn() && parsed(body as string)?.action === "start_recording") {
     const daily = await checkDurableRateLimit(getDB(), clientIp(request), "room-recording-daily", { max: RECORDINGS_PER_DAY, windowSec: 86400 }, rateLimitSalt());
     if (!daily.allowed) return rateLimitResponse(daily);
   }
@@ -73,6 +76,9 @@ export const ALL: APIRoute = async ({ request, params }) => {
     throw err;
   }
 };
+
+/** Whether the `recording` feature is switched on here (lib/room-features.ts). */
+const recordingOn = () => roomFeatures((env as { ROOM_FEATURES?: string }).ROOM_FEATURES).has("recording");
 
 /** A JSON body as an object, or null. */
 function parsed(text: string): Record<string, unknown> | null {

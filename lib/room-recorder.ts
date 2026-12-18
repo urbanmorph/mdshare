@@ -23,17 +23,41 @@ export type RecorderDeps = {
   deleteParts(docIds: string[]): Promise<void>;
 };
 
+/** The longest one database step may take. A step that takes longer counts as failed, so a run always
+ *  ends; if its write lands after all, the next run finds out (the unknown save is settled first). */
+export const STEP_MS = 15_000;
+
+/** `run`, or a rejection once `ms` have passed. */
+function within<T>(ms: number, run: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error("the database step took too long")), ms)));
+  return Promise.race([run, late]).finally(() => clearTimeout(timer));
+}
+
 export class Recorder {
   private getRoom: () => Room;
   private deps: RecorderDeps;
   private pushEvents: () => void;
+  private stepMs: number;
   private running: Promise<void> | null = null;
 
   /** `pushEvents` hands the room's new events to live connections; it is called after every step that can make one. */
-  constructor(getRoom: () => Room, deps: RecorderDeps, pushEvents: () => void = () => {}) {
+  constructor(getRoom: () => Room, deps: RecorderDeps, pushEvents: () => void = () => {}, stepMs = STEP_MS) {
     this.getRoom = getRoom;
-    this.deps = deps;
     this.pushEvents = pushEvents;
+    this.stepMs = stepMs;
+    // every database step is bounded in time
+    this.deps = {
+      readPart: (id) => within(stepMs, deps.readPart(id)),
+      commit: (id, current, raw) => within(stepMs, deps.commit(id, current, raw)),
+      createPart: (plan) => within(stepMs, deps.createPart(plan)),
+      deleteParts: (ids) => within(stepMs, deps.deleteParts(ids)),
+    };
+  }
+
+  /** Whether a save run is going on now. */
+  get busy(): boolean {
+    return this.running !== null;
   }
 
   createPart(plan: PartPlan): Promise<Stored> {

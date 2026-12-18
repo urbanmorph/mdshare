@@ -110,7 +110,18 @@ test("a write that mdshare's save path refuses, or a document that is gone, is t
   const current = (await deps.readPart(plan.doc_id))!;
   assert.equal((await deps.commit(plan.doc_id, { ...current, content_hash: "stale" }, current.content + "\nmore")).status, "conflict");
   assert.equal((await deps.commit(plan.doc_id, current, current.content + "\nmore")).status, "updated");
+  // what the sanitizer refuses (a null byte: the entry format strips them, so this never happens in practice)
+  const now = (await deps.readPart(plan.doc_id))!;
+  assert.equal((await deps.commit(plan.doc_id, now, now.content + "\n\u0000")).status, "rejected");
   d.prepare("DELETE FROM documents WHERE id = ?").run(plan.doc_id);
   assert.equal(await deps.readPart(plan.doc_id), null);
   assert.equal((await deps.commit(plan.doc_id, current, current.content + "\nagain")).status, "gone");
+});
+
+test("the room never adopts a document it didn't make, even one that happens to have the planned id", async () => {
+  const { d, deps, room, asha } = setup();
+  const { plan } = room.startRecording(asha, true, T0);
+  d.prepare("INSERT INTO documents (id, title, content, content_hash, expires_at, source) VALUES (?, 'Someone else', '# Theirs', 'their-hash', ?, 'paste')").run(plan.doc_id, plan.expires_at);
+  await assert.rejects(deps.createPart(plan), /another document has the part's id/);
+  assert.equal((d.prepare("SELECT content FROM documents WHERE id = ?").get(plan.doc_id) as { content: string }).content, "# Theirs");
 });

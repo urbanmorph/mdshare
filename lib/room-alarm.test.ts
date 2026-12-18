@@ -79,3 +79,21 @@ test("a setAlarm that fails does throw: Cloudflare then runs the alarm again, an
   const { fx } = setup({ setAlarm: async () => Promise.reject(new Error("storage")) });
   await assert.rejects(roomAlarm(fx, T0 + MIN), /storage/);
 });
+
+// A save run can outlast the alarm's wait for it. The next alarm must not come a second later, again
+// and again, until the run ends: each one is a billed wake and a storage write.
+test("a save still running when the alarm stops waiting: the next alarm is a minute away, from the time it is now", async () => {
+  const { fx, alarms, room } = setup({ save: async () => false, clock: () => T0 + 11 * MIN + 19_000 });
+  room().send(room().memberAt(0)!, "x", undefined, T0, true);
+  await roomAlarm(fx, T0 + 11 * MIN);
+  assert.equal(alarms.length, 1);
+  assert.ok(alarms[0] >= T0 + 11 * MIN + 19_000 + 60_000, "a minute after now, not a second after the alarm began");
+});
+
+test("the next alarm is never set in the past, however long the alarm's own waits took", async () => {
+  const late = T0 + 11 * MIN + 25_000;
+  const { fx, alarms, room } = setup({ clock: () => late });
+  room().send(room().memberAt(0)!, "x", undefined, T0, true);
+  await roomAlarm(fx, T0 + 11 * MIN);
+  assert.ok(alarms[0] >= late + 1000);
+});

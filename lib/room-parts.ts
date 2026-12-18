@@ -39,20 +39,27 @@ export function recorderDeps(db: D1Database, live: Live = {}): RecorderDeps {
 
     async createPart(plan) {
       const content = await sanitizeMarkdown(plan.header);
+      const hash = await contentHash(content);
       await db.batch([
         // OR IGNORE: a retry with the same plan (its answer was lost) must not fail, or make a second one
         db
           .prepare("INSERT OR IGNORE INTO documents (id, title, content, content_hash, expires_at, source) VALUES (?, ?, ?, ?, ?, 'room')")
-          .bind(plan.doc_id, titleFrom(content) ?? "Room transcript", content, await contentHash(content), plan.expires_at),
+          .bind(plan.doc_id, titleFrom(content) ?? "Room transcript", content, hash, plan.expires_at),
         // a view link, and no other: its token is not kept in a readable form, since nobody lists this document's links
         db
           .prepare("INSERT OR IGNORE INTO links (id, document_id, token_prefix, token_hash, permission, label) VALUES (?, ?, ?, ?, 'view', 'room')")
           .bind(plan.link_id, plan.doc_id, tokenPrefix(plan.token), await hashToken(plan.token)),
       ]);
       // what the database holds: the same whether this call made it or an earlier one did
-      const stored = await db.prepare("SELECT content_hash, length(CAST(content AS BLOB)) AS bytes FROM documents WHERE id = ?").bind(plan.doc_id).first<Stored>();
+      const stored = await db
+        .prepare("SELECT content_hash, length(CAST(content AS BLOB)) AS bytes, source FROM documents WHERE id = ?")
+        .bind(plan.doc_id)
+        .first<Stored & { source: string }>();
       if (!stored) throw new Error("the part's document was not created");
-      return stored;
+      // OR IGNORE also skips a row when some other document already has this id (about 1 in 10^12):
+      // the room must never write to a document it didn't make
+      if (stored.source !== "room" || stored.content_hash !== hash) throw new Error("another document has the part's id");
+      return { content_hash: stored.content_hash, bytes: stored.bytes };
     },
 
     async deleteParts(docIds) {

@@ -161,10 +161,13 @@ export class AgentRoom extends DurableObject<Env> {
         },
         flushStats: () => this.flushStats(),
         save: async (now) => {
+          if (this.recorder.busy) return false; // a run is going on: the alarm comes back later
           let timer: ReturnType<typeof setTimeout> | undefined;
-          await Promise.race([this.recorder.flush(now), new Promise<void>((done) => (timer = setTimeout(done, ALARM_SAVE_MS)))]);
+          const done = await Promise.race([this.recorder.flush(now).then(() => true), new Promise<boolean>((late) => (timer = setTimeout(() => late(false), ALARM_SAVE_MS)))]);
           clearTimeout(timer);
+          return done;
         },
+        clock: () => Date.now(),
         setAlarm: (at) => this.setAlarm(at),
       },
       Date.now()

@@ -57,8 +57,11 @@ export const ROOM = {
     /** failed tries in a row before the recording stops, and the wait before try n (n times this) */
     maxFails: 5,
     retryMs: 2 * 60_000,
-    /** a start or a delete that has waited this long counts as failed */
+    /** a start or a delete that has waited this long counts as failed; a stop that began this long ago is finished by the room itself */
     staleMs: 60_000,
+    /** a member who stopped being recorded can agree again only after this long: otherwise the two lines
+     *  each change writes could be used to fill the transcript */
+    agreeAgainMs: 10 * 60_000,
   },
 } as const;
 
@@ -221,10 +224,15 @@ type PartRow = { part: number; doc_id: string; url: string; started_at: number; 
 /** The recording's state (kv `rec`). `gen` goes up at every start; consent and every waiting step are tied to it. */
 type Rec = {
   gen: number; on: boolean; starting_at: number | null; deleting_at: number | null; next_entry: number; parts_made: number;
-  part: number | null; plan: PartPlan | null; roll: boolean; saving: { upto: number; part: number } | null;
+  part: number | null; plan: PartPlan | null; roll: boolean;
+  /** A save whose outcome isn't known yet: the highest entry in it, the part it went to, and the members
+   *  who withdrew or left since it began (`gone`): if it never landed, theirs are not written after all. */
+  saving: { upto: number; part: number; gone?: number[] } | null;
   fails: number; retry_at: number | null; stopped: { why: StopWhy; at: number; lost: number } | null;
+  /** A stop by the owner or a manager that has begun (its line is written) but not finished: who, and when. */
+  stopping?: { by: number; at: number } | null;
 };
-const NO_REC: Rec = { gen: 0, on: false, starting_at: null, deleting_at: null, next_entry: 1, parts_made: 0, part: null, plan: null, roll: false, saving: null, fails: 0, retry_at: null, stopped: null };
+const NO_REC: Rec = { gen: 0, on: false, starting_at: null, deleting_at: null, next_entry: 1, parts_made: 0, part: null, plan: null, roll: false, saving: null, fails: 0, retry_at: null, stopped: null, stopping: null };
 
 const STOP_WHY: Record<Exclude<StopWhy, "by">, string> = {
   parts_full: `this room has used its ${ROOM.rec.maxParts} transcript parts`,
@@ -730,6 +738,7 @@ export class Room {
     this.ttl();
     if (me.idx === this.ownerIdx()) throw new RoomError(409, "You own this room. Hand it over (transfer_owner) or close it; you can't leave it.");
     const line = this.lineBefore((r) => `${this.shown(me, r)} left the room.`);
+    this.seen(me, now); // they are using their link: whatever it could open, they may have opened
     this.drop(me);
     this.event("member_left", `${me.label} left the room.`, now);
     if (line) this.recordLine(now, line);
@@ -738,6 +747,7 @@ export class Room {
 
   /** Everything the room keeps for a member, gone: used when they are removed and when they leave. */
   private drop(gone: Member) {
+    const everSeen = this.rows("SELECT 1 FROM members WHERE idx = ? AND last_seen IS NOT NULL", gone.idx).length > 0;
     this.sql.exec("DELETE FROM pending WHERE member = ?", gone.idx);
     this.sql.exec("DELETE FROM messages WHERE NOT EXISTS (SELECT 1 FROM pending p WHERE p.seq = messages.seq)");
     // their uploads not yet sent, and files nobody else is waiting for, go
@@ -761,7 +771,8 @@ export class Room {
       // written from now on is in a part they can still open
       this.forget(gone.idx);
       const r = this.rec();
-      if (r.on) this.setRec({ ...r, roll: true });
+      // a member who never checked in was never given the transcript's link: no new part for them
+      if (r.on && everSeen) this.setRec({ ...r, roll: true });
     }
   }
 
@@ -929,7 +940,7 @@ export class Room {
       return null;
     }
     const url = this.insertPart(r.plan, stored);
-    this.sql.exec("DELETE FROM kv WHERE k LIKE 'consent:%'"); // a new recording: everyone agrees again
+    this.sql.exec("DELETE FROM kv WHERE k LIKE 'consent:%' OR k LIKE 'withdrew:%'"); // a new recording: everyone agrees again
     this.tally("rec_started");
     this.setRec({ ...r, on: true, part: r.plan.part, parts_made: r.parts_made + 1, starting_at: null, plan: null, roll: false, saving: null, fails: 0, retry_at: null, stopped: null });
     this.event(
@@ -950,6 +961,11 @@ export class Room {
     if (!human) throw new RoomError(400, NEEDS_PERSON);
     this.seen(me, now);
     if (!this.agreed(me.idx, r)) {
+      const withdrew = this.get(`withdrew:${me.idx}`) as number | null;
+      if (withdrew !== null && now - withdrew < ROOM.rec.agreeAgainMs) {
+        const mins = Math.ceil((ROOM.rec.agreeAgainMs - (now - withdrew)) / 60_000);
+        throw new RoomError(409, `You stopped being recorded a moment ago. You can agree again in ${mins} minute${mins === 1 ? "" : "s"}.`);
+      }
       this.set(`consent:${me.idx}`, r.gen);
       this.tally("rec_agreed");
       this.event("member_agreed", `${me.label} agreed to be recorded.`, now, [me.idx]);
@@ -966,6 +982,7 @@ export class Room {
     this.seen(me, now);
     this.recordLine(now, `${me.label} stopped being recorded.`); // named: the transcript already shows their messages
     const dropped = this.forget(me.idx);
+    this.set(`withdrew:${me.idx}`, now);
     this.event("member_withdrew", `${me.label} stopped being recorded.`, now, [me.idx]);
     return { agreed: false, dropped };
   }
@@ -973,7 +990,11 @@ export class Room {
   /** Ends a member's agreement and drops their messages that aren't in a save already. How many were dropped. */
   private forget(idx: number): number {
     this.set(`consent:${idx}`, null);
-    return this.rows("DELETE FROM outbox WHERE member = ? AND n > ? RETURNING n", idx, this.rec().saving?.upto ?? 0).length;
+    const r = this.rec();
+    // their entries inside a save under way can't be taken back now; but if that save turns out never
+    // to have landed, they must not be written on the retry, even if the member has agreed again by then
+    if (r.saving && !r.saving.gone?.includes(idx)) this.setRec({ ...r, saving: { ...r.saving, gone: [...(r.saving.gone ?? []), idx] } });
+    return this.rows("DELETE FROM outbox WHERE member = ? AND n > ? RETURNING n", idx, r.saving?.upto ?? 0).length;
   }
 
   /**
@@ -987,8 +1008,8 @@ export class Room {
     if (!r.on) return false;
     const lost = this.rows<{ n: number }>("SELECT COUNT(*) AS n FROM outbox")[0].n;
     this.sql.exec("DELETE FROM outbox");
-    this.sql.exec("DELETE FROM kv WHERE k LIKE 'consent:%'");
-    this.setRec({ ...r, on: false, stopped: { why, at: now, lost }, saving: null, plan: null, roll: false, fails: 0, retry_at: null });
+    this.sql.exec("DELETE FROM kv WHERE k LIKE 'consent:%' OR k LIKE 'withdrew:%'");
+    this.setRec({ ...r, on: false, stopped: { why, at: now, lost }, saving: null, plan: null, roll: false, fails: 0, retry_at: null, stopping: null });
     this.tally(`rec_stopped:${why}`);
     this.tally("rec_lost", lost);
     this.event("recording_stopped", stopText(why, lost, by?.label), now, by ? [by.idx] : []);
@@ -1004,7 +1025,17 @@ export class Room {
     if (!r.on) throw new RoomError(409, "This room isn't being recorded");
     this.seen(me, now);
     this.recordLine(now, this.agreed(me.idx, r) ? `Recording stopped by ${me.label}.` : "Recording stopped.");
+    // the stop has begun: if the room restarts before endStop, it is finished at the next call or alarm
+    // (finishStop), so a transcript that says "stopped" is never one that goes on recording
+    this.setRec({ ...this.rec(), stopping: { by: me.idx, at: now } });
     return r.gen;
+  }
+
+  /** A stop that began but never finished (the room restarted during its last save): finish it. */
+  private finishStop(now: number) {
+    const r = this.rec();
+    if (!r.on || !r.stopping || now - r.stopping.at < ROOM.rec.staleMs) return;
+    this.stopRecording("by", now, this.memberAt(r.stopping.by) ?? undefined);
   }
 
   /** Step 2 of that stop, after the save. False if that recording had already ended meanwhile. */
@@ -1038,7 +1069,9 @@ export class Room {
     if (this.recGen() === null) return 0;
     let n = 0;
     for (const id of docIds) n += this.rows("DELETE FROM parts WHERE doc_id = ? RETURNING part", id).length;
-    this.setRec({ ...this.rec(), deleting_at: null, part: null });
+    const r = this.rec();
+    // a delete that waited over a minute may find a new recording on: its part is not ours to clear
+    this.setRec({ ...r, deleting_at: null, part: r.on ? r.part : null });
     return n;
   }
 
@@ -1074,7 +1107,9 @@ export class Room {
     // a save whose outcome isn't known is settled first, against the part it was written to
     if (r.saving) {
       const p = this.part(r.saving.part);
-      return p ? { do: "settle", gen: r.gen, doc_id: p.doc_id } : nothing;
+      if (p) return { do: "settle", gen: r.gen, doc_id: p.doc_id };
+      this.stopRecording("deleted", now); // the part it was written to is unknown to the room: nothing to settle against
+      return nothing;
     }
     const cur = this.part(r.part);
     if (!cur || r.roll || now - cur.started_at >= ROOM.rec.partMs || cur.bytes + wait.first_bytes! > ROOM.rec.partBytes) {
@@ -1107,16 +1142,20 @@ export class Room {
     if (!r?.saving) return;
     const p = this.part(r.saving.part);
     if (!p || this.partGone(doc, now)) return;
-    if (doc!.content_hash !== p.hash) {
+    const landed = doc!.content_hash !== p.hash;
+    if (landed) {
       this.sql.exec("DELETE FROM outbox WHERE n <= ?", r.saving.upto);
       this.setPart(p.part, doc!.content_hash, bytes(doc!.content));
     } else {
-      // it never landed: a member who withdrew or left meanwhile is not written after all
+      // it never landed: a member who withdrew or left since it began is not written after all, whether
+      // or not they have agreed again since (agreeing covers only what they send from then on)
+      const gone = new Set(r.saving.gone ?? []);
       for (const { member } of this.rows<{ member: number }>("SELECT DISTINCT member FROM outbox WHERE member IS NOT NULL AND n <= ?", r.saving.upto)) {
-        if (!this.agreed(member, r)) this.sql.exec("DELETE FROM outbox WHERE member = ? AND n <= ?", member, r.saving.upto);
+        if (gone.has(member) || !this.agreed(member, r)) this.sql.exec("DELETE FROM outbox WHERE member = ? AND n <= ?", member, r.saving.upto);
       }
     }
-    this.setRec({ ...this.rec(), saving: null });
+    // a save that did land ends the run of failures, as a write that answered would have
+    this.setRec({ ...this.rec(), saving: null, ...(landed ? { fails: 0, retry_at: null } : {}) });
   }
 
   /** After a new part's document was made. */
@@ -1518,6 +1557,7 @@ export class Room {
     const m = this.ttl();
     // the recording switch was turned off while this room records: it stops, and keeps nothing waiting
     if (!this.recordingOn && this.get("rec") !== null && this.rec().on) this.stopRecording("off", now);
+    if (this.recordingOn) this.finishStop(now);
     const cutoff = now - m.ttl_ms;
     // only members' messages: a room event that nobody read has no sender to tell, and isn't counted
     const old = this.rows<{ seq: number; sender: number; unread_by: string }>(
@@ -1555,10 +1595,14 @@ export class Room {
     const statsSince = this.get("stats_since") as number | null;
     // a recording with entries waiting: the next save, or the retry time after a failed try
     let save: number | null = null;
-    const r = this.recordingOn ? this.rec() : null;
-    if (r?.on) {
+    const r = this.get("rec") === null ? null : this.rec();
+    if (r?.on && !this.recordingOn) {
+      save = now; // the switch was turned off while this room records: wake now, so expire() stops it and empties what waits
+    } else if (r?.on) {
       const wait = this.rows<{ n: number; first_at: number | null }>("SELECT COUNT(*) AS n, MIN(at) AS first_at FROM outbox")[0];
       if (wait.n) save = r.fails > 0 ? r.retry_at : wait.n >= ROOM.rec.batchRows ? now : wait.first_at! + ROOM.rec.saveMs;
+      // a stop that began and never finished is finished by the room itself (finishStop)
+      if (r.stopping) save = Math.min(save ?? Infinity, r.stopping.at + ROOM.rec.staleMs);
     }
     const due = [
       save,

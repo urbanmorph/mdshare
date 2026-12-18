@@ -363,8 +363,9 @@ test("leaving starts a new part too", async () => {
 });
 
 test("an unknown save followed by a removal: the old part is settled first, and nothing is written twice", async () => {
-  const { manage, say, recording, recorder, parts, outbox, rec } = await newRoom();
+  const { manage, say, recording, recorder, parts, outbox, rec, call } = await newRoom();
   await recording();
+  await call("status", "Meera"); // she has used her link, so she may hold the transcript's
   await say("Asha", "written once");
   parts.fail.add("answer"); // it lands in part 1, the answer is lost
   await recorder.flush(T0 + 10 * MIN);
@@ -606,4 +607,197 @@ test("a recording room's calls stay within their SQL statement budget", async ()
   assert.ok(sent <= 45, `send ran ${sent} statements (budget 45)`);
   assert.ok(got <= 20, `receive ran ${got} statements (budget 20)`);
   assert.ok(status <= 14, `status ran ${status} statements (budget 14, raised for recording)`);
+});
+
+// ----- found by the independent review of this piece
+
+// Agreeing covers what a member sends from then on. A message from before a withdrawal must not be
+// written just because the save it was in failed, and they agreed again before the retry.
+test("a member who withdrew during a save that failed, and agreed again, is still not written from before", async () => {
+  const { call, say, recording, recorder, parts, rec, outbox } = await newRoom();
+  await recording();
+  await say("Ravi", "from before I withdrew");
+  parts.fail.add("commit");
+  await recorder.flush(T0 + 10 * MIN); // it fails: the outcome is "not landed", but not known yet
+  parts.fail.delete("commit");
+  assert.deepEqual((await call("member", "Ravi", { action: "withdraw_recording" }, T0 + 10 * MIN)).data, { agreed: false, dropped: 0 });
+  assert.deepEqual(rec().saving.gone, [1]);
+  // agreeing again at once is refused; ten minutes later it is allowed
+  const soon = await call("member", "Ravi", { action: "agree_recording", human: true }, T0 + 11 * MIN);
+  assert.equal(soon.status, 409);
+  assert.match(soon.data.error, /agree again in 9 minutes/);
+  assert.equal((await call("member", "Ravi", { action: "agree_recording", human: true }, T0 + 20 * MIN)).status, 200);
+  await say("Ravi", "after I agreed again", T0 + 20 * MIN);
+  await recorder.flush(T0 + 31 * MIN);
+  const text = parts.text()[0];
+  assert.ok(!text.includes("from before I withdrew"), "what he sent before withdrawing was never written");
+  assert.match(text, /after I agreed again/);
+  assert.equal(outbox().length, 0);
+});
+
+test("no name of a member who hasn't agreed is written by any line: leaving, handing over, stopping, adding, managers", async () => {
+  const { manage, call, outbox, recorder, parts } = await newRoom();
+  await manage("Asha", { action: "start_recording", human: true });
+  await call("status", "Ravi");
+  await manage("Asha", { action: "add_manager", label: "Meera", human: true });
+  await manage("Asha", { action: "remove_manager", label: "Meera", human: true });
+  await manage("Asha", { action: "add_member", label: "Dev", key: "mbr_" + "d".repeat(24) });
+  await call("member", "Meera", { action: "leave" });
+  await manage("Asha", { action: "transfer_owner", label: "Ravi", human: true });
+  const lines = outbox().map((r) => r.body).join("\n");
+  for (const said of ["A member is now a manager", "A member is no longer a manager", "A member added a member", "A member left the room", "A member handed this room to a member"]) {
+    assert.ok(lines.includes(said), said);
+  }
+  await manage("Ravi", { action: "stop_recording", human: true });
+  const all = lines + parts.text().join("\n");
+  assert.match(parts.text().join("\n"), /```text\nRecording stopped\.\n```/);
+  assert.ok(!/Asha|Ravi|Meera|Dev/.test(all), "nobody agreed, so nobody is named anywhere");
+  await recorder.flush(T0 + MIN);
+});
+
+test("a member who leaves or is removed takes their waiting messages with them; one who never checked in starts no new part", async () => {
+  const { manage, call, say, outbox, recording, rec } = await newRoom();
+  await recording();
+  await call("member", "Meera", { action: "agree_recording", human: true });
+  await say("Ravi", "Ravi's, waiting");
+  await say("Meera", "Meera's, waiting");
+  await manage("Asha", { action: "remove_member", label: "Ravi" });
+  assert.ok(!outbox().some((r) => r.body.includes("Ravi's, waiting")));
+  assert.equal(rec().roll, true, "Ravi had the transcript's link: the next save starts a new part");
+  await call("member", "Meera", { action: "leave" });
+  assert.ok(!outbox().some((r) => r.body.includes("Meera's, waiting")));
+  // a member added and removed without ever checking in was never given the link
+  const fresh = await newRoom();
+  await fresh.recording();
+  await fresh.manage("Asha", { action: "add_member", label: "Dev", key: "mbr_" + "d".repeat(24) });
+  await fresh.manage("Asha", { action: "remove_member", label: "Dev" });
+  assert.equal(fresh.rec().roll, false);
+});
+
+test("a stop and a new start during the read wait, or during a failed step: the old run touches nothing of the new recording", async () => {
+  for (const held of ["read", "commit"] as const) {
+    const { manage, say, recording, recorder, parts, rec, room } = await newRoom();
+    await recording();
+    await say("Asha", "old");
+    const release = parts.hold(held);
+    if (held === "commit") parts.fail.add("commit"); // the old run's step will fail after the restart
+    const saving = recorder.flush(T0 + 10 * MIN);
+    await tick();
+    room().stopRecording("deleted", T0 + 10 * MIN);
+    assert.equal((await manage("Asha", { action: "start_recording", human: true }, T0 + 10 * MIN)).status, 201);
+    const gen = rec().gen;
+    release();
+    await saving;
+    assert.deepEqual([rec().on, rec().gen, rec().fails, rec().stopped], [true, gen, 0, null], `${held}: the new recording is untouched`);
+  }
+});
+
+test("a start whose room changed during the wait starts nothing: the owner handed the room over, or closed it", async () => {
+  const one = await newRoom();
+  await one.call("status", "Ravi");
+  const release = one.parts.hold("create");
+  const starting = one.manage("Asha", { action: "start_recording", human: true });
+  await tick();
+  assert.equal((await one.manage("Asha", { action: "transfer_owner", label: "Ravi", human: true })).status, 200);
+  release();
+  assert.equal((await starting).status, 409);
+  assert.deepEqual([one.rec().on, one.rec().starting_at], [false, null]);
+
+  const two = await newRoom();
+  const hold = two.parts.hold("create");
+  const begun = two.manage("Asha", { action: "start_recording", human: true });
+  await tick();
+  assert.equal((await two.manage("Asha", { action: "close_room" })).status, 200);
+  hold();
+  assert.equal((await begun).status, 409, "the room is gone: nothing throws, nothing starts");
+});
+
+test("a room closed while its transcript was being deleted: nothing throws", async () => {
+  const { manage, recording, parts, room } = await newRoom();
+  await recording();
+  await manage("Asha", { action: "stop_recording", human: true });
+  const release = parts.hold("delete");
+  const deleting = manage("Asha", { action: "delete_recording", human: true });
+  await tick();
+  assert.equal((await manage("Asha", { action: "close_room" })).status, 200);
+  release();
+  assert.equal((await deleting).status, 200);
+  assert.equal(room().exists(), false);
+});
+
+test("a delete that took over a minute doesn't disturb a recording started meanwhile", async () => {
+  const { manage, recording, parts, rec } = await newRoom();
+  await recording();
+  await manage("Asha", { action: "stop_recording", human: true });
+  const release = parts.hold("delete");
+  const deleting = manage("Asha", { action: "delete_recording", human: true });
+  await tick();
+  assert.equal((await manage("Asha", { action: "start_recording", human: true }, T0 + 61_000)).status, 201, "the delete counts as failed after a minute");
+  const part = rec().part;
+  release();
+  await deleting;
+  assert.deepEqual([rec().on, rec().part], [true, part], "the new recording keeps its part");
+});
+
+// The room restarts between a write and its answer: the saver and the room object are new, the storage is not.
+test("a restart between a write and its answer: the next run, with a new saver, writes nothing twice", async () => {
+  const { say, recording, recorder, parts, d, outbox } = await newRoom();
+  await recording();
+  await say("Asha", "survives a restart once");
+  parts.fail.add("answer");
+  await recorder.flush(T0 + 10 * MIN);
+  parts.fail.delete("answer");
+  const woken = new Room(sqlite(d), ALL_FEATURES); // the same storage, a new object
+  await new Recorder(() => woken, parts.deps).flush(T0 + 30 * MIN);
+  assert.equal(parts.text()[0].match(/survives a restart once/g)!.length, 1);
+  assert.equal(outbox().length, 0);
+});
+
+test("a save that landed after all ends the run of failures", async () => {
+  const { say, recording, recorder, parts, rec } = await newRoom();
+  await recording();
+  await say("Asha", "x");
+  parts.fail.add("answer");
+  await recorder.flush(T0 + 10 * MIN);
+  assert.equal(rec().fails, 1);
+  parts.fail.delete("answer");
+  await recorder.flush(T0 + 12 * MIN);
+  assert.deepEqual([rec().fails, rec().retry_at, rec().saving], [0, null, null]);
+});
+
+test("a stop that began but never finished (the room restarted during its last save) is finished by the room itself", async () => {
+  const { say, recording, room, rec, call } = await newRoom();
+  await recording();
+  await say("Asha", "x");
+  room().beginStop(room().memberAt(0)!, true, T0 + MIN); // and then nothing: the request died
+  assert.equal(rec().on, true);
+  room().takeStats();
+  assert.equal(room().nextWake(T0 + MIN).nextAt, T0 + 2 * MIN, "the alarm comes back for it");
+  await call("status", "Ravi", undefined, T0 + 90_000);
+  assert.equal(rec().on, true, "not yet: the stop may still be saving");
+  await call("status", "Ravi", undefined, T0 + 2 * MIN);
+  assert.deepEqual([rec().on, rec().stopped.why], [false, "by"]);
+});
+
+test("a database step that never answers ends the run after its time limit, and the next run goes on", async () => {
+  const { say, recording, parts, rec, room } = await newRoom();
+  await recording();
+  await say("Asha", "slow database");
+  const quick = new Recorder(() => room(), parts.deps, () => {}, 40); // 40 ms per step
+  const release = parts.hold("read");
+  await quick.flush(T0 + 10 * MIN);
+  assert.equal(quick.busy, false, "the run ended");
+  assert.equal(rec().fails, 1);
+  release();
+  await quick.flush(T0 + 12 * MIN);
+  assert.match(parts.text()[0], /slow database/);
+});
+
+test("with the switch turned off, a recording room wakes at once so that what waits is emptied", async () => {
+  const on = await newRoom();
+  await on.recording();
+  await on.say("Asha", "waiting");
+  const later = new Room(sqlite(on.d), roomFeatures("managers"));
+  later.takeStats();
+  assert.equal(later.nextWake(T0 + MIN).nextAt, T0 + MIN);
 });
