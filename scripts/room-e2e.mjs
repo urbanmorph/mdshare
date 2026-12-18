@@ -106,7 +106,8 @@ if (!first.data.room) {
   await room("manage", asha, { body: { action: "close_room" } }); // leave nothing behind
 } else {
   await step("status names the owner", async () => {
-    assert.deepEqual(first.data.room, { owner: "Asha", managers: [] });
+    assert.equal(first.data.room.owner, "Asha");
+    assert.deepEqual(first.data.room.managers, []);
     assert.equal(first.data.members[0].owner, true);
   });
 
@@ -152,6 +153,50 @@ if (!first.data.room) {
     assert.equal((await room("status", meera)).status, 404);
     assert.equal((await room("member", asha, { body: { action: "leave" } })).status, 409, "the owner can't leave");
   });
+
+  // ----- recording (the `recording` switch): the room makes the transcript and is its only writer
+  if (first.data.room.recording) {
+    let transcript;
+    // a transcript link names the site it was made on; read it through this server whatever it names
+    const part = (link) => call(`/api/d/${new URL(link).pathname.split("/").pop()}?key=${keyOf(link)}`);
+
+    await step("the owner starts a recording, with human: true; a member agrees through the public route", async () => {
+      assert.equal((await room("manage", asha, { body: { action: "start_recording" } })).status, 400);
+      const started = await room("manage", asha, { body: { action: "start_recording", human: true } });
+      assert.equal(started.status, 201, JSON.stringify(started.data));
+      transcript = started.data.transcript;
+      assert.equal((await room("member", ravi, { body: { action: "agree_recording" } })).status, 400, "the person must approve");
+      assert.equal((await room("member", ravi, { body: { action: "agree_recording", human: true } })).status, 200);
+      const doc = await part(transcript);
+      assert.equal(doc.status, 200, JSON.stringify(doc.data));
+      assert.equal(doc.data.permission, "view");
+      assert.match(doc.data.content, /^# Room transcript, part 1/);
+    });
+
+    await step("only an agreed member's message to everyone is recorded; stopping saves it to the document", async () => {
+      assert.equal((await room("send", ravi, { body: { text: "recorded [not a link](https://example.com)", human: true } })).data.recorded, true);
+      assert.equal((await room("send", ravi, { body: { text: "only for Asha", to: ["Asha"], human: true } })).data.recorded, false);
+      assert.equal((await room("send", asha, { body: { text: "Asha never agreed", human: true } })).data.recorded, false);
+      const stopped = await room("manage", asha, { body: { action: "stop_recording", human: true } });
+      assert.equal(stopped.status, 200, JSON.stringify(stopped.data));
+      const { content } = (await part(transcript)).data;
+      assert.match(content, /```text\nrecorded \[not a link\]\(https:\/\/example\.com\)\n```/);
+      assert.match(content, /Ravi agreed to be recorded\./);
+      assert.ok(!/only for Asha|Asha never agreed/.test(content), "nothing else is in the transcript");
+      assert.equal((await call(`/api/d/${new URL(transcript).pathname.split("/").pop()}/versions?key=${keyOf(transcript)}`)).data.versions.length, 0, "no version copies");
+      // nobody can write to it: the only link is a view link
+      const put = await fetch(`${BASE}/api/d/${new URL(transcript).pathname.split("/").pop()}?key=${keyOf(transcript)}`, { method: "PUT", body: "# changed" });
+      assert.equal(put.status, 403);
+    });
+
+    await step("the owner deletes the transcript; its link then opens nothing", async () => {
+      const gone = await room("manage", asha, { body: { action: "delete_recording", human: true } });
+      assert.deepEqual(gone.data, { deleted: 1 });
+      assert.equal((await part(transcript)).status, 404);
+    });
+  } else {
+    console.log("skipped: the recording switch is off on this server");
+  }
 
   await step("the owner hands the room over; the new owner closes it", async () => {
     const done = await room("manage", asha, { body: { action: "transfer_owner", label: "Ravi", human: true } });

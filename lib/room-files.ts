@@ -139,7 +139,7 @@ function text(bytes: Uint8Array, name: string, ext: string) {
   if (LINK_EXT.includes(ext)) return fail("Shortcuts can't be sent in a room: they point somewhere else, often to a program.", "shortcut");
   let s: string;
   try {
-    s = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    s = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes);
   } catch {
     return fail(`This file isn't text, and only these can be sent: ${ALLOWED_FILES}.`, "not_text");
   }

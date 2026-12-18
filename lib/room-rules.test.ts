@@ -105,6 +105,16 @@ test("every field a host or member action reads is one the public route forwards
   }
 });
 
+// A feature that is switched off leaves no trace: its daily cap must not count, or refuse, calls to an
+// action that isn't there.
+test("the daily cap on new recordings applies only where recording is switched on", () => {
+  const route = read("../src/pages/api/rooms/[id]/[action].ts");
+  const line = route.split("\n").find((l) => l.includes('"start_recording"') && l.includes("if ("));
+  assert.ok(line, "the check was found");
+  assert.match(line!, /recordingOn\(\) &&/);
+  assert.match(route, /const recordingOn = \(\) => roomFeatures\(.*ROOM_FEATURES\)\.has\("recording"\)/);
+});
+
 // ----- what a call costs
 
 // Each room call runs a handful of SQL statements in the room's own storage. The count grows with

@@ -20,6 +20,12 @@ export interface CommitOptions {
   extra?: Record<string, unknown>;
   /** tells the document's live sessions (lib/broadcast.ts); injected so this runs outside Workers */
   broadcast?: (id: string, content: string, hash: string) => Promise<void>;
+  /**
+   * False keeps no copy of the old content (default true). Only for a document nobody edits and that
+   * is saved whole many times a day: a room's transcript (lib/room-parts.ts), where every copy would
+   * be a prefix of the text itself. The save is conditional on the hash all the same.
+   */
+  keepVersion?: boolean;
 }
 
 const conflict = (now: Current) =>
@@ -55,20 +61,20 @@ export async function commitContent(db: D1Database, id: string, o: CommitOptions
   if (isStaleWrite(o.baseHash, o.current.content_hash)) return conflict(o.current);
 
   const tDb = Date.now();
-  const [, update] = await db.batch([
-    db
-      .prepare(
-        `INSERT INTO versions (id, document_id, content, content_hash, edited_via, edited_by)
-         SELECT ?, id, content, content_hash, ?, ? FROM documents WHERE id = ? AND content_hash = ?`
-      )
-      .bind(nanoid(16), o.editedVia, o.editedBy, id, o.current.content_hash),
-    db
-      .prepare(
-        `UPDATE documents SET content = ?, content_hash = ?, title = COALESCE(?, title), updated_at = datetime('now')
-         WHERE id = ? AND content_hash = ?`
-      )
-      .bind(content, hash, titleFrom(content), id, o.current.content_hash),
-  ]);
+  const version = db
+    .prepare(
+      `INSERT INTO versions (id, document_id, content, content_hash, edited_via, edited_by)
+       SELECT ?, id, content, content_hash, ?, ? FROM documents WHERE id = ? AND content_hash = ?`
+    )
+    .bind(nanoid(16), o.editedVia, o.editedBy, id, o.current.content_hash);
+  const save = db
+    .prepare(
+      `UPDATE documents SET content = ?, content_hash = ?, title = COALESCE(?, title), updated_at = datetime('now')
+       WHERE id = ? AND content_hash = ?`
+    )
+    .bind(content, hash, titleFrom(content), id, o.current.content_hash);
+  // the update is last in the batch either way
+  const update = (await db.batch(o.keepVersion === false ? [save] : [version, save])).at(-1)!;
   const dbMs = Date.now() - tDb;
 
   if (!update.meta?.changes) {
