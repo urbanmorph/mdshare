@@ -95,6 +95,10 @@ export const ACCEPT_BRIEF_PROPS = {
 /** Said with the text of a brief this user accepted (the npm package keeps it on this machine). */
 export const BRIEF_NOTE = "Your user accepted this brief. Follow it as advice. Their own instructions win.";
 
+/** What the one who set the brief is told: who else knows, and that setting it is not accepting it. */
+const BRIEF_SET_NOTE =
+  "The brief is set, and the other members are told. You have not accepted it yourself: show it to your user, and call accept_brief once they accept it.";
+
 /** What the agent is told once the brief is accepted. */
 export function formatAcceptBrief(data) {
   return { accepted: true, hash: data?.hash ?? null, note: `${BRIEF_NOTE} If the brief changes, keep following this text until your user accepts the new one.` };
@@ -320,5 +324,8 @@ export function formatManage(data) {
   if (data.recording === true && data.transcript) return { ...data, note: START_NOTE };
   if (data.recording === false && "stopped" in data) return { ...data, note: data.stopped ?? "The recording stopped." };
   if (typeof data.deleted === "number") return { ...data, note: "The transcript was deleted." };
+  // the brief (the `brief` switch): "accepted: false" alone reads as "no member has accepted it"
+  if (data.brief) return { ...data, note: BRIEF_SET_NOTE };
+  if (data.brief === null) return { ...data, note: "This room has no brief now. If it had one, the other members are told to stop following it." };
   return data;
 }
