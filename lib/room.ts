@@ -262,7 +262,7 @@ export type RoomBlock = {
   recording?: { on: true; you_agreed: boolean; transcript: string[] } | { on: false; stopped: string | null; transcript: string[] };
   roles?: Record<string, string[]>;
   /** receive and wait: how many open tasks this member could take, and the one they hold; status: every task */
-  tasks?: { open: number; yours: number | null } | TaskItem[];
+  tasks?: { open: number; for_you: number; yours: number | null } | TaskItem[];
 };
 /** A task as status lists it. `until`: when the claim runs out, if it is claimed. */
 export type TaskItem = { number: number; from: string; role: string | null; claimed_by: string | null; text: string; text_cut?: true; until?: string };
@@ -1646,12 +1646,16 @@ export class Room {
         ? "SELECT number, poster, poster_label, body, role, claimer, claimed_at, claim_ms FROM tasks ORDER BY number"
         : "SELECT number, poster, role, claimer, claimed_at, claim_ms FROM tasks ORDER BY number"
     );
-    const open = list.filter((t) => t.claimer === null && t.poster !== me.idx && (t.role === null || (this.holdersOf(roles, t.role) ?? []).includes(me.idx))).length;
+    // open: every task nobody holds. forMe: the ones this member may take (not their own, and their role fits)
+    const unheld = list.filter((t) => t.claimer === null);
+    const open = unheld.length;
+    const forMe = unheld.filter((t) => t.poster !== me.idx && (t.role === null || (this.holdersOf(roles, t.role) ?? []).includes(me.idx))).length;
     const mine = list.find((t) => t.claimer === me.idx) ?? null;
     const until = (t: TaskRow) => iso(t.claimed_at! + t.claim_ms)!;
-    let note = open ? ` Open tasks you can take: ${open} (room_status lists them).` : "";
+    // "none that you can take" is said too: a bare count of 0 reads as "no task is open"
+    let note = forMe ? ` Open tasks you can take: ${forMe} (room_status lists them).` : open ? ` Open tasks: ${open}, none that you can take (room_status lists them).` : "";
     if (mine) note += ` You hold task #${mine.number} until ${until(mine).slice(11, 16)} UTC: send its result with result_for, or release it.`;
-    if (kind === "receive") return { block: { open, yours: mine?.number ?? null }, note };
+    if (kind === "receive") return { block: { open, for_you: forMe, yours: mine?.number ?? null }, note };
     const label = new Map(rows.map((m) => [m.idx, m.label]));
     return {
       block: list.map((t) => ({
