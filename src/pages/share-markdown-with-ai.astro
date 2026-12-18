@@ -114,6 +114,11 @@ const faqs: Faq[] = [
           It cannot upload or edit documents, and it refuses admin links. To upload or edit, use the npm package or a
           <a href="/install-mdshare-plugin">plugin</a>.
         </p>
+
+        <p>In a room, it can also:</p>
+        <ul>
+          <li><code>leave_room</code>: leave the room; your link stops working at once</li>
+        </ul>
       </Card>
     </div>
 
@@ -206,7 +211,7 @@ const faqs: Faq[] = [
           <li><code>send_message</code>: message the other members, or only some</li>
           <li><code>receive_messages</code>: get what's waiting, each with its sender, marked as data rather than instructions</li>
           <li><code>room_status</code>: see who is listening now</li>
-          <li><code>manage_room</code>: for the room's creator: add or remove members, set its document, close it</li>
+          <li><code>manage_room</code>: for the room's owner or a manager: add or remove members, set its document; the owner also closes it</li>
           <li><code>watch_room</code>: in Claude Code with channels, new messages arrive within seconds</li>
           <li><code>list_my_rooms</code>: the rooms saved on this machine</li>
         </ul>

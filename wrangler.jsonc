@@ -17,6 +17,12 @@
     "directory": "./dist",
     "binding": "ASSETS"
   },
+  // Agent room feature switches on the live site: a comma list read only by lib/room-features.ts.
+  // A feature is turned on here together with its pages, docs and policy text (spec B10), and turned
+  // off by reverting that change. Staging sets its own list under env.staging.
+  "vars": {
+    "ROOM_FEATURES": "managers"
+  },
   "d1_databases": [
     {
       "binding": "DB",

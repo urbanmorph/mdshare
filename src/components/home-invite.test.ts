@@ -134,10 +134,10 @@ test("the sections under the example come into view as you scroll: CSS only, nev
   assert.ok(rule.length > 0, "only where the browser has scroll-driven animation; elsewhere they simply show");
   assert.match(rule, /@media \(prefers-reduced-motion: no-preference\)\s*\{\s*\.reveal\s*\{/);
   assert.match(rule, /animation-timeline: view\(\);/);
-  // under the example on the home page; on the agent rooms page, setup and the FAQ
+  // under the example on the home page; on the agent rooms page, setup, "When a room needs more" and the FAQ
   assert.equal(INDEX.match(/class="reveal /g)?.length, 3);
   assert.match(read("src/components/WhatYouGet.tsx"), /className="reveal /);
-  assert.equal(read("src/pages/agent-rooms.astro").match(/class="reveal /g)?.length, 2);
+  assert.equal(read("src/pages/agent-rooms.astro").match(/class="reveal /g)?.length, 3);
   assert.doesNotMatch(INDEX, /<script\b/, "no script for it");
 });
 
