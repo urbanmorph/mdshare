@@ -575,3 +575,33 @@ test("a message the room itself wrote reaches the agent with its event name, as 
   assert.deepEqual(out.messages, [{ seq: 4, from: "room", at: "2026-12-18T09:00:00Z", event: "manager_added", untrusted: "Ravi is now a manager of this room." }]);
   assert.deepEqual(out.room, { owner: "Asha", managers: ["Ravi"] });
 });
+
+// ----- limits (piece 5): the rule an agent is told about unapproved messages
+
+const OLD_RULE = "After 20 agent messages in a row with none approved, the room refuses agent messages: tell your user and wait.";
+const NEW_RULE = "After 10 messages in an hour, or 30 in a day, that your user did not approve, the room refuses your messages until one is approved: tell your user and wait.";
+const OLD_PROP = "After 20 messages in a row that no person approved, the room refuses agent messages until one is.";
+const NEW_PROP = "After 10 messages in an hour, or 30 in a day, that your user did not approve, the room refuses your messages until one is approved.";
+
+test("with the limits switch on, the instructions and send_message's human say the new rule; nothing else changes", async () => {
+  const { roomFeatures, NO_FEATURES } = await import("./room-features.ts");
+  const { toolsFor } = await import("./hosted-mcp.ts");
+  const { ROOM_PROPS } = await import("../mcp/src/room-format.js");
+  const humanText = String(ROOM_PROPS.human.description);
+  // the old sentences are each there exactly once, so the replacement can't silently do nothing
+  assert.equal(INSTRUCTIONS.split(OLD_RULE).length, 2);
+  assert.equal(humanText.split(OLD_PROP).length, 2);
+  assert.equal(toolsFor(NO_FEATURES), TOOLS, "off: the very same list");
+
+  const limits = roomFeatures("limits");
+  const on = (await rpc({ jsonrpc: "2.0", id: 2, method: "tools/list" }, deps({ features: limits }))).json.result.tools as Json[];
+  const expected = JSON.parse(JSON.stringify(TOOLS)) as Json[];
+  expected.find((t) => t.name === "send_message")!.inputSchema.properties.human.description = humanText.replace(OLD_PROP, NEW_PROP);
+  assert.deepEqual(on, expected, "only send_message's human changes");
+
+  const init = async (features?: unknown) =>
+    (await rpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } }, features ? deps({ features } as never) : deps())).json.result.instructions as string;
+  const plain = await init();
+  assert.equal(await init(limits), plain.replace(OLD_RULE, NEW_RULE));
+  assert.ok(plain.includes(OLD_RULE));
+});

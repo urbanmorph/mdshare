@@ -161,4 +161,37 @@ if (!first.data.room) {
   });
 }
 
+// ----- each member's own limits, one app per link (the `limits` switch; local and staging have it on)
+
+const limited = await call("/api/rooms", { body: { members: ["Asha", "Ravi"], message_ttl_hours: 1 } });
+assert.equal(limited.status, 201, JSON.stringify(limited.data));
+id = limited.data.room_id;
+[asha, ravi] = limited.data.members.map((m) => keyOf(m.url));
+// well under the 30 sends a minute each member may make
+const say = (human) => room("send", ravi, { body: { text: "hi", ...(human ? { human: true } : {}) }, client: "claude-code" });
+const ten = [];
+for (let i = 0; i < 10; i++) ten.push((await say()).status);
+const eleventh = await say();
+if (eleventh.status === 201) {
+  console.log("skipped: the limits switch is off on this server (set ROOM_FEATURES)");
+} else {
+  await step("10 messages no person approved pass, the 11th is refused; an approved one passes and resets the count", async () => {
+    assert.deepEqual(ten, Array(10).fill(201));
+    assert.equal(eleventh.status, 409, JSON.stringify(eleventh.data));
+    assert.match(eleventh.data.error, /^You sent 10 messages in the last hour with no person approving one\./);
+    assert.equal((await say(true)).status, 201, "approved");
+    assert.equal((await say()).status, 201, "and the count started again");
+  });
+
+  await step("one app per link: a second app within 10 minutes is refused, and the first keeps working", async () => {
+    const other = await room("status", ravi, { client: "codex" });
+    assert.equal(other.status, 409, JSON.stringify(other.data));
+    assert.match(other.data.error, /^This link is in use from Claude Code \(last call 1 min ago\)\. One link, one agent\./);
+    assert.match(other.data.error, /ask Asha to add a second member\.$/);
+    assert.equal((await room("status", ravi, { client: "claude-code" })).status, 200);
+    assert.equal((await room("status", ravi)).status, 200, "an unnamed app is never refused");
+  });
+}
+await room("manage", asha, { body: { action: "close_room" } }); // leave nothing behind
+
 console.log(`\n${steps} steps passed against ${BASE}`);

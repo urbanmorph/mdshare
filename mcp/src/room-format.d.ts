@@ -18,3 +18,5 @@ export const formatStatus: typeof formatSend;
 export function formatManage(data: Json): Json;
 export const ROOM_NOT_FOUND: string;
 export const ROOM_GONE_WHY: string;
+export function withLimits(instructions: string, features?: { has(name: string): boolean }): string;
+export function humanProp(features?: { has(name: string): boolean }): Json;

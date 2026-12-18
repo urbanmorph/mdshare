@@ -76,7 +76,8 @@ test("a watched room whose connection ends because it is gone is marked ended in
   assert.equal((await rooms())[0].ended_at, undefined);
   await client.callTool({ name: "watch_room", arguments: { room: LINK } });
   conns[1].onEnd("Not found", true);
-  await new Promise((res) => setTimeout(res, 20));
+  // the mark is written after onEnd returns: wait for it (a fixed wait was too short under a full test run)
+  for (let i = 0; i < 100 && !(await rooms())[0].ended_at; i++) await new Promise((res) => setTimeout(res, 20));
   assert.ok((await rooms())[0].ended_at);
   await client.close();
 });
