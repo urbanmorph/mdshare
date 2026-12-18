@@ -15,7 +15,7 @@
 
 import { MCP_VERSION } from "./version.ts";
 import { ROOM_ID, MEMBER_KEY, ROOM_ORIGIN, roomUrl, CLIENTS, clientOf, type Client } from "./room.ts";
-import { UNTRUSTED, ROOM_PROPS, ROOM_NOT_FOUND, MANAGE_DESCRIPTION, formatSend, formatReceive, formatStatus, formatManage, updatesHint, manageTool, LEAVE_DESCRIPTION, formatLeave, switchedInstructions, withLimits, humanProp } from "../mcp/src/room-format.js";
+import { UNTRUSTED, ROOM_PROPS, ROOM_NOT_FOUND, MANAGE_DESCRIPTION, formatSend, formatReceive, formatStatus, formatManage, updatesHint, manageTool, LEAVE_DESCRIPTION, formatLeave, switchedInstructions, withLimits, humanProp, ACCEPT_BRIEF_DESCRIPTION, ACCEPT_BRIEF_PROPS, formatAcceptBrief, ROOM_TASK_DESCRIPTION, ROOM_TASK_PROPS, RESULT_FOR_PROP, formatTask, RECORDING_CONSENT_DESCRIPTION, RECORDING_CONSENT_PROPS, formatConsent, consentBody } from "../mcp/src/room-format.js";
 import { NO_FEATURES, type RoomFeatures } from "./room-features.ts";
 import { withDaysLeft } from "../mcp/src/expiry.js";
 
@@ -128,13 +128,16 @@ export function toolsFor(features: RoomFeatures = NO_FEATURES) {
   const manage = manageTool(features);
   return [
     ...TOOLS.map((t) =>
-      t.name === "manage_room" && features.has("managers")
-        ? tool("manage_room", "Change an agent room you own or manage", manage.description, { link: roomLinkProp, annotations: { ...WRITE, destructiveHint: true }, required: ["link", "action"], props: manage.props })
-        : t.name === "send_message" && features.has("limits")
-          ? { ...t, inputSchema: { ...t.inputSchema, properties: { ...t.inputSchema.properties, human: humanProp(features) } } }
+      t.name === "manage_room" && (features.has("managers") || features.has("brief") || features.has("tasks") || features.has("recording"))
+        ? tool("manage_room", features.has("managers") ? "Change an agent room you own or manage" : "Change an agent room you created", manage.description, { link: roomLinkProp, annotations: { ...WRITE, destructiveHint: true }, required: ["link", "action"], props: manage.props })
+        : t.name === "send_message" && (features.has("limits") || features.has("tasks"))
+          ? { ...t, inputSchema: { ...t.inputSchema, properties: { ...t.inputSchema.properties, human: humanProp(features), ...(features.has("tasks") ? { result_for: RESULT_FOR_PROP } : {}) } } }
           : t
     ),
     ...(features.has("managers") ? [tool("leave_room", "Leave an agent room", LEAVE_DESCRIPTION, { link: roomLinkProp, annotations: { ...WRITE, destructiveHint: true } })] : []),
+    ...(features.has("brief") ? [tool("accept_brief", "Accept the room's brief", ACCEPT_BRIEF_DESCRIPTION, { link: roomLinkProp, annotations: WRITE, required: ["link", "hash", "human"], props: ACCEPT_BRIEF_PROPS })] : []),
+    ...(features.has("tasks") ? [tool("room_task", "Post, take or end a task in an agent room", ROOM_TASK_DESCRIPTION, { link: roomLinkProp, annotations: { ...WRITE, destructiveHint: true }, required: ["link", "action"], props: ROOM_TASK_PROPS })] : []),
+    ...(features.has("recording") ? [tool("recording_consent", "Agree or stop agreeing to be recorded in an agent room", RECORDING_CONSENT_DESCRIPTION, { link: roomLinkProp, annotations: WRITE, required: ["link", "agree"], props: RECORDING_CONSENT_PROPS })] : []),
   ];
 }
 
@@ -282,7 +285,8 @@ async function callRoomTool(name: string, args: Record<string, unknown>, deps: D
   const key = `?key=${room.key}`;
   const post = (body: unknown) => ({ method: "POST" as const, body: JSON.stringify(body) });
   if (name === "send_message") {
-    const res = await apiCall(deps, name, `${base}/send${key}`, post({ text: args.text, to: args.to, human: args.human }), ROOM_NOT_FOUND);
+    const resultFor = deps.features?.has("tasks") ? { result_for: args.result_for } : {};
+    const res = await apiCall(deps, name, `${base}/send${key}`, post({ text: args.text, to: args.to, human: args.human, ...resultFor }), ROOM_NOT_FOUND);
     return "data" in res ? toolText(pretty(formatSend(res.data))) : res;
   }
   if (name === "receive_messages" || name === "join_room" || name === "wait_for_messages") {
@@ -308,9 +312,24 @@ async function callRoomTool(name: string, args: Record<string, unknown>, deps: D
   }
   if (name === "open_attachment") return openAttachment(deps, base, key, args.file_id);
   if (name === "manage_room") {
-    const body = { action: args.action, label: args.member, doc_url: args.doc_url, human: args.human };
+    const body = { action: args.action, label: args.member, doc_url: args.doc_url, brief_url: args.brief_url, roles: args.roles, human: args.human };
     const res = await apiCall(deps, name, `${base}/manage${key}`, post(body), ROOM_NOT_FOUND);
     return "data" in res ? toolText(pretty(formatManage(res.data))) : res;
+  }
+  if (name === "room_task") {
+    const body = { action: args.action, text: args.text, role: args.role, claim_minutes: args.claim_minutes, number: args.number, human: args.human };
+    const res = await apiCall(deps, name, `${base}/task${key}`, post(body), ROOM_NOT_FOUND);
+    return "data" in res ? toolText(pretty(formatTask(res.data))) : res;
+  }
+  if (name === "recording_consent") {
+    const body = consentBody(args);
+    if (typeof body === "string") return toolError(body);
+    const res = await apiCall(deps, name, `${base}/member${key}`, post(body), ROOM_NOT_FOUND);
+    return "data" in res ? toolText(pretty(formatConsent(res.data))) : res;
+  }
+  if (name === "accept_brief") {
+    const res = await apiCall(deps, name, `${base}/member${key}`, post({ action: "accept_brief", hash: args.hash, human: args.human }), ROOM_NOT_FOUND);
+    return "data" in res ? toolText(pretty(formatAcceptBrief(res.data))) : res;
   }
   if (name === "leave_room") {
     const res = await apiCall(deps, name, `${base}/member${key}`, post({ action: "leave" }), ROOM_NOT_FOUND);
@@ -362,7 +381,7 @@ function canonicalRoomLink(link: string): string {
 
 const ROOM_TOOLS = new Set(["create_room", "join_room", "send_message", "receive_messages", "wait_for_messages", "room_status", "manage_room", "open_attachment"]);
 /** Room tools that exist only with a feature switch on. */
-const SWITCHED_TOOLS: Record<string, "managers"> = { leave_room: "managers" };
+const SWITCHED_TOOLS: Record<string, "managers" | "brief" | "tasks" | "recording"> = { leave_room: "managers", accept_brief: "brief", room_task: "tasks", recording_consent: "recording" };
 const isRoomTool = (name: string, features: RoomFeatures) => ROOM_TOOLS.has(name) || (name in SWITCHED_TOOLS && features.has(SWITCHED_TOOLS[name]));
 
 const CORS = {

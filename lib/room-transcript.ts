@@ -43,3 +43,10 @@ export function messageEntry(
 
 /** A room event. `text` is the event's sentence, with "A member" for anyone who hasn't agreed. */
 export const eventEntry = (n: number, at: number, text: string): string => `### #${n} · ${stamp(at)} · room\n\n${codeBlock(text)}`;
+
+/** The text a transcript part starts with: what it is, that nobody can edit it, and when it goes. */
+export function partHeader(part: number, startedAt: number, expiresAt: number): string {
+  const from = stamp(startedAt).slice(0, 16) + " UTC";
+  const until = new Date(expiresAt).toISOString().slice(0, 10);
+  return `# Room transcript, part ${part}\n\nWritten by an mdshare agent room, from ${from}. Nobody can edit this document. It holds only messages sent to everyone by members who agreed to be recorded. mdshare deletes it on ${until}.\n`;
+}

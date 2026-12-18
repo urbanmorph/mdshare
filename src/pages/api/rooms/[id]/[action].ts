@@ -10,6 +10,9 @@ import { getDB, rateLimitSalt } from "../../../../../lib/db";
 import { checkDurableRateLimit, rateLimitResponse } from "../../../../../lib/rate-limit";
 import { clientIp } from "../../../../../lib/request";
 import { FILE_LIMITS } from "../../../../../lib/room-files";
+import { roomFeatures } from "../../../../../lib/room-features";
+import { sendBody } from "../../../../../lib/room-bodies";
+import { env } from "cloudflare:workers";
 
 export const prerender = false;
 
@@ -18,6 +21,10 @@ const MAX_BODY = 64 * 1024;
 const MAX_UPLOAD = FILE_LIMITS.documentBytes;
 /** Files one person may upload a day, across all rooms (durable, so it holds across the edge). */
 const UPLOADS_PER_DAY = 200;
+/** Recordings one address may start a day. Each can make up to 10 documents with no other limit on
+ *  them; generous, because ChatGPT and claude.ai users share addresses. It counts every attempt:
+ *  the route can't see whether the caller owns the room. */
+const RECORDINGS_PER_DAY = 100;
 const notFound = () => Response.json({ error: "Not found" }, { status: 404 });
 
 /** send / receive / status / manage (host actions) / upload / file for a member of an agent room: checked here, run in the room's Durable Object. */
@@ -42,6 +49,13 @@ export const ALL: APIRoute = async ({ request, params }) => {
   // content-length can be absent (chunked), so the body read is capped too
   let body: string | ArrayBuffer | undefined = request.method !== "POST" ? undefined : upload ? await request.arrayBuffer() : await request.text();
   if (body !== undefined && (typeof body === "string" ? body.length : body.byteLength) > max) return tooLarge();
+  // only where recording is switched on: where it is off, the action is answered as any unknown one, with no trace
+  if (action === "manage" && recordingOn() && parsed(body as string)?.action === "start_recording") {
+    const daily = await checkDurableRateLimit(getDB(), clientIp(request), "room-recording-daily", { max: RECORDINGS_PER_DAY, windowSec: 86400 }, rateLimitSalt());
+    if (!daily.allowed) return rateLimitResponse(daily);
+  }
+  if (action === "send") body = sendBody(body as string, tasksOn());
+  if (action === "task") body = taskBody(body as string);
   if (action === "manage") body = manageBody(body as string); // the room checks a doc_url, after the creator check
   if (action === "member") body = memberBody(body as string);
   // only the room's own parameters go on (never the key, which travels in a header)
@@ -66,6 +80,11 @@ export const ALL: APIRoute = async ({ request, params }) => {
   }
 };
 
+/** Whether the `recording` feature is switched on here (lib/room-features.ts). */
+const recordingOn = () => roomFeatures((env as { ROOM_FEATURES?: string }).ROOM_FEATURES).has("recording");
+/** Whether the `tasks` feature is switched on here. */
+const tasksOn = () => roomFeatures((env as { ROOM_FEATURES?: string }).ROOM_FEATURES).has("tasks");
+
 /** A JSON body as an object, or null. */
 function parsed(text: string): Record<string, unknown> | null {
   try {
@@ -76,6 +95,20 @@ function parsed(text: string): Record<string, unknown> | null {
   }
 }
 
+/** Only the fields a task action takes. */
+function taskBody(text: string): string {
+  const b = parsed(text);
+  if (!b) return "null";
+  return JSON.stringify({
+    action: b.action,
+    text: b.text,
+    role: b.role,
+    claim_minutes: b.claim_minutes,
+    number: b.number,
+    human: b.human,
+  });
+}
+
 /** Only the fields a host action takes; a new member's key is always made here, never by the caller. */
 function manageBody(text: string): string {
   const b = parsed(text);
@@ -84,6 +117,8 @@ function manageBody(text: string): string {
     action: b.action,
     label: b.label,
     doc_url: b.doc_url,
+    brief_url: b.brief_url,
+    roles: b.roles,
     human: b.human,
     ...(b.action === "add_member" ? { key: generateMemberKey() } : {}),
   });
@@ -95,5 +130,7 @@ function memberBody(text: string): string {
   if (!b) return "null";
   return JSON.stringify({
     action: b.action,
+    hash: b.hash,
+    human: b.human,
   });
 }

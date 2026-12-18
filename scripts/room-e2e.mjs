@@ -106,7 +106,8 @@ if (!first.data.room) {
   await room("manage", asha, { body: { action: "close_room" } }); // leave nothing behind
 } else {
   await step("status names the owner", async () => {
-    assert.deepEqual(first.data.room, { owner: "Asha", managers: [] });
+    assert.equal(first.data.room.owner, "Asha");
+    assert.deepEqual(first.data.room.managers, []);
     assert.equal(first.data.members[0].owner, true);
   });
 
@@ -153,6 +154,65 @@ if (!first.data.room) {
     assert.equal((await room("member", asha, { body: { action: "leave" } })).status, 409, "the owner can't leave");
   });
 
+  // ----- recording (the `recording` switch): the room makes the transcript and is its only writer
+  if (first.data.room.recording) {
+    let transcript, invitePage;
+    // a transcript link names the site it was made on; read it through this server whatever it names
+    const part = (link) => call(`/api/d/${new URL(link).pathname.split("/").pop()}?key=${keyOf(link)}`);
+    // the invite page asks the room (its "check") whether the link opens, and whether it is recording
+    const invite = async (key) => (await fetch(`${BASE}/r/${id}?key=${key}`)).text();
+    const NOTICE = "This room is being recorded.";
+
+    await step("the owner starts a recording, with human: true; a member agrees through the public route; the invite page says it records", async () => {
+      invitePage = await invite(ravi);
+      assert.ok(!invitePage.includes(NOTICE));
+      assert.equal(await invite(ravi), invitePage, "the page is the same each time");
+      assert.equal((await room("manage", asha, { body: { action: "start_recording" } })).status, 400);
+      const started = await room("manage", asha, { body: { action: "start_recording", human: true } });
+      assert.equal(started.status, 201, JSON.stringify(started.data));
+      transcript = started.data.transcript;
+      assert.equal((await room("member", ravi, { body: { action: "agree_recording" } })).status, 400, "the person must approve");
+      assert.equal((await room("member", ravi, { body: { action: "agree_recording", human: true } })).status, 200);
+      const doc = await part(transcript);
+      assert.equal(doc.status, 200, JSON.stringify(doc.data));
+      assert.equal(doc.data.permission, "view");
+      assert.match(doc.data.content, /^# Room transcript, part 1/);
+      assert.ok((await invite(ravi)).includes(NOTICE), "the invite page says so while it records");
+    });
+
+    await step("only an agreed member's message to everyone is recorded, and each reply says why; stopping saves it; the invite page is as before", async () => {
+      const yes = (await room("send", ravi, { body: { text: "recorded [not a link](https://example.com)", human: true } })).data;
+      assert.equal(yes.recorded, true);
+      assert.match(yes.summary, /\. Recording is on: this message was added to the transcript\.$/);
+      const named = (await room("send", ravi, { body: { text: "only for Asha", to: ["Asha"], human: true } })).data;
+      assert.equal(named.recorded, false);
+      assert.match(named.summary, /\. Recording is on: this message was not added to the transcript \(it was not sent to everyone\)\.$/);
+      const notAgreed = (await room("send", asha, { body: { text: "Asha never agreed", human: true } })).data;
+      assert.equal(notAgreed.recorded, false);
+      assert.match(notAgreed.summary, /\. Recording is on: this message was not added to the transcript \(you have not agreed\)\.$/);
+      const stopped = await room("manage", asha, { body: { action: "stop_recording", human: true } });
+      assert.equal(stopped.status, 200, JSON.stringify(stopped.data));
+      assert.deepEqual(stopped.data, { recording: false, stopped: "Asha stopped the recording." });
+      assert.equal(await invite(ravi), invitePage, "after the stop, the invite page is exactly as before");
+      const { content } = (await part(transcript)).data;
+      assert.match(content, /```text\nrecorded \[not a link\]\(https:\/\/example\.com\)\n```/);
+      assert.match(content, /Ravi agreed to be recorded\./);
+      assert.ok(!/only for Asha|Asha never agreed/.test(content), "nothing else is in the transcript");
+      assert.equal((await call(`/api/d/${new URL(transcript).pathname.split("/").pop()}/versions?key=${keyOf(transcript)}`)).data.versions.length, 0, "no version copies");
+      // nobody can write to it: the only link is a view link
+      const put = await fetch(`${BASE}/api/d/${new URL(transcript).pathname.split("/").pop()}?key=${keyOf(transcript)}`, { method: "PUT", body: "# changed" });
+      assert.equal(put.status, 403);
+    });
+
+    await step("the owner deletes the transcript; its link then opens nothing", async () => {
+      const gone = await room("manage", asha, { body: { action: "delete_recording", human: true } });
+      assert.deepEqual(gone.data, { deleted: 1 });
+      assert.equal((await part(transcript)).status, 404);
+    });
+  } else {
+    console.log("skipped: the recording switch is off on this server");
+  }
+
   await step("the owner hands the room over; the new owner closes it", async () => {
     const done = await room("manage", asha, { body: { action: "transfer_owner", label: "Ravi", human: true } });
     assert.equal(done.status, 200, JSON.stringify(done.data));
@@ -193,5 +253,82 @@ if (eleventh.status === 201) {
   });
 }
 await room("manage", asha, { body: { action: "close_room" } }); // leave nothing behind
+
+// ----- the room's brief (the `brief` switch; local and staging have it on)
+
+const briefRoom = await call("/api/rooms", { body: { members: ["Asha", "Ravi"], message_ttl_hours: 1 } });
+assert.equal(briefRoom.status, 201, JSON.stringify(briefRoom.data));
+id = briefRoom.data.room_id;
+[asha, ravi] = briefRoom.data.members.map((m) => keyOf(m.url));
+const briefStatus = await room("status", ravi);
+if (!briefStatus.data.room || !("brief" in briefStatus.data.room)) {
+  console.log("skipped: the brief switch is off on this server (set ROOM_FEATURES)");
+} else {
+  // a document on this same server, and links to it; the room takes them in their mdshare.live form
+  const doc = await fetch(`${BASE}/api/documents`, { method: "POST", headers: { "content-type": "text/markdown" }, body: "# Room brief\n\nPurpose: test the brief end to end.\n" }).then((r) => r.json());
+  const linkFor = async (permission) => {
+    const made = await fetch(`${BASE}/api/d/${doc.document_id}/links?key=${doc.admin_key}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ permission, label: "e2e" }) }).then((r) => r.json());
+    return `https://mdshare.live/d/${doc.document_id}?key=${new URL(made.url).searchParams.get("key")}`;
+  };
+  const commentLink = await linkFor("comment");
+  const hash = (await fetch(`${BASE}/api/d/${doc.document_id}?key=${new URL(commentLink).searchParams.get("key")}`, { headers: { accept: "application/json" } }).then((r) => r.json())).content_hash;
+
+  await step("set_brief: an edit link is refused; a comment link becomes the brief, and the others are told", async () => {
+    const edit = await room("manage", asha, { body: { action: "set_brief", brief_url: await linkFor("edit") } });
+    assert.equal(edit.status, 400, JSON.stringify(edit.data));
+    assert.match(edit.data.error, /rewrite the brief/);
+    const set = await room("manage", asha, { body: { action: "set_brief", brief_url: commentLink } });
+    assert.equal(set.status, 200, JSON.stringify(set.data));
+    assert.equal(set.data.brief.hash, hash);
+    const got = await room("receive", ravi);
+    assert.deepEqual(got.data.messages.map((m) => [m.from, m.event]), [["room", "brief_set"]]);
+    assert.equal(got.data.room.brief.accepted, false);
+    await room("receive", ravi, { query: `&since=${got.data.cursor}` });
+  });
+
+  await step("accept_brief: a wrong hash is refused (409), the right one with human: true is kept, and status says accepted", async () => {
+    const wrong = await room("member", ravi, { body: { action: "accept_brief", hash: "not-the-hash", human: true } });
+    assert.equal(wrong.status, 409, JSON.stringify(wrong.data));
+    const right = await room("member", ravi, { body: { action: "accept_brief", hash, human: true } });
+    assert.equal(right.status, 200, JSON.stringify(right.data));
+    assert.equal((await room("status", ravi)).data.room.brief.accepted, true);
+    assert.equal((await room("status", asha)).data.room.brief.accepted, false, "Asha's person hasn't accepted it");
+  });
+  await fetch(`${BASE}/api/d/${doc.document_id}?key=${doc.admin_key}`, { method: "DELETE" }); // leave nothing behind
+}
+await room("manage", asha, { body: { action: "close_room" } });
+
+// ----- open tasks and roles (the `tasks` switch; local and staging have it on)
+
+const taskRoom = await call("/api/rooms", { body: { members: ["Asha", "Ravi", "Meera", "Dev"], message_ttl_hours: 1 } });
+assert.equal(taskRoom.status, 201, JSON.stringify(taskRoom.data));
+id = taskRoom.data.room_id;
+let tRavi, tMeera, tDev;
+[asha, tRavi, tMeera, tDev] = taskRoom.data.members.map((m) => keyOf(m.url));
+if (!("tasks" in ((await room("status", tRavi)).data.room ?? {}))) {
+  console.log("skipped: the tasks switch is off on this server (set ROOM_FEATURES)");
+} else {
+  await step("tasks: a role is set, a task posted for it; without the role a claim is refused, the holder takes it, a second claim names them", async () => {
+    const roles = await room("manage", asha, { body: { action: "set_roles", roles: { reviewer: ["Ravi", "Meera"] }, human: true } });
+    assert.equal(roles.status, 200, JSON.stringify(roles.data));
+    const posted = await room("task", asha, { body: { action: "post", text: "Check rows 1 to 40", role: "reviewer", human: true } });
+    assert.equal(posted.status, 201, JSON.stringify(posted.data));
+    const n = posted.data.number;
+    assert.equal((await room("task", tDev, { body: { action: "claim", number: n, human: true } })).status, 403, "Dev doesn't hold reviewer");
+    assert.equal((await room("task", tRavi, { body: { action: "claim", number: n, human: true } })).status, 200);
+    const second = await room("task", tMeera, { body: { action: "claim", number: n, human: true } });
+    assert.equal(second.status, 409);
+    assert.equal(second.data.error, "Already taken by Ravi.");
+  });
+
+  await step("tasks: the result goes with result_for, and the task is gone from status", async () => {
+    const sent = await room("send", tRavi, { body: { text: "All 40 match.", result_for: 1, human: true } });
+    assert.equal(sent.status, 201, JSON.stringify(sent.data));
+    const got = await room("receive", asha);
+    assert.ok(got.data.messages.some((m) => m.from === "Ravi" && m.text === "Result for task #1:\n\nAll 40 match."));
+    assert.deepEqual((await room("status", asha)).data.room.tasks, []);
+  });
+}
+await room("manage", asha, { body: { action: "close_room" } });
 
 console.log(`\n${steps} steps passed against ${BASE}`);

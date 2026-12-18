@@ -6,9 +6,11 @@
 // synchronous on purpose: a Durable Object runs one request at a time, and SQL with no `await`
 // in between commits as one unit, so each call is atomic without explicit transactions.
 // Callers pass key *hashes* (lib/tokens.ts hashToken), so raw keys never reach storage.
+import { nanoid } from "nanoid";
 import { NO_FEATURES, type RoomFeatures } from "./room-features.ts";
+import { generateToken } from "./tokens.ts";
 
-import { sizeText } from "./room-transcript.ts";
+import { sizeText, messageEntry, eventEntry, partHeader } from "./room-transcript.ts";
 
 export const ROOM = {
   minMembers: 2,
@@ -45,6 +47,52 @@ export const ROOM = {
   orphanFileMs: 60 * 60_000,
   /** room events (messages the room itself writes) waiting at once: one more drops the oldest */
   maxEvents: 50,
+  /** recording (the spec's B6) */
+  rec: {
+    /** waiting entries are saved once the oldest is this old, or at once when batchRows wait */
+    saveMs: 10 * 60_000,
+    batchRows: 50,
+    /** a part closes at this size or this age; a room gets maxParts of them, ever */
+    partBytes: 256 * 1024,
+    partMs: 30 * 24 * 3_600_000,
+    maxParts: 10,
+    /** a part's document is deleted this long after it starts (mdshare's own rule for documents) */
+    docMs: 90 * 24 * 3_600_000,
+    /** entries waiting at once; more than this stops the recording */
+    outboxMax: 200,
+    /** failed tries in a row before the recording stops, and the wait before try n (n times this) */
+    maxFails: 5,
+    retryMs: 2 * 60_000,
+    /** a start or a delete that has waited this long counts as failed; a stop that began this long ago is finished by the room itself */
+    staleMs: 60_000,
+    /** a member who stopped being recorded can agree again only after this long: otherwise the two lines
+     *  each change writes could be used to fill the transcript */
+    agreeAgainMs: 10 * 60_000,
+  },
+  /** the room's brief (the `brief` switch; spec §1, B5) */
+  brief: {
+    /** its state is read after a call at most this often; no alarm ever wakes a room for it */
+    checkMs: 15 * 60_000,
+    /** a changed brief is announced at most this often (the stored hash changes every time) */
+    tellMs: 60 * 60_000,
+    /** every reply warns this long before the brief (or its link) expires */
+    warnMs: 7 * 24 * 3_600_000,
+    /** a read that failed (or ran out of time) is tried again this long after, not at the very next call:
+     *  with the database down, every call would otherwise wait for it */
+    retryMs: 60_000,
+  },
+  /** open tasks and roles (the `tasks` switch; spec §3) */
+  tasks: {
+    /** tasks a room holds at once, and roles it has */
+    max: 50,
+    roles: 8,
+    /** how long a claim lasts unless the poster chose otherwise, and the range they may choose (minutes) */
+    claimDefaultMin: 60,
+    claimMinMin: 15,
+    claimMaxMin: 1440,
+    /** a task goes this long after it was posted, if nobody holds it then; never moved */
+    lifeMs: 7 * 24 * 3_600_000,
+  },
 } as const;
 
 /** Names the room itself speaks under, so no new member may take them (with the `managers` switch). */
@@ -105,6 +153,8 @@ export type RoomSummary = {
   errors: Record<string, number>;
   /** files by kind (image, pdf, office, text), how many were saved, refusals by reason: no names */
   files: { sent: Record<string, number>; saved: number; refused: Record<string, number> };
+  /** recording, only for a room that ever recorded: starts, members who agreed, saves, parts, stops by reason, entries lost. Counts only. */
+  recording?: Record<string, number>;
 };
 /** A file waiting in a room (no content: that is in R2, under the room's id and this id). */
 export type RoomFile = { id: string; name: string; mime: string; size: number; note: string | null };
@@ -172,6 +222,7 @@ export function clientOf(userAgent: string | null): Client {
 
 /** The slice of the Durable Object SQL API (ctx.storage.sql) the room uses. */
 export type Sql = { exec(query: string, ...bindings: unknown[]): { toArray(): unknown[] } };
+type MemberRow = { idx: number; label: string; last_seen: number | null };
 
 export class RoomError extends Error {
   status: number;
@@ -186,7 +237,73 @@ export type Member = { idx: number; label: string };
  *  `owner` and `manager` come with the `managers` switch. */
 export type MemberState = { label: string; state: "live" | "async" | "away"; last_seen: string | null; you?: true; creator?: true; owner?: true; manager?: true };
 /** What a reply says about the room itself. Each part comes with its feature's switch; none on, no block. */
-export type RoomBlock = { owner?: string; managers?: string[] };
+/** The brief's state as the database holds it now (lib/room-doc.ts briefState): no content. */
+export type BriefRead = { state: "ok" | "too_large" | "gone"; why?: string; hash: string | null; bytes: number; expires_at: string | null };
+/** A link that may be the room's brief (lib/room-doc.ts briefLink), with its state read just now. */
+export type BriefFound = { url: string; doc_id: string; link_id: string } & BriefRead;
+/** Which brief a read was for. */
+export type BriefChecking = { doc_id: string; link_id: string };
+/** The brief as the room keeps it (kv `brief`). `why` says why it can't be followed, when it can't. */
+type Brief = {
+  url: string; doc_id: string; link_id: string; hash: string; bytes: number; expires_at: string | null;
+  state: BriefRead["state"]; why: string | null; checked_at: number; told_at: number | null;
+};
+
+export type RoomBlock = {
+  owner?: string;
+  managers?: string[];
+  brief?: { url: string; hash: string; state: BriefRead["state"]; accepted: boolean; expires: string | null } | null;
+  recording?: { on: true; you_agreed: boolean; transcript: string[] } | { on: false; stopped: string | null; transcript: string[] };
+  roles?: Record<string, string[]>;
+  /** receive and wait: how many open tasks this member could take, and the one they hold; status: every task */
+  tasks?: { open: number; yours: number | null } | TaskItem[];
+};
+/** A task as status lists it. `until`: when the claim runs out, if it is claimed. */
+export type TaskItem = { number: number; from: string; role: string | null; claimed_by: string | null; text: string; until?: string };
+/** A row of the tasks table. */
+type TaskRow = {
+  number: number; poster: number; poster_label: string; body: string; role: string | null;
+  claimer: number | null; claimed_at: number | null; claim_ms: number; expires_at: number; at: number;
+};
+
+/** A transcript part's document as the saver reads it. */
+export type PartDoc = { content: string; content_hash: string; expires_at: string | null; hidden_at: string | null };
+/** A document's hash and size as the database now holds it (after the sanitizer). */
+export type Stored = { content_hash: string; bytes: number };
+/** Everything needed to create a part's document and its view link, chosen before the database call so a retry makes the same one. */
+export type PartPlan = { part: number; doc_id: string; link_id: string; token: string; header: string; expires_at: string; started_at: number };
+/** What the saver does next (Room.saveDecide). */
+export type SaveStep = { do: "nothing" } | { do: "settle" | "read"; gen: number; doc_id: string } | { do: "part"; gen: number; plan: PartPlan };
+/** Why a recording stopped. */
+export type StopWhy = "by" | "parts_full" | "deleted" | "expired" | "under_review" | "changed" | "save_failed" | "off";
+type PartRow = { part: number; doc_id: string; url: string; started_at: number; expires_at: number; hash: string; bytes: number };
+/** The recording's state (kv `rec`). `gen` goes up at every start; consent and every waiting step are tied to it. */
+type Rec = {
+  gen: number; on: boolean; starting_at: number | null; deleting_at: number | null; next_entry: number; parts_made: number;
+  part: number | null; plan: PartPlan | null; roll: boolean;
+  /** A save whose outcome isn't known yet: the highest entry in it, the part it went to, and the members
+   *  who withdrew or left since it began (`gone`): if it never landed, theirs are not written after all. */
+  saving: { upto: number; part: number; gone?: number[] } | null;
+  fails: number; retry_at: number | null; stopped: { why: StopWhy; at: number; lost: number } | null;
+  /** A stop by the owner or a manager that has begun (its line is written) but not finished: who, and when. */
+  stopping?: { by: number; at: number } | null;
+};
+const NO_REC: Rec = { gen: 0, on: false, starting_at: null, deleting_at: null, next_entry: 1, parts_made: 0, part: null, plan: null, roll: false, saving: null, fails: 0, retry_at: null, stopped: null, stopping: null };
+
+const STOP_WHY: Record<Exclude<StopWhy, "by">, string> = {
+  parts_full: `this room has used its ${ROOM.rec.maxParts} transcript parts`,
+  deleted: "the transcript was deleted",
+  expired: "the transcript expired",
+  under_review: "readers reported the transcript, and mdshare is reviewing it",
+  changed: "the transcript was changed from outside the room",
+  save_failed: "mdshare couldn't save to the transcript",
+  off: "recording is switched off",
+};
+/** What everyone is told when a recording stops. */
+function stopText(why: StopWhy, lost: number, by?: string): string {
+  const what = why === "by" ? (by ? `${by} stopped the recording.` : "The recording was stopped.") : `Recording stopped: ${STOP_WHY[why]}.`;
+  return lost ? `${what} ${lost} message${lost === 1 ? " was" : "s were"} not saved.` : what;
+}
 
 const KV = "CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v) WITHOUT ROWID";
 /** Version 2 added kv and messages.sender_label (so a removed member's messages keep their name).
@@ -215,6 +332,12 @@ CREATE TABLE IF NOT EXISTS notices (sender INTEGER NOT NULL, seq INTEGER NOT NUL
 ${FILE_TABLES}${V4_TABLES}`;
 
 const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "17 Mar": a date as people read it, in UTC. */
+const dayMonth = (at: string) => {
+  const d = new Date(at);
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+};
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 
 /** A message as stored, with its file's columns (null without a file, or once the file is gone). */
@@ -233,9 +356,12 @@ export class Room {
   private sql: Sql;
   /** The feature switches that are on (lib/room-features.ts). None: the room behaves as it always has. */
   readonly features: RoomFeatures;
-  constructor(sql: Sql, features: RoomFeatures = NO_FEATURES) {
+  /** Where the room's own documents (transcript parts) are opened: the site's address. */
+  private docOrigin: string;
+  constructor(sql: Sql, features: RoomFeatures = NO_FEATURES, docOrigin = "https://mdshare.live") {
     this.sql = sql;
     this.features = features;
+    this.docOrigin = docOrigin;
   }
 
   /** Whether this room was created. Nothing is written until then, so an unknown room ID leaves no storage. */
@@ -437,6 +563,7 @@ export class Room {
       },
       errors: group("err:"),
       files: { sent: group("file_sent:"), saved: n("files_saved"), refused: group("file_refused:") },
+      ...(Object.keys(group("rec_")).length ? { recording: group("rec_") } : {}),
     };
   }
 
@@ -580,6 +707,7 @@ export class Room {
     if (!managers.has(them.idx)) {
       this.setManagers([...managers, them.idx]);
       this.event("manager_added", `${them.label} is now a manager of this room.`, now, [me.idx]);
+      this.recordLine(now, (r) => `${this.shown(them, r)} is now a manager of this room.`);
     }
     return { manager: them.label, managers: this.managerLabels() };
   }
@@ -595,6 +723,7 @@ export class Room {
     if (managers.delete(them.idx)) {
       this.setManagers(managers);
       this.event("manager_removed", `${them.label} is no longer a manager.`, now, [me.idx]);
+      this.recordLine(now, (r) => `${this.shown(them, r)} is no longer a manager.`);
     }
     return { removed_manager: them.label, managers: this.managerLabels() };
   }
@@ -619,6 +748,7 @@ export class Room {
     const managers = this.managerSet();
     if (managers.delete(them.idx)) this.setManagers(managers);
     this.event("owner_changed", `${me.label} handed this room to ${them.label}.`, now, [me.idx]);
+    this.recordLine(now, (r) => `${this.shown(me, r)} handed this room to ${this.shown(them, r, false)}.`);
     return { owner: them.label };
   }
 
@@ -677,6 +807,7 @@ export class Room {
     this.sql.exec("INSERT INTO members (idx, label, key_hash) VALUES (?, ?, ?)", idx, name, keyHash);
     this.tally("members_added");
     if (this.managersOn) this.event("member_added", `${me.label} added ${name}.`, now, [me.idx, idx]);
+    this.recordLine(now, (r) => `${this.shown(me, r)} added a member.`);
     return { idx, label: name };
   }
 
@@ -697,8 +828,12 @@ export class Room {
     if (me.idx !== this.ownerIdx() && (gone.idx === this.ownerIdx() || this.managerSet().has(gone.idx))) {
       throw new RoomError(403, "A manager can remove ordinary members only");
     }
-    this.drop(gone);
+    // read before they go: a member who had agreed is named in the line that says they were removed
+    const line = this.lineBefore((r) => `${this.shown(me, r)} removed ${this.shown(gone, r, false)}.`);
+    const tasksNews = this.drop(gone, now, me);
     if (this.managersOn) this.event("member_removed", `${me.label} removed ${gone.label}.`, now, [me.idx]);
+    if (line) this.recordLine(now, line);
+    tasksNews();
     return { idx: gone.idx, label: gone.label };
   }
 
@@ -706,13 +841,23 @@ export class Room {
   leave(me: Member, now: number): Member {
     this.ttl();
     if (me.idx === this.ownerIdx()) throw new RoomError(409, "You own this room. Hand it over (transfer_owner) or close it; you can't leave it.");
-    this.drop(me);
+    const line = this.lineBefore((r) => `${this.shown(me, r)} left the room.`);
+    this.seen(me, now); // they are using their link: whatever it could open, they may have opened
+    const tasksNews = this.drop(me, now, null);
     this.event("member_left", `${me.label} left the room.`, now);
+    if (line) this.recordLine(now, line);
+    tasksNews();
     return me;
   }
 
-  /** Everything the room keeps for a member, gone: used when they are removed and when they leave. */
-  private drop(gone: Member) {
+  /**
+   * Everything the room keeps for a member, gone: used when they are removed (`by` the one who removed
+   * them) and when they leave (`by` null). Returns the tasks' news, to tell after the member's own event:
+   * it is worked out first, while their name and agreement are still there, and goes only to those left.
+   */
+  private drop(gone: Member, now: number, by: Member | null): () => void {
+    const news = this.tasksOn ? this.tasksOfGone(gone, by) : [];
+    const everSeen = this.rows("SELECT 1 FROM members WHERE idx = ? AND last_seen IS NOT NULL", gone.idx).length > 0;
     this.sql.exec("DELETE FROM pending WHERE member = ?", gone.idx);
     this.sql.exec("DELETE FROM messages WHERE NOT EXISTS (SELECT 1 FROM pending p WHERE p.seq = messages.seq)");
     // their uploads not yet sent, and files nobody else is waiting for, go
@@ -730,8 +875,23 @@ export class Room {
     this.set(`app:${gone.idx}`, null);
     this.set(`shared:${gone.idx}`, null);
     this.set(`auto:${gone.idx}`, null);
+    if (this.briefOn) this.set(`accepted:${gone.idx}`, null);
     const managers = this.managerSet();
     if (managers.delete(gone.idx)) this.setManagers(managers);
+    if (this.recordingOn) {
+      // their agreement and unsaved messages go; and the next save starts a new part, so nothing
+      // written from now on is in a part they can still open
+      this.forget(gone.idx);
+      const r = this.rec();
+      // a member who never checked in was never given the transcript's link: no new part for them
+      if (r.on && everSeen) this.setRec({ ...r, roll: true });
+    }
+    return () => {
+      for (const n of news) {
+        this.event(n.type, n.text, now, by ? [by.idx] : []);
+        if (n.line) this.recordLine(now, n.line);
+      }
+    };
   }
 
   /** Owner only: the caller then deletes everything (Durable Object deleteAll). */
@@ -751,6 +911,857 @@ export class Room {
   member(keyHash: string): Member | null {
     const m = this.rows<Member>("SELECT idx, label FROM members WHERE key_hash = ?", keyHash)[0];
     return m ? { idx: m.idx, label: m.label } : null;
+  }
+
+  // ----- recording (the spec's part 2 and B6). The room makes the transcript's documents and is
+  // their only writer. These are the room's own steps: each is one synchronous unit. What waits on
+  // the database between them is lib/room-recorder.ts and lib/room-api.ts, and every step here that
+  // follows such a wait first checks that the recording it belongs to is still the one that is on.
+
+  private get recordingOn(): boolean {
+    return this.features.has("recording");
+  }
+
+  private rec(): Rec {
+    const v = this.get("rec");
+    return v === null ? { ...NO_REC } : (JSON.parse(String(v)) as Rec);
+  }
+
+  private setRec(r: Rec) {
+    this.set("rec", JSON.stringify(r));
+  }
+
+  /** The current recording's number (it goes up at every start), or null if the room is gone. Never
+   *  throws on a wiped room: a step that waited may wake after the room was closed. */
+  recGen(): number | null {
+    if (!this.rows("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'kv'").length) return null;
+    return this.rec().gen;
+  }
+
+  /** The recording, if `gen` is still the one that is on: the check after every wait. */
+  private mine(gen: number): Rec | null {
+    if (this.recGen() !== gen) return null;
+    const r = this.rec();
+    return r.on ? r : null;
+  }
+
+  private part(n: number | null): PartRow | null {
+    return n === null ? null : (this.rows<PartRow>("SELECT part, doc_id, url, started_at, expires_at, hash, bytes FROM parts WHERE part = ?", n)[0] ?? null);
+  }
+
+  /** The transcript's parts, oldest first: their links and when each is deleted. */
+  transcript(): { url: string; expires_at: string }[] {
+    return this.rows<{ url: string; expires_at: number }>("SELECT url, expires_at FROM parts ORDER BY part").map((p) => ({ url: p.url, expires_at: iso(p.expires_at)! }));
+  }
+
+  /** Whether the room is recording now (with the switch on): the invite and its check say so. One read. */
+  recordingNow(): boolean {
+    return this.recordingOn && this.rec().on;
+  }
+
+  /** Why the recording stopped, and how many messages weren't saved, as members were told; null if it never
+   *  stopped. `by`: who stopped it, when the caller knows (the stop call itself). */
+  stoppedText(by?: string): string | null {
+    const s = this.rec().stopped;
+    return s ? stopText(s.why, s.lost, by) : null;
+  }
+
+  /** The current part's link: where a member who agrees is recorded now. Null with none. */
+  currentPart(): string | null {
+    return this.rows<{ url: string }>("SELECT url FROM parts ORDER BY part DESC LIMIT 1")[0]?.url ?? null;
+  }
+
+  /** Whether this member's person agreed to the recording that is on. */
+  private agreed(idx: number, r: Rec): boolean {
+    return r.on && Number(this.get(`consent:${idx}`) ?? -1) === r.gen;
+  }
+
+  /** A member's name as the transcript may show it: only if they agreed. */
+  private shown(m: Member, r: Rec, first = true): string {
+    return this.agreed(m.idx, r) ? m.label : first ? "A member" : "a member";
+  }
+
+  /** A transcript line worked out now, before a change that would hide who had agreed. Null when nothing is recorded. */
+  private lineBefore(text: (r: Rec) => string): string | null {
+    if (!this.recordingOn) return null;
+    const r = this.rec();
+    return r.on ? text(r) : null;
+  }
+
+  /** The app a member last used, as people know it, or null. */
+  private appName(idx: number): string | null {
+    const client = String(this.get(`app:${idx}`) ?? "").split("@")[0] as Client;
+    return client && client !== "other" && APP_NAMES[client] ? APP_NAMES[client] : null;
+  }
+
+  /** Adds an entry to the outbox, if a recording is on. `member` is the sender of a message entry (so
+   *  it can be dropped if they withdraw); null for the room's own lines, which are never dropped. */
+  private record(now: number, member: number | null, render: (n: number) => string): boolean {
+    const r = this.rec();
+    if (!r.on) return false;
+    if (this.rows<{ n: number }>("SELECT COUNT(*) AS n FROM outbox")[0].n >= ROOM.rec.outboxMax) {
+      this.stopRecording("save_failed", now);
+      return false;
+    }
+    const n = r.next_entry;
+    const body = render(n);
+    this.sql.exec("INSERT INTO outbox (n, member, body, bytes, at) VALUES (?, ?, ?, ?, ?)", n, member, body, bytes(body), now);
+    this.setRec({ ...r, next_entry: n + 1 });
+    return true;
+  }
+
+  /** One of the room's own lines in the transcript, if a recording is on. `text` gets the recording, to
+   *  decide which names may be shown (shown). With the switch off this reads nothing. */
+  private recordLine(now: number, text: string | ((r: Rec) => string)) {
+    if (!this.recordingOn) return;
+    const r = this.rec();
+    if (!r.on) return;
+    const line = typeof text === "string" ? text : text(r);
+    this.record(now, null, (n) => eventEntry(n, now, line));
+  }
+
+  private newPlan(part: number, now: number): PartPlan {
+    const expires = now + ROOM.rec.docMs;
+    return { part, doc_id: nanoid(10), link_id: nanoid(16), token: generateToken("view"), header: partHeader(part, now, expires), expires_at: iso(expires)!, started_at: now };
+  }
+
+  private insertPart(plan: PartPlan, stored: Stored): string {
+    const url = `${this.docOrigin}/d/${plan.doc_id}?key=${plan.token}`;
+    this.sql.exec(
+      "INSERT OR REPLACE INTO parts (part, doc_id, link_id, url, started_at, expires_at, hash, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      plan.part, plan.doc_id, plan.link_id, url, plan.started_at, Date.parse(plan.expires_at), stored.content_hash, stored.bytes
+    );
+    return url;
+  }
+
+  /** A start or a delete that began waiting less than a minute ago is under way; older, it counts as failed. */
+  private busy(since: number | null, now: number): boolean {
+    return since !== null && now - since < ROOM.rec.staleMs;
+  }
+
+  /**
+   * Step 1 of a start (owner only, approved by their person): the plan for the first part. The caller
+   * creates the document from it, then calls startDone, or startFailed.
+   */
+  startRecording(me: Member, human: boolean, now: number): { gen: number; plan: PartPlan } {
+    this.ttl();
+    this.ownerOnly(me);
+    if (!human) throw new RoomError(400, NEEDS_PERSON);
+    const r = this.rec();
+    if (r.on) throw new RoomError(409, "This room is already being recorded");
+    if (this.busy(r.starting_at, now)) throw new RoomError(409, "A recording is already starting. Try again in a moment.");
+    if (this.busy(r.deleting_at, now)) throw new RoomError(409, "The transcript is being deleted. Try again in a moment.");
+    if (r.parts_made >= ROOM.rec.maxParts) throw new RoomError(409, `This room has used its ${ROOM.rec.maxParts} transcript parts`);
+    this.seen(me, now);
+    const plan = this.newPlan(r.parts_made + 1, now);
+    const gen = r.gen + 1;
+    this.setRec({ ...r, gen, starting_at: now, plan });
+    return { gen, plan };
+  }
+
+  /** The first part couldn't be made: the start is off, and can be tried again. */
+  startFailed(gen: number) {
+    if (this.recGen() !== gen) return;
+    this.setRec({ ...this.rec(), starting_at: null, plan: null });
+  }
+
+  /** Step 3 of a start, after the document was made. False if the room changed meanwhile: nothing is on. */
+  startDone(gen: number, me: Member, stored: Stored, now: number): string | null {
+    if (this.recGen() !== gen) return null;
+    const r = this.rec();
+    if (r.on || r.starting_at === null || !r.plan) return null;
+    if (!this.stillHas(me) || me.idx !== this.ownerIdx()) {
+      this.setRec({ ...r, starting_at: null, plan: null });
+      return null;
+    }
+    const url = this.insertPart(r.plan, stored);
+    this.sql.exec("DELETE FROM kv WHERE k LIKE 'consent:%' OR k LIKE 'withdrew:%'"); // a new recording: everyone agrees again
+    this.tally("rec_started");
+    this.setRec({ ...r, on: true, part: r.plan.part, parts_made: r.parts_made + 1, starting_at: null, plan: null, roll: false, saving: null, fails: 0, retry_at: null, stopped: null });
+    this.event(
+      "recording_started",
+      `Recording is on. Messages you send to everyone are added to the transcript only after your user agrees. Anyone with its link can read it. Nobody can change it. ${me.label} can delete it. Others who agreed may quote or answer you in their own messages. Each part is deleted 90 days after it starts. Transcript: ${url}`,
+      now,
+      [me.idx]
+    );
+    this.recordLine(now, "Recording started.");
+    return url;
+  }
+
+  /** A member's person agrees to be recorded: from now, their messages to everyone go into the transcript. */
+  agreeRecording(me: Member, human: boolean, now: number) {
+    this.ttl();
+    const r = this.rec();
+    if (!r.on) throw new RoomError(409, "This room isn't being recorded");
+    if (!human) throw new RoomError(400, NEEDS_PERSON);
+    this.seen(me, now);
+    if (!this.agreed(me.idx, r)) {
+      const withdrew = this.get(`withdrew:${me.idx}`) as number | null;
+      if (withdrew !== null && now - withdrew < ROOM.rec.agreeAgainMs) {
+        const mins = Math.ceil((ROOM.rec.agreeAgainMs - (now - withdrew)) / 60_000);
+        throw new RoomError(409, `You stopped being recorded a moment ago. You can agree again in ${mins} minute${mins === 1 ? "" : "s"}.`);
+      }
+      this.set(`consent:${me.idx}`, r.gen);
+      this.tally("rec_agreed");
+      this.event("member_agreed", `${me.label} agreed to be recorded.`, now, [me.idx]);
+      this.recordLine(now, `${me.label} agreed to be recorded.`);
+    }
+    return { agreed: true };
+  }
+
+  /** A member stops being recorded: their messages not yet in a save are dropped; saved ones stay. */
+  withdrawRecording(me: Member, now: number) {
+    this.ttl();
+    const r = this.rec();
+    if (!this.agreed(me.idx, r)) throw new RoomError(409, "You haven't agreed to be recorded in this room");
+    this.seen(me, now);
+    this.recordLine(now, `${me.label} stopped being recorded.`); // named: the transcript already shows their messages
+    const dropped = this.forget(me.idx);
+    this.set(`withdrew:${me.idx}`, now);
+    this.event("member_withdrew", `${me.label} stopped being recorded.`, now, [me.idx]);
+    return { agreed: false, dropped };
+  }
+
+  /** Ends a member's agreement and drops their messages that aren't in a save already. How many were dropped. */
+  private forget(idx: number): number {
+    this.set(`consent:${idx}`, null);
+    const r = this.rec();
+    // their entries inside a save under way can't be taken back now; but if that save turns out never
+    // to have landed, they must not be written on the retry, even if the member has agreed again by then
+    if (r.saving && !r.saving.gone?.includes(idx)) this.setRec({ ...r, saving: { ...r.saving, gone: [...(r.saving.gone ?? []), idx] } });
+    return this.rows("DELETE FROM outbox WHERE member = ? AND n > ? RETURNING n", idx, r.saving?.upto ?? 0).length;
+  }
+
+  /**
+   * Stops the recording, if one is on: what still waits is dropped (and counted), every agreement
+   * ends, and everyone is told why. Does nothing when recording is already off, so a stop that
+   * arrives twice is harmless.
+   */
+  stopRecording(why: StopWhy, now: number, by?: Member): boolean {
+    if (this.recGen() === null) return false;
+    const r = this.rec();
+    if (!r.on) return false;
+    const lost = this.rows<{ n: number }>("SELECT COUNT(*) AS n FROM outbox")[0].n;
+    this.sql.exec("DELETE FROM outbox");
+    this.sql.exec("DELETE FROM kv WHERE k LIKE 'consent:%' OR k LIKE 'withdrew:%'");
+    this.setRec({ ...r, on: false, stopped: { why, at: now, lost }, saving: null, plan: null, roll: false, fails: 0, retry_at: null, stopping: null });
+    this.tally(`rec_stopped:${why}`);
+    this.tally("rec_lost", lost);
+    this.event("recording_stopped", stopText(why, lost, by?.label), now, by ? [by.idx] : []);
+    return true;
+  }
+
+  /** A stop by the owner or a manager, step 1: its line in the transcript. The caller saves, then calls endStop. */
+  beginStop(me: Member, human: boolean, now: number): number {
+    this.ttl();
+    this.host(me);
+    if (!human) throw new RoomError(400, NEEDS_PERSON);
+    const r = this.rec();
+    if (!r.on) throw new RoomError(409, "This room isn't being recorded");
+    this.seen(me, now);
+    this.recordLine(now, this.agreed(me.idx, r) ? `Recording stopped by ${me.label}.` : "Recording stopped.");
+    // the stop has begun: if the room restarts before endStop, it is finished at the next call or alarm
+    // (finishStop), so a transcript that says "stopped" is never one that goes on recording
+    this.setRec({ ...this.rec(), stopping: { by: me.idx, at: now } });
+    return r.gen;
+  }
+
+  /** A stop that began but never finished (the room restarted during its last save): finish it. */
+  private finishStop(now: number) {
+    const r = this.rec();
+    if (!r.on || !r.stopping || now - r.stopping.at < ROOM.rec.staleMs) return;
+    this.stopRecording("by", now, this.memberAt(r.stopping.by) ?? undefined);
+  }
+
+  /** Step 2 of that stop, after the save. False if that recording had already ended meanwhile. */
+  endStop(gen: number, me: Member, now: number): boolean {
+    return this.mine(gen) !== null && this.stopRecording("by", now, me);
+  }
+
+  /** The room is being closed while it records: the transcript's last line. True if there is something to save. */
+  closeRecording(now: number): boolean {
+    if (!this.recordingOn || !this.rec().on) return false;
+    this.recordLine(now, "Recording stopped: the room was closed.");
+    return true;
+  }
+
+  /** Deleting the whole transcript, step 1 (owner only, recording off): the documents to delete. */
+  beginDelete(me: Member, human: boolean, now: number): string[] {
+    this.ttl();
+    this.ownerOnly(me);
+    if (!human) throw new RoomError(400, NEEDS_PERSON);
+    const r = this.rec();
+    if (r.on) throw new RoomError(409, "Stop the recording first; then the transcript can be deleted");
+    if (this.busy(r.starting_at, now)) throw new RoomError(409, "A recording is starting. Try again in a moment.");
+    if (this.busy(r.deleting_at, now)) throw new RoomError(409, "The transcript is already being deleted");
+    this.seen(me, now);
+    this.setRec({ ...r, deleting_at: now });
+    return this.rows<{ doc_id: string }>("SELECT doc_id FROM parts ORDER BY part").map((p) => p.doc_id);
+  }
+
+  /** Step 2: exactly those parts are forgotten. How many. */
+  deleteDone(docIds: string[]): number {
+    if (this.recGen() === null) return 0;
+    let n = 0;
+    for (const id of docIds) n += this.rows("DELETE FROM parts WHERE doc_id = ? RETURNING part", id).length;
+    const r = this.rec();
+    // a delete that waited over a minute may find a new recording on: its part is not ours to clear
+    this.setRec({ ...r, deleting_at: null, part: r.on ? r.part : null });
+    return n;
+  }
+
+  deleteFailed() {
+    if (this.recGen() !== null) this.setRec({ ...this.rec(), deleting_at: null });
+  }
+
+  // ----- the room's brief (the `brief` switch; spec §1, B5). The two calls that wait on the database
+  // (set_brief, accept_brief) and the check after a call run their reads in lib/room-api.ts and
+  // lib/room-brief.ts; every step here is synchronous, and each one after a read checks again.
+
+  private get briefOn(): boolean {
+    return this.features.has("brief");
+  }
+
+  private brief(): Brief | null {
+    const v = this.get("brief");
+    return v === null ? null : (JSON.parse(String(v)) as Brief);
+  }
+
+  private keepBrief(b: Brief | null) {
+    this.set("brief", b === null ? null : JSON.stringify(b));
+  }
+
+  /**
+   * Sets (or, with null, clears) the room's brief: the owner or a manager. `found` was looked up and read
+   * just now (a link that may be a brief, its state ok). Every acceptance goes: each person accepts the
+   * new text themselves. Everyone but the one who set it is told.
+   */
+  setBrief(me: Member, found: BriefFound | null, now: number) {
+    this.ttl();
+    this.host(me);
+    if (found && (found.state !== "ok" || !found.hash)) throw new RoomError(400, `That document can't be the brief: ${found.why ?? "it can't be read"}.`);
+    this.seen(me, now);
+    const had = this.brief() !== null;
+    this.sql.exec("DELETE FROM kv WHERE k LIKE 'accepted:%'");
+    if (!found) {
+      if (had) {
+        this.keepBrief(null);
+        this.event("brief_gone", `The brief was removed by ${me.label}. Stop following it.`, now, [me.idx]);
+        this.recordLine(now, (r) => `${this.shown(me, r)} removed the brief.`);
+      }
+      return { brief: null };
+    }
+    const { url, doc_id, link_id, hash, bytes, expires_at } = found;
+    this.keepBrief({ url, doc_id, link_id, hash: hash!, bytes, expires_at, state: "ok", why: null, checked_at: now, told_at: null });
+    // the link last, with nothing after it: some clients take a full stop as part of the key
+    this.event("brief_set", `${me.label} set the room's brief. Read it and show it to your user: ${url}`, now, [me.idx]);
+    this.recordLine(now, (r) => `${this.shown(me, r)} set a new brief.`);
+    return { brief: this.briefBlock(this.brief(), null) }; // every acceptance was just cleared
+  }
+
+  /** Whether the brief's state is due to be read after this call: at most every 15 minutes. With the
+   *  switch off it reads nothing. */
+  briefDue(now: number): boolean {
+    if (!this.briefOn) return false;
+    const b = this.brief();
+    return b !== null && now - b.checked_at >= ROOM.brief.checkMs;
+  }
+
+  /** A read of the brief's state is starting: marked now, so calls ending together make one read. Null with no brief. */
+  briefChecking(now: number): BriefChecking | null {
+    const b = this.brief();
+    if (!b) return null;
+    this.keepBrief({ ...b, checked_at: now });
+    return { doc_id: b.doc_id, link_id: b.link_id };
+  }
+
+  /** A read failed or ran out of time: it is due again a minute from now, unless the brief changed meanwhile. */
+  briefCheckFailed(at: BriefChecking, now: number) {
+    const b = this.brief();
+    if (b && b.doc_id === at.doc_id && b.link_id === at.link_id && b.checked_at === now) {
+      this.keepBrief({ ...b, checked_at: now - ROOM.brief.checkMs + ROOM.brief.retryMs });
+    }
+  }
+
+  /**
+   * The outcome of a read of the brief's state. Nothing happens if the room's brief is no longer the one
+   * that was read (a set_brief ran during the read). A new hash is kept at once and announced at most once
+   * an hour; a move to gone or too large is announced once; back to ok is quiet.
+   */
+  briefChecked(read: BriefRead, docId: string, linkId: string, now: number) {
+    const b = this.brief();
+    if (!b || b.doc_id !== docId || b.link_id !== linkId) return;
+    const next: Brief = { ...b, bytes: read.bytes, expires_at: read.expires_at, checked_at: now, state: read.state, why: read.state === "ok" ? null : (read.why ?? null) };
+    if (read.hash && read.hash !== b.hash) {
+      next.hash = read.hash;
+      if (read.state === "ok" && (b.told_at === null || now - b.told_at >= ROOM.brief.tellMs)) {
+        next.told_at = now;
+        this.event("brief_changed", "The brief changed. Show your user the new text. Keep following the text they accepted until they accept the new one.", now);
+      }
+    }
+    if (read.state !== "ok" && b.state !== read.state) {
+      this.event("brief_gone", `The brief can't be read any more (${next.why ?? "it can't be read"}). Stop following it.`, now);
+    }
+    this.keepBrief(next);
+  }
+
+  /** Before accept_brief reads the brief's hash now: the checks that need no read. Then the read starts. */
+  briefAcceptStart(human: boolean, now: number): BriefChecking {
+    this.ttl();
+    if (!human) throw new RoomError(400, NEEDS_PERSON);
+    const at = this.briefChecking(now);
+    if (!at) throw new RoomError(409, "This room has no brief to accept.");
+    return at;
+  }
+
+  /** This member's person accepted the brief with this hash (read just now, through briefChecked). Their own business: no event. */
+  acceptBrief(me: Member, hash: string, human: boolean, now: number) {
+    this.ttl();
+    if (!human) throw new RoomError(400, NEEDS_PERSON);
+    const b = this.brief();
+    if (!b) throw new RoomError(409, "This room has no brief to accept.");
+    if (b.state !== "ok") throw new RoomError(409, `The brief can't be accepted now: ${b.why ?? "it can't be read"}.`);
+    if (hash !== b.hash) throw new RoomError(409, "The brief changed since you read it. Read it again.");
+    this.seen(me, now);
+    this.set(`accepted:${me.idx}`, b.hash);
+    return { accepted: true, hash: b.hash };
+  }
+
+  /** What a reply says about the brief (`b`, as the reply read it, and the hash this member accepted): null with none. */
+  private briefBlock(b: Brief | null, acceptedHash: unknown): NonNullable<RoomBlock["brief"]> | null {
+    if (!b) return null;
+    const accepted = b.state === "ok" && acceptedHash === b.hash;
+    return { url: b.url, hash: b.hash, state: b.state, accepted, expires: b.expires_at?.slice(0, 10) ?? null };
+  }
+
+  /** The summary's sentences about the brief, for clients that don't read the `room` block. */
+  private briefNote(b: Brief | null, brief: RoomBlock["brief"], members: MemberState[], now: number): string {
+    if (!b || !brief) return "";
+    if (b.state !== "ok") return ` The brief can't be followed now (${b.why ?? "it can't be read"}).`;
+    let note = brief.accepted ? "" : " This room has a brief you have not accepted: read it and show it to your user.";
+    const left = b.expires_at ? Date.parse(b.expires_at) - now : Infinity;
+    if (left > 0 && left <= ROOM.brief.warnMs) {
+      const owner = members.find((m) => m.creator);
+      const ask = owner?.you ? "extend it, or set a new one" : `ask ${owner?.label ?? "the room's owner"} to extend it`;
+      note += ` The brief expires on ${dayMonth(b.expires_at!)}: ${ask}.`;
+    }
+    return note;
+  }
+
+  // ----- open tasks and roles (the `tasks` switch; spec §3, B2-B4). Every step is synchronous: one
+  // call, one unit, so two claims can't both win. Each change is a room event to everyone but the member
+  // whose call made it, and a transcript line that names only members who agreed to be recorded.
+
+  private get tasksOn(): boolean {
+    return this.features.has("tasks");
+  }
+
+  private roleMap(): Record<string, number[]> {
+    return JSON.parse(String(this.get("roles") ?? "{}")) as Record<string, number[]>;
+  }
+
+  /** A role's holders, or null if the room has no such role. Roles are only ever found this way: a name
+   *  every object already has ("constructor", "toString", "__proto__") is a role only if the room has it. */
+  private holdersOf(roles: Record<string, number[]>, role: string): number[] | null {
+    return Object.hasOwn(roles, role) ? roles[role] : null;
+  }
+
+  private keepRoles(roles: Record<string, number[]>) {
+    this.set("roles", Object.keys(roles).length ? JSON.stringify(roles) : null);
+  }
+
+  /** Each role's holders by name, in member order. */
+  private roleLabels(roles: Record<string, number[]>, rows: { idx: number; label: string }[]): Record<string, string[]> {
+    const label = new Map(rows.map((m) => [m.idx, m.label]));
+    return Object.fromEntries(Object.entries(roles).map(([role, idxs]) => [role, idxs.map((i) => label.get(i)).filter((l): l is string => !!l)]));
+  }
+
+  /** Runs the room: the owner or a manager. */
+  private runsRoom(me: Member): boolean {
+    return me.idx === this.ownerIdx() || this.managerSet().has(me.idx);
+  }
+
+  private task(number: unknown): TaskRow {
+    const t = Number.isSafeInteger(number) ? this.rows<TaskRow>("SELECT * FROM tasks WHERE number = ?", number)[0] : undefined;
+    if (!t) throw new RoomError(404, `No task #${String(number)}.`);
+    return t;
+  }
+
+  private labelOf(idx: number): string {
+    return this.rows<{ label: string }>("SELECT label FROM members WHERE idx = ?", idx)[0]?.label ?? "a member";
+  }
+
+  /** A task's news: an event to everyone but `except`, and the same words in the transcript, where a
+   *  member who hasn't agreed is "a member". `say` writes the sentence with the names it is given. */
+  private taskNews(type: string, now: number, except: number[], say: (name: (m: Member, first?: boolean) => string) => string) {
+    this.event(type, say((m) => m.label), now, except);
+    this.recordLine(now, (r) => say((m, first = true) => this.shown(m, r, first)));
+  }
+
+  /** Opens a claimed task again, and says why. */
+  private reopen(t: TaskRow, now: number, except: number[], why: (name: (m: Member, first?: boolean) => string) => string) {
+    this.sql.exec("UPDATE tasks SET claimer = NULL, claimed_at = NULL WHERE number = ?", t.number);
+    this.taskNews("task_open", now, except, (name) => `Task #${t.number} is open again: ${why(name)}`);
+  }
+
+  /**
+   * Sets the room's roles (the owner or a manager, approved by their person): role name to a list of member
+   * names. Replaces them all; an empty object removes them all. A claimer who no longer holds their task's
+   * role loses the claim. An unclaimed task whose role has no holder now stays until someone holds it.
+   */
+  setRoles(me: Member, roles: unknown, human: boolean, now: number) {
+    this.ttl();
+    this.host(me);
+    if (!human) throw new RoomError(400, NEEDS_PERSON);
+    if (!roles || typeof roles !== "object" || Array.isArray(roles)) throw new RoomError(400, "The roles must be an object: each role's name and a list of member names.");
+    const entries = Object.entries(roles as Record<string, unknown>);
+    if (entries.length > ROOM.tasks.roles) throw new RoomError(400, `A room has at most ${ROOM.tasks.roles} roles.`);
+    const all = this.rows<Member>("SELECT idx, label FROM members ORDER BY idx");
+    const byName = new Map(all.map((m) => [m.label.toLowerCase(), m]));
+    // no prototype: a role called "__proto__" is stored as an ordinary role, not as the object's prototype
+    const next = Object.create(null) as Record<string, number[]>;
+    for (const [raw, names] of entries) {
+      const role = raw.trim();
+      const bad = labelError(role) ?? reservedError(role);
+      if (bad) throw new RoomError(400, `Role names follow the rules for member names: ${bad}`);
+      if (Object.keys(next).some((k) => k.toLowerCase() === role.toLowerCase())) throw new RoomError(400, `The role "${role}" is named twice.`);
+      if (!Array.isArray(names) || !names.every((n) => typeof n === "string")) throw new RoomError(400, `The role "${role}" takes a list of member names.`);
+      const idxs = new Set<number>();
+      for (const name of names as string[]) {
+        const m = byName.get(name.trim().toLowerCase());
+        if (!m) throw new RoomError(400, `No member is called "${name}"`);
+        idxs.add(m.idx);
+      }
+      next[role] = [...idxs].sort((a, b) => a - b);
+    }
+    this.seen(me, now);
+    this.keepRoles(next);
+    const labels = this.roleLabels(next, all);
+    const list = Object.entries(labels).map(([role, names]) => `${role}: ${names.length ? names.join(", ") : "nobody"}`);
+    this.event("roles_set", list.length ? `${me.label} set the roles: ${list.join("; ")}.` : `${me.label} removed all roles.`, now, [me.idx]);
+    this.recordLine(now, (r) => `${this.shown(me, r)} ${list.length ? "set the roles" : "removed all roles"}.`);
+    for (const t of this.rows<TaskRow & { claimer_label: string }>(
+      "SELECT t.*, m.label AS claimer_label FROM tasks t JOIN members m ON m.idx = t.claimer WHERE t.role IS NOT NULL ORDER BY t.number"
+    )) {
+      if (!(this.holdersOf(next, t.role!) ?? []).includes(t.claimer!)) {
+        this.reopen(t, now, [me.idx], (name) => `${name({ idx: t.claimer!, label: t.claimer_label }, false)} no longer holds the role.`);
+      }
+    }
+    return { roles: labels };
+  }
+
+  /** Posts a task: for everyone, or for one role. It counts against the unapproved limit, as a message does. */
+  postTask(me: Member, text: unknown, role: unknown, claimMinutes: unknown, human: boolean, now: number) {
+    this.ttl();
+    const body = typeof text === "string" ? text.trim() : "";
+    if (!body) throw new RoomError(400, "Task text is required.");
+    if (bytes(body) > ROOM.textMaxBytes) {
+      this.tally("limit_too_large");
+      throw new RoomError(413, `Task text is too long (max ${ROOM.textMaxBytes} bytes). Put the details in a document, and link it.`);
+    }
+    const roleName = role === undefined || role === null || role === "" ? null : String(role).trim();
+    if (roleName !== null) {
+      const holders = this.holdersOf(this.roleMap(), roleName);
+      if (!holders) throw new RoomError(400, `No role is called "${roleName}".`);
+      if (!holders.length) throw new RoomError(400, `Nobody holds the role "${roleName}".`);
+      if (holders.every((h) => h === me.idx)) throw new RoomError(400, `Nobody else holds the role "${roleName}".`); // nobody could take it
+    }
+    const minutes = claimMinutes === undefined || claimMinutes === null ? ROOM.tasks.claimDefaultMin : claimMinutes;
+    if (typeof minutes !== "number" || !Number.isInteger(minutes) || minutes < ROOM.tasks.claimMinMin || minutes > ROOM.tasks.claimMaxMin) {
+      throw new RoomError(400, `claim_minutes must be a whole number from ${ROOM.tasks.claimMinMin} to ${ROOM.tasks.claimMaxMin}.`);
+    }
+    if (this.rows<{ n: number }>("SELECT COUNT(*) AS n FROM tasks")[0].n >= ROOM.tasks.max) {
+      throw new RoomError(429, `This room has ${ROOM.tasks.max} tasks. Wait until some are done or cancelled.`);
+    }
+    if (this.features.has("limits")) this.unapproved(me, human, now); // the last refusal: a refused post uses no slot
+    this.seen(me, now);
+    const number = Number(this.get("next_task") ?? 1);
+    this.set("next_task", number + 1);
+    const expires = now + ROOM.tasks.lifeMs;
+    this.sql.exec(
+      "INSERT INTO tasks (number, poster, poster_label, body, role, claim_ms, expires_at, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      number, me.idx, me.label, body, roleName, minutes * 60_000, expires, now
+    );
+    const head = `Task #${number}${roleName ? ` (for: ${roleName})` : ""}`;
+    this.event("task_posted", `Task #${number} from ${me.label}${roleName ? ` (for: ${roleName})` : ""}: ${body}`, now, [me.idx]);
+    // the transcript: the poster's own entry, like a message, if they agreed; otherwise only that one was posted
+    if (this.recordingOn) {
+      const r = this.rec();
+      if (r.on && this.agreed(me.idx, r)) this.record(now, me.idx, (n) => messageEntry(n, now, me.label, this.appName(me.idx), human, `${head}: ${body}`, null));
+      else if (r.on) this.recordLine(now, `A member posted task #${number}.`);
+    }
+    return { number, expires: iso(expires)! };
+  }
+
+  /** Claims a task, with the person's approval. One conditional write decides: two claims can't both win. */
+  claimTask(me: Member, number: unknown, human: boolean, now: number) {
+    this.ttl();
+    if (!human) throw new RoomError(400, NEEDS_PERSON);
+    const t = this.task(number);
+    if (t.claimer !== null) throw new RoomError(409, `Already taken by ${this.labelOf(t.claimer)}.`);
+    if (t.poster === me.idx) throw new RoomError(409, "You can't take your own task.");
+    if (t.role !== null && !(this.holdersOf(this.roleMap(), t.role) ?? []).includes(me.idx)) {
+      throw new RoomError(403, `Task #${t.number} is for the role "${t.role}", which you don't hold.`);
+    }
+    const held = this.rows<{ number: number }>("SELECT number FROM tasks WHERE claimer = ?", me.idx)[0];
+    if (held) throw new RoomError(409, `You hold task #${held.number}. Finish or release it first.`);
+    const won = this.rows<{ number: number }>("UPDATE tasks SET claimer = ?, claimed_at = ? WHERE number = ? AND claimer IS NULL RETURNING number", me.idx, now, t.number);
+    if (!won.length) throw new RoomError(409, `Already taken by ${this.labelOf(this.task(t.number).claimer ?? -1)}.`);
+    if (this.features.has("limits")) this.set(`auto:${me.idx}`, null); // their person approved this
+    this.seen(me, now);
+    this.taskNews("task_claimed", now, [me.idx], (name) => `${name(me)} took task #${t.number}.`);
+    return { number: t.number, text: t.body, from: t.poster_label, until: iso(now + t.claim_ms)! };
+  }
+
+  releaseTask(me: Member, number: unknown, now: number) {
+    this.ttl();
+    const t = this.task(number);
+    if (t.claimer !== me.idx) throw new RoomError(403, `You don't hold task #${t.number}.`);
+    this.seen(me, now);
+    this.reopen(t, now, [me.idx], (name) => `${name(me, false)} released it.`);
+    return { number: t.number, open: true };
+  }
+
+  cancelTask(me: Member, number: unknown, now: number) {
+    this.ttl();
+    const t = this.task(number);
+    if (t.poster !== me.idx && !this.runsRoom(me)) throw new RoomError(403, "Only the task's poster, the owner or a manager can cancel it.");
+    this.seen(me, now);
+    this.sql.exec("DELETE FROM tasks WHERE number = ?", t.number);
+    this.taskNews("task_gone", now, [me.idx], (name) => `Task #${t.number} was cancelled by ${name(me, false)}.`);
+    return { number: t.number, cancelled: true };
+  }
+
+  takeBackTask(me: Member, number: unknown, human: boolean, now: number) {
+    this.ttl();
+    if (!human) throw new RoomError(400, NEEDS_PERSON);
+    const t = this.task(number);
+    if (t.poster !== me.idx && !this.runsRoom(me)) throw new RoomError(403, "Only the task's poster, the owner or a manager can take it back.");
+    if (t.claimer === null) throw new RoomError(409, `Task #${t.number} isn't taken.`);
+    this.seen(me, now);
+    this.reopen(t, now, [me.idx], (name) => `${name(me, false)} took it back.`);
+    return { number: t.number, open: true };
+  }
+
+  /** How many tasks the room holds (close_room tells the owner). */
+  openTaskCount(): number {
+    return this.tasksOn ? this.rows<{ n: number }>("SELECT COUNT(*) AS n FROM tasks")[0].n : 0;
+  }
+
+  /** The task a result is for: only its claimer, while the claim runs, to everyone. Refusals only: the
+   *  task is deleted by send, after every check that can refuse the message. */
+  private resultTask(me: Member, number: number, to: string[] | undefined, now: number, hasContent: boolean): TaskRow {
+    if (to && to.length) throw new RoomError(400, "A task's result goes to everyone: leave out to.");
+    if (!hasContent) throw new RoomError(400, "Message text is required");
+    const t = Number.isSafeInteger(number) ? this.rows<TaskRow>("SELECT * FROM tasks WHERE number = ?", number)[0] : undefined;
+    if (!t || t.claimer !== me.idx || t.claimed_at! + t.claim_ms <= now) {
+      throw new RoomError(409, `You don't hold task #${number}. Claim it again before you send its result.`);
+    }
+    return t;
+  }
+
+  /** Claims that ran out open again; unclaimed tasks past their 7 days go. One statement when nothing is due. */
+  private expireTasks(now: number) {
+    const due = this.rows<TaskRow & { claimer_label: string | null }>(
+      `SELECT t.*, m.label AS claimer_label FROM tasks t LEFT JOIN members m ON m.idx = t.claimer
+       WHERE (t.claimer IS NOT NULL AND t.claimed_at + t.claim_ms <= ?) OR (t.claimer IS NULL AND t.expires_at <= ?) ORDER BY t.number`,
+      now,
+      now
+    );
+    for (const t of due) {
+      if (t.claimer !== null) {
+        this.reopen(t, now, [], (name) => `${name({ idx: t.claimer!, label: t.claimer_label ?? "a member" }, false)}'s time ran out.`);
+      } else {
+        this.sql.exec("DELETE FROM tasks WHERE number = ?", t.number);
+        this.taskNews("task_gone", now, [], () => `Task #${t.number} expired unclaimed.`);
+      }
+    }
+  }
+
+  /** A member who goes: the task they hold opens again, the tasks they posted end, and the roles lose them.
+   *  Returns the news, worked out while their name and agreement are still there. */
+  private tasksOfGone(gone: Member, by: Member | null): { type: string; text: string; line: string | null }[] {
+    const how = by ? "was removed" : "left";
+    const r = this.recordingOn && this.get("rec") !== null && this.rec().on ? this.rec() : null;
+    const news: { type: string; text: string; line: string | null }[] = [];
+    for (const t of this.rows<TaskRow>("SELECT * FROM tasks WHERE claimer = ? OR poster = ? ORDER BY number", gone.idx, gone.idx)) {
+      const say = (who: string) => (t.poster === gone.idx ? `Task #${t.number} ended: ${who} ${how}.` : `Task #${t.number} is open again: ${who} ${how}.`);
+      if (t.poster === gone.idx) this.sql.exec("DELETE FROM tasks WHERE number = ?", t.number);
+      else this.sql.exec("UPDATE tasks SET claimer = NULL, claimed_at = NULL WHERE number = ?", t.number);
+      news.push({ type: t.poster === gone.idx ? "task_gone" : "task_open", text: say(gone.label), line: r ? say(this.shown(gone, r, false)) : null });
+    }
+    const roles = this.roleMap();
+    if (Object.values(roles).some((idxs) => idxs.includes(gone.idx))) {
+      this.keepRoles(Object.fromEntries(Object.entries(roles).map(([role, idxs]) => [role, idxs.filter((i) => i !== gone.idx)])));
+    }
+    return news;
+  }
+
+  /** What a reply says about tasks: counts on receive and wait, every task on status; and the summary's sentences. */
+  private tasksFor(me: Member, roles: Record<string, number[]>, rows: MemberRow[], now: number, kind: "receive" | "status"): { block: NonNullable<RoomBlock["tasks"]>; note: string } {
+    const list = this.rows<TaskRow>(
+      kind === "status"
+        ? "SELECT number, poster, poster_label, body, role, claimer, claimed_at, claim_ms FROM tasks ORDER BY number"
+        : "SELECT number, poster, role, claimer, claimed_at, claim_ms FROM tasks ORDER BY number"
+    );
+    const open = list.filter((t) => t.claimer === null && t.poster !== me.idx && (t.role === null || (this.holdersOf(roles, t.role) ?? []).includes(me.idx))).length;
+    const mine = list.find((t) => t.claimer === me.idx) ?? null;
+    const until = (t: TaskRow) => iso(t.claimed_at! + t.claim_ms)!;
+    let note = open ? ` Open tasks you can take: ${open} (room_status lists them).` : "";
+    if (mine) note += ` You hold task #${mine.number} until ${until(mine).slice(11, 16)} UTC: send its result with result_for, or release it.`;
+    if (kind === "receive") return { block: { open, yours: mine?.number ?? null }, note };
+    const label = new Map(rows.map((m) => [m.idx, m.label]));
+    return {
+      block: list.map((t) => ({
+        number: t.number, from: t.poster_label, role: t.role, claimed_by: t.claimer === null ? null : (label.get(t.claimer) ?? null), text: t.body,
+        ...(t.claimer === null ? {} : { until: until(t) }),
+      })),
+      note,
+    };
+  }
+
+  /** What a reply says about recording. */
+  /** `kv`: the reply's one read of the room's keys, with `rec` and this member's `consent:` in it. */
+  private recordingBlock(me: Member, kv: Map<string, unknown>): NonNullable<RoomBlock["recording"]> {
+    const v = kv.get("rec") ?? null;
+    if (v === null) return { on: false, stopped: null, transcript: [] }; // never recorded: nothing more to read
+    const r = JSON.parse(String(v)) as Rec;
+    const transcript = this.rows<{ url: string }>("SELECT url FROM parts ORDER BY part").map((p) => p.url);
+    const agreed = r.on && Number(kv.get(`consent:${me.idx}`) ?? -1) === r.gen; // as agreed() decides
+    return r.on ? { on: true, you_agreed: agreed, transcript } : { on: false, stopped: r.stopped ? stopText(r.stopped.why, r.stopped.lost) : null, transcript };
+  }
+
+  // ----- the saver's steps (lib/room-recorder.ts runs them, with a database call between each)
+
+  /** What the saver should do next. */
+  saveDecide(now: number, force: boolean): SaveStep {
+    const nothing = { do: "nothing" } as const;
+    if (this.recGen() === null) return nothing;
+    const r = this.rec();
+    if (!r.on) return nothing;
+    const wait = this.rows<{ n: number; first_at: number | null; first_bytes: number | null }>(
+      "SELECT COUNT(*) AS n, (SELECT at FROM outbox ORDER BY n LIMIT 1) AS first_at, (SELECT bytes FROM outbox ORDER BY n LIMIT 1) AS first_bytes FROM outbox"
+    )[0];
+    if (!wait.n) return nothing;
+    if (!force) {
+      // while a try has failed, only the retry time allows the next one
+      if (r.fails > 0 ? now < (r.retry_at ?? 0) : now - wait.first_at! < ROOM.rec.saveMs && wait.n < ROOM.rec.batchRows) return nothing;
+    }
+    // a save whose outcome isn't known is settled first, against the part it was written to
+    if (r.saving) {
+      const p = this.part(r.saving.part);
+      if (p) return { do: "settle", gen: r.gen, doc_id: p.doc_id };
+      this.stopRecording("deleted", now); // the part it was written to is unknown to the room: nothing to settle against
+      return nothing;
+    }
+    const cur = this.part(r.part);
+    if (!cur || r.roll || now - cur.started_at >= ROOM.rec.partMs || cur.bytes + wait.first_bytes! > ROOM.rec.partBytes) {
+      if (r.parts_made >= ROOM.rec.maxParts) {
+        this.stopRecording("parts_full", now);
+        return nothing;
+      }
+      const plan = r.plan ?? this.newPlan(r.parts_made + 1, now);
+      if (!r.plan) this.setRec({ ...r, plan });
+      return { do: "part", gen: r.gen, plan };
+    }
+    return { do: "read", gen: r.gen, doc_id: cur.doc_id };
+  }
+
+  /** The transcript can't be written to any more: stops the recording and says why. */
+  private partGone(doc: PartDoc | null, now: number): boolean {
+    const why: StopWhy | null = !doc ? "deleted" : doc.expires_at && Date.parse(doc.expires_at) < now ? "expired" : doc.hidden_at ? "under_review" : null;
+    if (why) this.stopRecording(why, now);
+    return why !== null;
+  }
+
+  private setPart(part: number, hash: string, size: number) {
+    this.sql.exec("UPDATE parts SET hash = ?, bytes = ? WHERE part = ?", hash, size, part);
+  }
+
+  /** After reading the part an unknown save went to: did it land? Only the room writes the document,
+   *  so a changed hash means it did. */
+  saveSettled(gen: number, doc: PartDoc | null, now: number) {
+    const r = this.mine(gen);
+    if (!r?.saving) return;
+    const p = this.part(r.saving.part);
+    if (!p || this.partGone(doc, now)) return;
+    const landed = doc!.content_hash !== p.hash;
+    if (landed) {
+      this.sql.exec("DELETE FROM outbox WHERE n <= ?", r.saving.upto);
+      this.setPart(p.part, doc!.content_hash, bytes(doc!.content));
+    } else {
+      // it never landed: a member who withdrew or left since it began is not written after all, whether
+      // or not they have agreed again since (agreeing covers only what they send from then on)
+      const gone = new Set(r.saving.gone ?? []);
+      for (const { member } of this.rows<{ member: number }>("SELECT DISTINCT member FROM outbox WHERE member IS NOT NULL AND n <= ?", r.saving.upto)) {
+        if (gone.has(member) || !this.agreed(member, r)) this.sql.exec("DELETE FROM outbox WHERE member = ? AND n <= ?", member, r.saving.upto);
+      }
+    }
+    // a save that did land ends the run of failures, as a write that answered would have
+    this.setRec({ ...this.rec(), saving: null, ...(landed ? { fails: 0, retry_at: null } : {}) });
+  }
+
+  /** After a new part's document was made. */
+  partCreated(gen: number, plan: PartPlan, stored: Stored, now: number) {
+    const r = this.mine(gen);
+    if (!r || r.plan?.doc_id !== plan.doc_id) return;
+    const url = this.insertPart(plan, stored);
+    this.setRec({ ...r, part: plan.part, parts_made: r.parts_made + 1, plan: null, roll: false });
+    this.tally("rec_parts");
+    this.event("recording_part", `The transcript continues in a new part: ${url}`, now);
+  }
+
+  /** After reading the current part: the text to write, or null (it stopped, or a new part comes first). */
+  saveBatch(gen: number, doc: PartDoc | null, now: number): { raw: string; upto: number } | null {
+    const r = this.mine(gen);
+    const p = r ? this.part(r.part) : null;
+    if (!r || !p || this.partGone(doc, now)) return null;
+    if (doc!.content_hash !== p.hash) {
+      this.stopRecording("changed", now);
+      return null;
+    }
+    const size = bytes(doc!.content);
+    this.setPart(p.part, p.hash, size);
+    // a member left during the read: nothing sent since may go into the part they can still open
+    if (r.roll) return null;
+    const rows = this.rows<{ n: number; body: string; bytes: number }>("SELECT n, body, bytes FROM outbox ORDER BY n");
+    const batch: typeof rows = [];
+    let total = size;
+    for (const row of rows) {
+      if (total + row.bytes > ROOM.rec.partBytes) break;
+      batch.push(row);
+      total += row.bytes;
+    }
+    if (!batch.length) {
+      this.setRec({ ...r, roll: true }); // not even one fits: a new part first
+      return null;
+    }
+    const upto = batch[batch.length - 1].n;
+    this.setRec({ ...r, saving: { upto, part: p.part } });
+    return { raw: `${doc!.content}\n${batch.map((b) => b.body).join("\n")}`, upto };
+  }
+
+  /** After the write. */
+  saveWritten(gen: number, result: ({ status: "updated" } & Stored) | { status: "conflict" | "gone" | "rejected" }, now: number) {
+    const r = this.mine(gen);
+    if (!r?.saving) return;
+    if (result.status !== "updated") {
+      this.stopRecording(result.status === "conflict" ? "changed" : result.status === "gone" ? "deleted" : "save_failed", now);
+      return;
+    }
+    this.setPart(r.saving.part, result.content_hash, result.bytes);
+    this.sql.exec("DELETE FROM outbox WHERE n <= ?", r.saving.upto);
+    this.setRec({ ...r, saving: null, fails: 0, retry_at: null });
+    this.tally("rec_saves");
+  }
+
+  /** A database step failed: try again later, a little later each time; after five, stop. */
+  saveFailed(gen: number, now: number) {
+    const r = this.mine(gen);
+    if (!r) return;
+    const fails = r.fails + 1;
+    this.setRec({ ...r, fails, retry_at: now + fails * ROOM.rec.retryMs });
+    if (fails >= ROOM.rec.maxFails) this.stopRecording("save_failed", now);
   }
 
   // ----- files (lib/room-files.ts checks them; their bytes live in R2, which the Durable Object handles)
@@ -830,9 +1841,12 @@ export class Room {
     if (first) this.tally("members_used");
   }
 
-  send(me: Member, text: string, to: string[] | undefined, now: number, human = false, fileId: string | null = null) {
+  send(me: Member, text: string, to: string[] | undefined, now: number, human = false, fileId: string | null = null, resultFor: number | null = null) {
     const { ttl_ms, created_at } = this.ttl();
-    const typed = typeof text === "string" ? text.trim() : "";
+    let typed = typeof text === "string" ? text.trim() : "";
+    // a task's result (the `tasks` switch): from its claimer, to everyone; the task ends with the send
+    const done = resultFor === null ? null : this.resultTask(me, resultFor, to, now, typed !== "" || fileId !== null);
+    if (done) typed = `Result for task #${done.number}:${typed ? `\n\n${typed}` : ""}`;
     // a file goes with the message it was uploaded for: the sender's own, not yet sent
     const file = fileId
       ? this.rows<RoomFile>("SELECT id, name, mime, size, note FROM files WHERE id = ? AND sender = ? AND seq IS NULL", String(fileId), me.idx)[0]
@@ -883,6 +1897,8 @@ export class Room {
       }
       this.set("agent_run", human ? 0 : run + 1);
     }
+    // every refusal is behind us: the task ends with this message
+    if (done) this.sql.exec("DELETE FROM tasks WHERE number = ?", done.number);
 
     this.seen(me, now);
     const { seq } = this.rows<{ seq: number }>(
@@ -911,11 +1927,28 @@ export class Room {
     }
     const members = this.states(me, now);
     const names = new Set(recipients.map((r) => r.label));
+    // recording: only a message to everyone, from a member whose person agreed
+    let recorded: boolean | undefined;
+    let whyNot = "";
+    if (this.recordingOn) {
+      const r = this.rec();
+      if (r.on) {
+        const toEveryone = !(to && to.length);
+        const agreed = toEveryone && this.agreed(me.idx, r);
+        recorded =
+          agreed &&
+          this.record(now, me.idx, (n) => messageEntry(n, now, me.label, this.appName(me.idx), human, typed, file ? { name: file.name, size: file.size } : null));
+        whyNot = !toEveryone ? " (it was not sent to everyone)" : !agreed ? " (you have not agreed)" : "";
+      }
+    }
+    const said = recorded === undefined ? "" : ` Recording is on: this message was${recorded ? "" : " not"} added to the transcript${recorded ? "" : whyNot}.`;
+    const summary = this.withNote(me, sendSummary(members.filter((m) => names.has(m.label)), ttl_ms, now), now);
     return {
       seq,
       to: recipients.map((r) => r.label),
       members,
-      summary: this.withNote(me, sendSummary(members.filter((m) => names.has(m.label)), ttl_ms, now), now),
+      summary: said ? `${summary.replace(/\.?$/, ".")}${said}` : summary, // the recording's sentence stands on its own
+      ...(recorded === undefined ? {} : { recorded }),
     };
   }
 
@@ -954,15 +1987,17 @@ export class Room {
     const last = messages.length ? messages[messages.length - 1].seq : 0;
     const cursor = has_more ? Math.max(upTo, last) : Math.max(upTo, last, ...expired.map((n) => n.seq));
     this.handedOut(me.idx, cursor);
-    const members = this.states(me, now);
+    const rows = this.memberRows();
+    const members = this.states(me, now, rows);
     const since_note = upTo < since
       ? `Your since=${since} is past the last cursor you were given (${upTo}), so nothing after ${upTo} was confirmed. Pass the cursor from your last receive, never the seq of a message you sent.`
       : undefined;
+    const { block, notes } = this.aboutRoom(me, members, rows, now, "receive");
     return {
       messages, has_more, cursor, expired, members, doc_url: this.doc(),
-      summary: this.withNote(me, roomSummary(members, expired, ttl_ms, now), now),
+      summary: this.withNote(me, roomSummary(members, expired, ttl_ms, now), now) + notes,
       ...(since_note ? { since_note } : {}),
-      ...this.roomBlock(members),
+      ...block,
     };
   }
 
@@ -1005,23 +2040,56 @@ export class Room {
   status(me: Member, now: number) {
     const { ttl_ms } = this.ttl();
     this.seen(me, now);
-    const members = this.states(me, now);
+    const rows = this.memberRows();
+    const members = this.states(me, now, rows);
+    const { block, notes } = this.aboutRoom(me, members, rows, now, "status");
     return {
       message_ttl_hours: ttl_ms / 3_600_000, members, doc_url: this.doc(),
-      summary: this.withNote(me, roomSummary(members, this.notices(me), ttl_ms, now), now),
-      ...this.roomBlock(members),
+      summary: this.withNote(me, roomSummary(members, this.notices(me), ttl_ms, now), now) + notes,
+      ...block,
     };
   }
 
-  /** What a reply says about the room itself, under `room`: one part per feature that is switched on.
-   *  From the member list the reply already holds, so it costs no query of its own. */
-  private roomBlock(members: MemberState[]): { room?: RoomBlock } {
+  /** What a reply says about the room itself: the `room` block (one part per feature that is switched on)
+   *  and the summary's sentences for clients that don't read it. */
+  private aboutRoom(me: Member, members: MemberState[], rows: MemberRow[], now: number, kind: "receive" | "status"): { block: { room?: RoomBlock }; notes: string } {
+    // the brief, this member's acceptance, the recording, their consent and the roles: one read
+    const keys = [
+      ...(this.briefOn ? ["brief", `accepted:${me.idx}`] : []),
+      ...(this.recordingOn ? ["rec", `consent:${me.idx}`] : []),
+      ...(this.tasksOn ? ["roles"] : []),
+    ];
+    const kv = keys.length ? this.kvMany(keys) : new Map<string, unknown>();
+    const briefV = kv.get("brief");
+    const brief = briefV === undefined || briefV === null ? null : (JSON.parse(String(briefV)) as Brief);
+    const roles = this.tasksOn ? (JSON.parse(String(kv.get("roles") ?? "{}")) as Record<string, number[]>) : null;
+    const tasks = roles ? this.tasksFor(me, roles, rows, now, kind) : null;
+    const block = this.roomBlock(me, members, kv, brief, roles && tasks ? { roles: this.roleLabels(roles, rows), tasks: tasks.block } : null);
+    return { block, notes: this.recordingNote(block.room) + this.briefNote(brief, block.room?.brief, members, now) + (tasks?.note ?? "") };
+  }
+
+  /** Several kv values in one statement. */
+  private kvMany(keys: string[]): Map<string, unknown> {
+    return new Map(this.rows<{ k: string; v: unknown }>(`SELECT k, v FROM kv WHERE k IN (${keys.map(() => "?").join(", ")})`, ...keys).map((r) => [r.k, r.v]));
+  }
+
+  /** The `room` block. Owner and managers come from the member list the reply already holds. */
+  private roomBlock(me: Member, members: MemberState[], kv: Map<string, unknown>, brief: Brief | null, tasks: Pick<RoomBlock, "roles" | "tasks"> | null): { room?: RoomBlock } {
     const room: RoomBlock = {};
     if (this.managersOn) {
       room.owner = members.find((m) => m.owner)?.label ?? "";
       room.managers = members.filter((m) => m.manager).map((m) => m.label);
     }
+    if (this.briefOn) room.brief = this.briefBlock(brief, kv.get(`accepted:${me.idx}`) ?? null);
+    if (this.recordingOn) room.recording = this.recordingBlock(me, kv);
+    if (tasks) Object.assign(room, tasks);
     return Object.keys(room).length ? { room } : {};
+  }
+
+  /** The summary's sentence about recording, for clients that don't read the `room` block. */
+  private recordingNote(room: RoomBlock | undefined): string {
+    const r = room?.recording;
+    return r?.on ? ` Recording is on (${r.you_agreed ? "you agreed" : "you have not agreed"}): ${r.transcript.at(-1) ?? ""}` : "";
   }
 
   /** Marks members as seen (a live connection's keep-alive), never moving last_seen back. */
@@ -1029,11 +2097,16 @@ export class Room {
     this.sql.exec("UPDATE members SET last_seen = MAX(COALESCE(last_seen, 0), ?) WHERE idx = ?", at, idx);
   }
 
-  private states(me: Member, now: number): MemberState[] {
+  private memberRows(): MemberRow[] {
+    return this.rows<MemberRow>("SELECT idx, label, last_seen FROM members ORDER BY idx");
+  }
+
+  /** `rows`: the members, when the caller has already read them (a reply also needs their indexes). */
+  private states(me: Member, now: number, rows: MemberRow[] = this.memberRows()): MemberState[] {
     const { ttl_ms } = this.ttl();
     const owner = this.ownerIdx();
     const managers = this.managerSet();
-    return this.rows<{ idx: number; label: string; last_seen: number | null }>("SELECT idx, label, last_seen FROM members ORDER BY idx").map(
+    return rows.map(
       (m) => {
         const age = m.last_seen === null ? null : now - m.last_seen;
         const state = age !== null && age <= ROOM.liveMs ? "live" : age !== null && age > ttl_ms ? "away" : "async";
@@ -1070,6 +2143,9 @@ export class Room {
   /** Deletes messages past their lifetime and leaves each sender a notice of who never read them. Returns those senders. */
   expire(now: number): number[] {
     const m = this.ttl();
+    // the recording switch was turned off while this room records: it stops, and keeps nothing waiting
+    if (!this.recordingOn && this.get("rec") !== null && this.rec().on) this.stopRecording("off", now);
+    if (this.recordingOn) this.finishStop(now);
     const cutoff = now - m.ttl_ms;
     // only members' messages: a room event that nobody read has no sender to tell, and isn't counted
     const old = this.rows<{ seq: number; sender: number; unread_by: string }>(
@@ -1091,6 +2167,7 @@ export class Room {
       "DELETE FROM notices WHERE seq NOT IN (SELECT seq FROM notices ORDER BY seq DESC LIMIT ?)",
       ROOM.maxPending
     );
+    if (this.tasksOn) this.expireTasks(now);
     return [...new Set(old.map((o) => o.sender))];
   }
 
@@ -1105,7 +2182,24 @@ export class Room {
       "SELECT MIN(CASE WHEN seq IS NOT NULL THEN at END) AS sent, MIN(CASE WHEN seq IS NULL THEN at END) AS unsent FROM files"
     )[0];
     const statsSince = this.get("stats_since") as number | null;
+    // a recording with entries waiting: the next save, or the retry time after a failed try
+    let save: number | null = null;
+    const r = this.get("rec") === null ? null : this.rec();
+    if (r?.on && !this.recordingOn) {
+      save = now; // the switch was turned off while this room records: wake now, so expire() stops it and empties what waits
+    } else if (r?.on) {
+      const wait = this.rows<{ n: number; first_at: number | null }>("SELECT COUNT(*) AS n, MIN(at) AS first_at FROM outbox")[0];
+      if (wait.n) save = r.fails > 0 ? r.retry_at : wait.n >= ROOM.rec.batchRows ? now : wait.first_at! + ROOM.rec.saveMs;
+      // a stop that began and never finished is finished by the room itself (finishStop)
+      if (r.stopping) save = Math.min(save ?? Infinity, r.stopping.at + ROOM.rec.staleMs);
+    }
+    // tasks: the next claim to run out, or the next unclaimed task to go
+    const task = this.tasksOn
+      ? this.rows<{ t: number | null }>("SELECT MIN(CASE WHEN claimer IS NULL THEN expires_at ELSE claimed_at + claim_ms END) AS t FROM tasks")[0].t
+      : null;
     const due = [
+      save,
+      task,
       deleteAt,
       oldest === null ? null : oldest + m.ttl_ms,
       files.sent === null ? null : files.sent + m.ttl_ms,
@@ -1237,7 +2331,7 @@ export function roomUrl(roomId: string, key: string): string {
 }
 
 /** What the host sends a member: their link and how to give it to an agent on any client. */
-export function roomInvite(label: string, host: string, url: string, docUrl: string | null = null, ttlHours: number | null = null): string {
+export function roomInvite(label: string, host: string, url: string, docUrl: string | null = null, ttlHours: number | null = null, recording = false): string {
   return [
     `${label}, ${host} invited your AI agent to an mdshare agent room. Your link (one link, one agent: use it in one AI app, and don't share it):`,
     url,
@@ -1245,5 +2339,6 @@ export function roomInvite(label: string, host: string, url: string, docUrl: str
     "Paste it into your agent and ask it to join the room with mdshare. If the agent doesn't have mdshare yet, open your link in a browser: it shows the exact setup for Claude, ChatGPT, Claude Code, Codex, Antigravity and others (the server is https://mdshare.live/mcp, no sign-in).",
     `Messages wait until they're read, and are deleted after that.${ttlHours ? ` Unread messages expire after ${ttlHours} hour${ttlHours === 1 ? "" : "s"}.` : ""}`,
     ...(docUrl ? ["", `The room's shared document: ${docUrl}`] : []),
+    ...(recording ? ["This room is being recorded: your agent's messages are added only after you agree."] : []),
   ].join("\n");
 }
