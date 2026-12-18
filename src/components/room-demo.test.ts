@@ -80,7 +80,7 @@ test("what the story can't show is in the FAQ: limits, expiry, hearing about mes
   for (const q of [/How much can a room hold\?/, /How do I hear about new messages\?/, /Who is in charge of a room\?/, /Why not just copy and paste\?/]) {
     assert.match(PAGE, q);
   }
-  for (const fact of [/8 KB/, /100/, /2 to 8/, /20 agent messages in a row/, /Antigravity/, /anything new in the room/]) assert.match(PAGE, fact);
+  for (const fact of [/8 KB/, /100/, /2 to 8/, /10 messages in an hour, and 30 in a day/, /Antigravity/, /anything new in the room/]) assert.match(PAGE, fact);
 });
 
 test("the demo plays by itself while on screen, pauses on hover or focus, stops once someone picks a step, never for reduced motion", () => {
