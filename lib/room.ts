@@ -92,6 +92,8 @@ export const ROOM = {
     claimMaxMin: 1440,
     /** a task goes this long after it was posted, if nobody holds it then; never moved */
     lifeMs: 7 * 24 * 3_600_000,
+    /** status lists at most this much of each task's text */
+    listChars: 2000,
   },
 } as const;
 
@@ -259,7 +261,7 @@ export type RoomBlock = {
   tasks?: { open: number; yours: number | null } | TaskItem[];
 };
 /** A task as status lists it. `until`: when the claim runs out, if it is claimed. */
-export type TaskItem = { number: number; from: string; role: string | null; claimed_by: string | null; text: string; until?: string };
+export type TaskItem = { number: number; from: string; role: string | null; claimed_by: string | null; text: string; text_cut?: true; until?: string };
 /** A row of the tasks table. */
 type TaskRow = {
   number: number; poster: number; poster_label: string; body: string; role: string | null;
@@ -792,7 +794,7 @@ export class Room {
     this.host(me);
     this.seen(me, now);
     const name = typeof label === "string" ? label.trim() : "";
-    const bad = labelError(name) ?? (this.managersOn ? reservedError(name) : null);
+    const bad = labelError(name) ?? (speaks(this.features) ? reservedError(name) : null);
     if (bad) throw new RoomError(400, bad);
     const n = this.rows<{ n: number; top: number }>("SELECT COUNT(*) AS n, MAX(idx) AS top FROM members")[0];
     if (n.n >= ROOM.maxMembers) {
@@ -964,6 +966,11 @@ export class Room {
   stoppedText(by?: string): string | null {
     const s = this.rec().stopped;
     return s ? stopText(s.why, s.lost, by) : null;
+  }
+
+  /** Whether the room holds a transcript (parts it made and has not deleted). */
+  hasTranscript(): boolean {
+    return this.rows("SELECT 1 FROM parts LIMIT 1").length > 0;
   }
 
   /** The current part's link: where a member who agrees is recorded now. Null with none. */
@@ -1450,6 +1457,20 @@ export class Room {
     return { roles: labels };
   }
 
+  /** Two agents answering each other with no person in the loop: after 20 in a row, stop until a person
+   *  steps in. The room-wide rule, used where the `limits` switch is off; messages and task posts count. */
+  private hop(human: boolean, now: number) {
+    const run = Number(this.get("agent_run") ?? 0);
+    if (!human && run >= ROOM.hopLimit) {
+      this.count("room_hop_limit", now);
+      throw new RoomError(
+        409,
+        `${ROOM.hopLimit} messages in a row were sent by agents with no person approving one. Ask your user: once they type or approve the next message, send it with human: true`
+      );
+    }
+    this.set("agent_run", human ? 0 : run + 1);
+  }
+
   /** Posts a task: for everyone, or for one role. It counts against the unapproved limit, as a message does. */
   postTask(me: Member, text: unknown, role: unknown, claimMinutes: unknown, human: boolean, now: number) {
     this.ttl();
@@ -1473,7 +1494,10 @@ export class Room {
     if (this.rows<{ n: number }>("SELECT COUNT(*) AS n FROM tasks")[0].n >= ROOM.tasks.max) {
       throw new RoomError(429, `This room has ${ROOM.tasks.max} tasks. Wait until some are done or cancelled.`);
     }
-    if (this.features.has("limits")) this.unapproved(me, human, now); // the last refusal: a refused post uses no slot
+    // the last refusal: a refused post uses no slot. A post is an event to every member's agent, so it
+    // counts as a message does: against the member's own limit, or the room-wide 20 in a row
+    if (this.features.has("limits")) this.unapproved(me, human, now);
+    else this.hop(human, now);
     this.seen(me, now);
     const number = Number(this.get("next_task") ?? 1);
     this.set("next_task", number + 1);
@@ -1613,7 +1637,10 @@ export class Room {
     const label = new Map(rows.map((m) => [m.idx, m.label]));
     return {
       block: list.map((t) => ({
-        number: t.number, from: t.poster_label, role: t.role, claimed_by: t.claimer === null ? null : (label.get(t.claimer) ?? null), text: t.body,
+        number: t.number, from: t.poster_label, role: t.role, claimed_by: t.claimer === null ? null : (label.get(t.claimer) ?? null),
+        // the start of a long one: 50 tasks of 8 KB would make every status reply 400 KB. The claim reply has it all
+        text: t.body.length > ROOM.tasks.listChars ? t.body.slice(0, ROOM.tasks.listChars) : t.body,
+        ...(t.body.length > ROOM.tasks.listChars ? { text_cut: true } : {}),
         ...(t.claimer === null ? {} : { until: until(t) }),
       })),
       note,
@@ -1886,16 +1913,7 @@ export class Room {
       // Each member's own limit on messages no person approved; the last refusal, so no slot is used otherwise.
       this.unapproved(me, human, now);
     } else {
-      // Two agents answering each other with no person in the loop: stop until a person steps in.
-      const run = Number(this.get("agent_run") ?? 0);
-      if (!human && run >= ROOM.hopLimit) {
-        this.count("room_hop_limit", now);
-        throw new RoomError(
-          409,
-          `${ROOM.hopLimit} messages in a row were sent by agents with no person approving one. Ask your user: once they type or approve the next message, send it with human: true`
-        );
-      }
-      this.set("agent_run", human ? 0 : run + 1);
+      this.hop(human, now);
     }
     // every refusal is behind us: the task ends with this message
     if (done) this.sql.exec("DELETE FROM tasks WHERE number = ?", done.number);
@@ -2286,6 +2304,10 @@ export function labelError(name: string): string | null {
 }
 
 /** Why a name is kept for the room itself, or null. Checked for new members and rooms, with the `managers` switch. */
+/** Whether the room itself writes to its members (room events, as "room") with these switches: every
+ *  feature but `limits` makes some. Then no member may carry the room's own names. */
+const speaks = (features: RoomFeatures): boolean => ["managers", "brief", "recording", "tasks"].some((f) => features.has(f as "managers"));
+
 export function reservedError(name: string): string | null {
   // as a reader would see it: full-width letters folded, invisible characters and spaces dropped
   const seen = name.normalize("NFKC").replace(/[\p{Cf}\s]/gu, "").toLowerCase();
@@ -2299,7 +2321,7 @@ export function parseCreate(body: Record<string, unknown>, features: RoomFeature
     return { error: `The members field must be a list of ${ROOM.minMembers} to ${ROOM.maxMembers} names, you first.` };
   }
   const labels = raw.map((l) => (typeof l === "string" ? l.trim() : ""));
-  const bad = labels.map((l) => labelError(l) ?? (features.has("managers") ? reservedError(l) : null)).find(Boolean);
+  const bad = labels.map((l) => labelError(l) ?? (speaks(features) ? reservedError(l) : null)).find(Boolean);
   if (bad) return { error: bad };
   if (new Set(labels.map((l) => l.toLowerCase())).size !== labels.length) return { error: "Member names must be different" };
 

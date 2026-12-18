@@ -192,7 +192,8 @@ async function upload(room: Room, me: Member, request: Request, now: number, eff
     console.error("room file store failed", String(err));
     return json({ error: "Couldn't store the file. Try again." }, 503);
   }
-  // the room may have closed while the file was stored: addFile then answers 404 (R2's lifecycle rule deletes the bytes)
+  // the room may have closed, or the member been removed, while the file was stored (R2's lifecycle rule deletes the bytes)
+  if (!room.stillHas(me)) return notFound();
   room.addFile(me, { id, name: checked.name, mime: checked.mime, size: checked.bytes.length, note: checked.note ?? null }, now);
   return json({ file_id: id, name: checked.name, mime: checked.mime, size: checked.bytes.length, note: checked.note ?? null, location_removed: checked.stripped }, 201);
 }
@@ -301,7 +302,9 @@ async function acceptBrief(room: Room, me: Member, b: Record<string, unknown>, n
     read = await within(effects.briefWaitMs ?? BRIEF_WAIT_MS, effects.briefState(at.doc_id, at.link_id));
   } catch (err) {
     failed("brief read", err); // failed, or took too long: tried again a minute later
-    if (room.exists()) room.briefCheckFailed(at, now);
+    // the room may have closed during the read: `exists` is remembered, so ask the storage (stillHas)
+    if (!room.stillHas(me)) return notFound();
+    room.briefCheckFailed(at, now);
     return json({ error: "Couldn't read the brief just now. Try again." }, 503);
   }
   // other requests ran during the read (a close, a removal, a new brief): look again
@@ -429,6 +432,9 @@ async function manage(room: Room, me: Member, b: Record<string, unknown>, now: n
   if (owners) return owners;
   // only a recording action waits here: every other action still runs with nothing waited since the member lookup
   if (room.features.has("recording") && RECORDING_ACTIONS.has(b.action)) return manageRecording(room, me, b, now, effects);
+  // the switch turned off after a room recorded: its owner can still delete the transcript, which would
+  // otherwise stay until it expires. A room with no transcript has no such action, as before
+  if (b.action === "delete_recording" && room.hasTranscript()) return manageRecording(room, me, b, now, effects);
   if (room.features.has("brief") && b.action === "set_brief") return setBrief(room, me, b, now, effects);
   if (room.features.has("tasks") && b.action === "set_roles") {
     const done = room.setRoles(me, b.roles, b.human === true, now);
