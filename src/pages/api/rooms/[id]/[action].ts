@@ -11,6 +11,7 @@ import { checkDurableRateLimit, rateLimitResponse } from "../../../../../lib/rat
 import { clientIp } from "../../../../../lib/request";
 import { FILE_LIMITS } from "../../../../../lib/room-files";
 import { roomFeatures } from "../../../../../lib/room-features";
+import { sendBody } from "../../../../../lib/room-bodies";
 import { env } from "cloudflare:workers";
 
 export const prerender = false;
@@ -53,7 +54,7 @@ export const ALL: APIRoute = async ({ request, params }) => {
     const daily = await checkDurableRateLimit(getDB(), clientIp(request), "room-recording-daily", { max: RECORDINGS_PER_DAY, windowSec: 86400 }, rateLimitSalt());
     if (!daily.allowed) return rateLimitResponse(daily);
   }
-  if (action === "send") body = sendBody(body as string);
+  if (action === "send") body = sendBody(body as string, tasksOn());
   if (action === "task") body = taskBody(body as string);
   if (action === "manage") body = manageBody(body as string); // the room checks a doc_url, after the creator check
   if (action === "member") body = memberBody(body as string);
@@ -92,19 +93,6 @@ function parsed(text: string): Record<string, unknown> | null {
   } catch {
     return null;
   }
-}
-
-/** Only the fields a message takes. `result_for` only where tasks are switched on: elsewhere it never reaches the room. */
-function sendBody(text: string): string {
-  const b = parsed(text);
-  if (!b) return "null";
-  return JSON.stringify({
-    text: b.text,
-    to: b.to,
-    human: b.human,
-    file_id: b.file_id,
-    ...(tasksOn() ? { result_for: b.result_for } : {}),
-  });
 }
 
 /** Only the fields a task action takes. */

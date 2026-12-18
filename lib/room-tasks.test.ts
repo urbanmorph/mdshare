@@ -145,6 +145,46 @@ test("roles_set tells everyone but the setter, with the names; a claimer who los
   assert.deepEqual((await drain(r, "Meera")).at(0), ["roles_set", "Asha removed all roles."]);
 });
 
+test("role names that every JavaScript object already has are ordinary role names", async () => {
+  const r = await newRoom();
+  // built from JSON: in an object literal, "__proto__" would set the prototype instead of making a key
+  const roles = JSON.parse('{"constructor": ["Ravi"], "__proto__": ["Meera"], "toString": []}');
+  const set = await r.roles("Asha", roles);
+  assert.equal(set.status, 200, JSON.stringify(set.data));
+  assert.equal(JSON.stringify(set.data.roles), JSON.stringify(JSON.parse('{"constructor": ["Ravi"], "__proto__": ["Meera"], "toString": []}')), "all three stored and returned");
+  const ok = async () => {
+    for (const who of ["Asha", "Ravi", "Meera"] as Who[]) {
+      assert.equal((await r.call("status", who)).status, 200, `status for ${who}`);
+      assert.equal((await r.call("receive", who)).status, 200, `receive for ${who}`);
+    }
+  };
+  await ok();
+  assert.deepEqual((await r.post("Asha", "t", { role: "valueOf" })).data, { error: 'No role is called "valueOf".' });
+  assert.deepEqual((await r.post("Asha", "t", { role: "hasOwnProperty" })).data, { error: 'No role is called "hasOwnProperty".' });
+  assert.deepEqual((await r.post("Asha", "t", { role: "toString" })).data, { error: 'Nobody holds the role "toString".' });
+  assert.equal((await r.post("Asha", "for constructor", { role: "constructor" })).status, 201);
+  assert.equal((await r.post("Asha", "for __proto__", { role: "__proto__" })).status, 201);
+  assert.equal((await r.claim("Meera", 1)).status, 403);
+  assert.equal((await r.claim("Ravi", 1)).status, 200);
+  assert.equal((await r.claim("Ravi", 2)).status, 403, "__proto__ is Meera's role, not his");
+  await ok();
+  await drainAll(r);
+  const replaced = await r.roles("Asha", JSON.parse('{"__proto__": ["Meera"]}'));
+  assert.equal(replaced.status, 200, JSON.stringify(replaced.data));
+  assert.deepEqual((await drain(r, "Ravi")).filter(([e]) => e === "task_open"), [["task_open", "Task #1 is open again: Ravi no longer holds the role."]]);
+  assert.equal((await r.claim("Meera", 2)).status, 200, "__proto__ is Meera's role");
+  await ok();
+});
+
+test("a task for a role only its poster holds is refused: nobody could take it", async () => {
+  const r = await newRoom();
+  await r.roles("Asha", { reviewer: ["Asha"], writer: ["Asha", "Ravi"] });
+  assert.deepEqual((await r.post("Asha", "t", { role: "reviewer" })).data, { error: 'Nobody else holds the role "reviewer".' });
+  assert.equal((await r.post("Asha", "t", { role: "reviewer" })).status, 400);
+  assert.equal((await r.post("Asha", "t", { role: "writer" })).status, 201, "Ravi holds writer too");
+  assert.equal((await r.post("Ravi", "t", { role: "reviewer" })).status, 201, "Asha can take Ravi's task");
+});
+
 // ----- posting
 
 test("post: the text checks a message gets, the role, the claim time, and at most 50 tasks", async () => {

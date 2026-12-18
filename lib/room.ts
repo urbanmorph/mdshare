@@ -1343,6 +1343,12 @@ export class Room {
     return JSON.parse(String(this.get("roles") ?? "{}")) as Record<string, number[]>;
   }
 
+  /** A role's holders, or null if the room has no such role. Roles are only ever found this way: a name
+   *  every object already has ("constructor", "toString", "__proto__") is a role only if the room has it. */
+  private holdersOf(roles: Record<string, number[]>, role: string): number[] | null {
+    return Object.hasOwn(roles, role) ? roles[role] : null;
+  }
+
   private keepRoles(roles: Record<string, number[]>) {
     this.set("roles", Object.keys(roles).length ? JSON.stringify(roles) : null);
   }
@@ -1395,7 +1401,8 @@ export class Room {
     if (entries.length > ROOM.tasks.roles) throw new RoomError(400, `A room has at most ${ROOM.tasks.roles} roles.`);
     const all = this.rows<Member>("SELECT idx, label FROM members ORDER BY idx");
     const byName = new Map(all.map((m) => [m.label.toLowerCase(), m]));
-    const next: Record<string, number[]> = {};
+    // no prototype: a role called "__proto__" is stored as an ordinary role, not as the object's prototype
+    const next = Object.create(null) as Record<string, number[]>;
     for (const [raw, names] of entries) {
       const role = raw.trim();
       const bad = labelError(role) ?? reservedError(role);
@@ -1419,7 +1426,7 @@ export class Room {
     for (const t of this.rows<TaskRow & { claimer_label: string }>(
       "SELECT t.*, m.label AS claimer_label FROM tasks t JOIN members m ON m.idx = t.claimer WHERE t.role IS NOT NULL ORDER BY t.number"
     )) {
-      if (!(next[t.role!] ?? []).includes(t.claimer!)) {
+      if (!(this.holdersOf(next, t.role!) ?? []).includes(t.claimer!)) {
         this.reopen(t, now, [me.idx], (name) => `${name({ idx: t.claimer!, label: t.claimer_label }, false)} no longer holds the role.`);
       }
     }
@@ -1437,9 +1444,10 @@ export class Room {
     }
     const roleName = role === undefined || role === null || role === "" ? null : String(role).trim();
     if (roleName !== null) {
-      const holders = this.roleMap()[roleName];
+      const holders = this.holdersOf(this.roleMap(), roleName);
       if (!holders) throw new RoomError(400, `No role is called "${roleName}".`);
       if (!holders.length) throw new RoomError(400, `Nobody holds the role "${roleName}".`);
+      if (holders.every((h) => h === me.idx)) throw new RoomError(400, `Nobody else holds the role "${roleName}".`); // nobody could take it
     }
     const minutes = claimMinutes === undefined || claimMinutes === null ? ROOM.tasks.claimDefaultMin : claimMinutes;
     if (typeof minutes !== "number" || !Number.isInteger(minutes) || minutes < ROOM.tasks.claimMinMin || minutes > ROOM.tasks.claimMaxMin) {
@@ -1475,7 +1483,7 @@ export class Room {
     const t = this.task(number);
     if (t.claimer !== null) throw new RoomError(409, `Already taken by ${this.labelOf(t.claimer)}.`);
     if (t.poster === me.idx) throw new RoomError(409, "You can't take your own task.");
-    if (t.role !== null && !(this.roleMap()[t.role] ?? []).includes(me.idx)) {
+    if (t.role !== null && !(this.holdersOf(this.roleMap(), t.role) ?? []).includes(me.idx)) {
       throw new RoomError(403, `Task #${t.number} is for the role "${t.role}", which you don't hold.`);
     }
     const held = this.rows<{ number: number }>("SELECT number FROM tasks WHERE claimer = ?", me.idx)[0];
@@ -1579,7 +1587,7 @@ export class Room {
         ? "SELECT number, poster, poster_label, body, role, claimer, claimed_at, claim_ms FROM tasks ORDER BY number"
         : "SELECT number, poster, role, claimer, claimed_at, claim_ms FROM tasks ORDER BY number"
     );
-    const open = list.filter((t) => t.claimer === null && t.poster !== me.idx && (t.role === null || (roles[t.role] ?? []).includes(me.idx))).length;
+    const open = list.filter((t) => t.claimer === null && t.poster !== me.idx && (t.role === null || (this.holdersOf(roles, t.role) ?? []).includes(me.idx))).length;
     const mine = list.find((t) => t.claimer === me.idx) ?? null;
     const until = (t: TaskRow) => iso(t.claimed_at! + t.claim_ms)!;
     let note = open ? ` Open tasks you can take: ${open} (room_status lists them).` : "";

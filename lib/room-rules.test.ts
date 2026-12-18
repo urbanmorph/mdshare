@@ -97,7 +97,7 @@ test("every field a host, member, task or send action reads is one the public ro
   const pairs: [string, Set<string>, Set<string>, number][] = [
     ["manage", fieldsRead(between(api, "function manageOwners(")), fieldsSent(between(route, "function manageBody(", "function memberBody(")), 5],
     ["member", fieldsRead(between(api, "function member(", "function manageOwners(")), fieldsSent(between(route, "function memberBody(")), 1],
-    ["send", fieldsRead(between(api, "function sendMessage(", "function task(")), fieldsSent(between(route, "function sendBody(", "function taskBody(")), 5],
+    ["send", fieldsRead(between(api, "function sendMessage(", "function task(")), fieldsSent(between(read("./room-bodies.ts"), "export function sendBody(")), 5],
     ["task", fieldsRead(between(api, "function task(", "function member(")), fieldsSent(between(route, "function taskBody(", "function manageBody(")), 6],
   ];
   for (const [name, readByRoom, forwarded, atLeast] of pairs) {
