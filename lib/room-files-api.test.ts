@@ -4,6 +4,7 @@ import { Room } from "./room.ts";
 import { roomRequest, type Effects } from "./room-api.ts";
 import { hashToken } from "./tokens.ts";
 import { sqlite } from "./test-room-sql.ts";
+import { DatabaseSync } from "node:sqlite";
 
 // Files through the room's HTTP handler (lib/room-api.ts): upload (checked by lib/room-files.ts,
 // stored through effects.putFile), send with file_id, download once per recipient with the headers
@@ -107,4 +108,31 @@ test("peek: what a file is, without counting it as saved", async () => {
   assert.deepEqual([peek.mime, peek.name], ["image/png", "a.png"]);
   assert.deepEqual(trash(), []);
   assert.equal((await call("file", "mbr_ravi", { query: `?file=${f.file_id}` })).status, 200, "still there to download");
+});
+
+// Storing the bytes is a wait: the room can close, or the member be removed, while it runs.
+test("an upload whose room closed, or whose member was removed, while the bytes were stored: 404, nothing recorded", async () => {
+  for (const what of ["closed", "removed"] as const) {
+    const d = new DatabaseSync(":memory:");
+    const room = new Room(sqlite(d));
+    const id = `gone${what}`;
+    const members = await Promise.all(["mbr_host", "mbr_ravi"].map(async (k, i) => ({ label: ["Sathya", "Ravi"][i], key_hash: await hashToken(k) })));
+    const effects: Effects = {
+      delivered() {},
+      removed() {},
+      closed: async () => {
+        for (const t of d.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all() as { name: string }[]) d.exec(`DROP TABLE ${t.name}`);
+      },
+      putFile: async () => {
+        // meanwhile, another request
+        const body = what === "closed" ? { action: "close_room" } : { action: "remove_member", label: "Ravi" };
+        const res = await roomRequest(room, id, new Request("https://room/manage", { method: "POST", headers: { "x-room-key": "mbr_host" }, body: JSON.stringify(body) }), T0, effects);
+        assert.equal(res.status, 200);
+      },
+    };
+    await roomRequest(room, id, new Request("https://room/create", { method: "POST", body: JSON.stringify({ room_id: id, ttl_ms: 3_600_000, members }) }), T0, effects);
+    const res = await roomRequest(room, id, new Request("https://room/upload", { method: "POST", headers: { "x-room-key": "mbr_ravi", "x-file-name": "a.png" }, body: new Blob([PNG as BlobPart]) }), T0, effects);
+    assert.equal(res.status, 404, what);
+    if (what === "removed") assert.deepEqual(room.allFileIds(), []);
+  }
 });

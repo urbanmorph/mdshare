@@ -70,6 +70,9 @@ export async function roomAlarm(fx: AlarmEffects, now: number): Promise<void> {
   // after the flush, which moves the next wake-up past the counts; and by the time it is now, not the
   // time the alarm began: the waits above can take many seconds, and an alarm set in the past fires at once
   const after = fx.clock?.() ?? now;
-  const { nextAt } = fx.room().nextWake(after);
-  if (nextAt !== null) await fx.setAlarm(Math.max(nextAt, after + (failed ? RETRY_MS : 1000)));
+  const next = fx.room().nextWake(after);
+  // the room's delete time passed during the waits above: come back at once for it. Ending here with no
+  // alarm would leave the room for ever
+  const nextAt = next.deleteAll ? after : next.nextAt;
+  if (nextAt !== null) await fx.setAlarm(Math.max(nextAt, after + (failed && !next.deleteAll ? RETRY_MS : 1000)));
 }

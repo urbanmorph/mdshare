@@ -329,6 +329,18 @@ export async function markRoomEnded(member, now = Date.now()) {
   });
 }
 
+/** A room that answered this member is not ended: clears a mark an earlier "not found" left (one can be
+ *  wrong: a session pointed at another server asks one that never had the room). Writes only if marked. */
+export async function markRoomOpen(member) {
+  const key = member.key ?? keyOf(member);
+  await updateList(roomsPath(), (saved) => {
+    const r = saved.find((x) => x.id === member.id && keyOf(x) === key);
+    if (!r || r.ended_at === undefined) return null;
+    delete r.ended_at;
+    return saved;
+  });
+}
+
 /** The latest of when this member joined, when the room's log here last changed, and when the clean-up last
  *  asked about it. */
 async function lastTouched(r) {
@@ -451,12 +463,14 @@ const ROOM_LEVEL = new Set(["receive", "send", "status", "manage", "upload"]);
  *  A room-level "not found" marks the saved room ended (`now`: when, for tests). */
 export async function roomApi(path, init = {}, now = Date.now()) {
   const { status, data } = await callApi(path, { ...init, headers: { ...(init.headers || {}), "x-room-client": mcpClient } });
+  const m = /^\/api\/rooms\/([^/?]+)\/([a-z_]+)\?key=([^&]+)/.exec(path);
+  const member = m && ROOM_LEVEL.has(m[2]) ? { id: decodeURIComponent(m[1]), key: decodeURIComponent(m[3]) } : null;
   if (status === 404) {
-    const m = /^\/api\/rooms\/([^/?]+)\/([a-z_]+)\?key=([^&]+)/.exec(path);
-    if (m && ROOM_LEVEL.has(m[2])) await markRoomEnded({ id: decodeURIComponent(m[1]), key: decodeURIComponent(m[3]) }, now).catch(() => {});
+    if (member) await markRoomEnded(member, now).catch(() => {});
     throw new Error(ROOM_NOT_FOUND);
   }
   if (status < 200 || status >= 300) throw new Error(data?.error || `mdshare answered ${status}`);
+  if (member) await markRoomOpen(member).catch(() => {}); // it answered: any earlier "ended" mark was wrong
   return data;
 }
 
