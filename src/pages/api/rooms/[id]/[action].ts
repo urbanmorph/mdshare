@@ -7,7 +7,7 @@ import { METHOD } from "../../../../../lib/room-api";
 import { ROOM_ID, MEMBER_KEY, clientOf } from "../../../../../lib/room";
 import { generateMemberKey } from "../../../../../lib/tokens";
 import { getDB, rateLimitSalt } from "../../../../../lib/db";
-import { checkDurableRateLimit, rateLimitResponse } from "../../../../../lib/rate-limit";
+import { checkDurableRateLimit, peekDurableRateLimit, rateLimitResponse } from "../../../../../lib/rate-limit";
 import { clientIp } from "../../../../../lib/request";
 import { FILE_LIMITS } from "../../../../../lib/room-files";
 import { roomFeatures } from "../../../../../lib/room-features";
@@ -22,8 +22,9 @@ const MAX_UPLOAD = FILE_LIMITS.documentBytes;
 /** Files one person may upload a day, across all rooms (durable, so it holds across the edge). */
 const UPLOADS_PER_DAY = 200;
 /** Recordings one address may start a day. Each can make up to 10 documents with no other limit on
- *  them; generous, because ChatGPT and claude.ai users share addresses. It counts every attempt:
- *  the route can't see whether the caller owns the room. */
+ *  them; generous, because ChatGPT and claude.ai users share addresses. It counts recordings the room
+ *  started, not attempts: the route can't see who is calling, so counting attempts would let anyone use
+ *  up the allowance of everyone behind a shared address with calls to rooms that don't exist. */
 const RECORDINGS_PER_DAY = 100;
 const notFound = () => Response.json({ error: "Not found" }, { status: 404 });
 
@@ -50,8 +51,10 @@ export const ALL: APIRoute = async ({ request, params }) => {
   let body: string | ArrayBuffer | undefined = request.method !== "POST" ? undefined : upload ? await request.arrayBuffer() : await request.text();
   if (body !== undefined && (typeof body === "string" ? body.length : body.byteLength) > max) return tooLarge();
   // only where recording is switched on: where it is off, the action is answered as any unknown one, with no trace
-  if (action === "manage" && recordingOn() && parsed(body as string)?.action === "start_recording") {
-    const daily = await checkDurableRateLimit(getDB(), clientIp(request), "room-recording-daily", { max: RECORDINGS_PER_DAY, windowSec: 86400 }, rateLimitSalt());
+  const starting = action === "manage" && recordingOn() && parsed(body as string)?.action === "start_recording";
+  const perDay = { max: RECORDINGS_PER_DAY, windowSec: 86400 };
+  if (starting) {
+    const daily = await peekDurableRateLimit(getDB(), clientIp(request), "room-recording-daily", perDay, rateLimitSalt());
     if (!daily.allowed) return rateLimitResponse(daily);
   }
   if (action === "send") body = sendBody(body as string, tasksOn());
@@ -63,7 +66,7 @@ export const ALL: APIRoute = async ({ request, params }) => {
   const query = new URLSearchParams();
   for (const p of ["since", "seconds", "file", "peek"]) if (from.get(p) !== null) query.set(p, from.get(p)!);
   try {
-    return await roomStub(id).fetch(`https://room/${action}${query.size ? `?${query}` : ""}`, {
+    const res = await roomStub(id).fetch(`https://room/${action}${query.size ? `?${query}` : ""}`, {
       method: request.method,
       headers: {
         "x-room-key": key,
@@ -73,6 +76,11 @@ export const ALL: APIRoute = async ({ request, params }) => {
       },
       body,
     });
+    // a recording that started counts toward the day's allowance; one the room refused does not
+    if (starting && res.status === 201) {
+      await checkDurableRateLimit(getDB(), clientIp(request), "room-recording-daily", perDay, rateLimitSalt()).catch(() => {});
+    }
+    return res;
   } catch (err) {
     // the room's Durable Object restarted under the request (a deploy, Cloudflare maintenance): retry
     if (isSessionGone(err)) return roomRestarting();
