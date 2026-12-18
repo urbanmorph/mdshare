@@ -327,5 +327,7 @@ export function formatManage(data) {
   // the brief (the `brief` switch): "accepted: false" alone reads as "no member has accepted it"
   if (data.brief) return { ...data, note: BRIEF_SET_NOTE };
   if (data.brief === null) return { ...data, note: "This room has no brief now. If it had one, the other members are told to stop following it." };
+  // roles (the `tasks` switch): the answer is the new list, so say what it replaced and who knows
+  if (data.roles && typeof data.roles === "object") return { ...data, note: "These are the room's roles now: they replace any earlier ones. The other members are told." };
   return data;
 }
