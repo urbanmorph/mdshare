@@ -245,14 +245,19 @@ export class Room {
   private migrate() {
     this.sql.exec(KV);
     const v = Number(this.get("schema") ?? 1);
-    if (v < 2) this.sql.exec("ALTER TABLE messages ADD COLUMN sender_label TEXT");
+    // Every step is safe to run twice. The version is written only at the end, so a step that fails
+    // part way runs again on the next open; and a rolled-back deploy can leave a room upgraded but
+    // marked as older. A column is added only if it is missing.
+    const column = (name: string) => {
+      if (!this.rows("SELECT 1 FROM pragma_table_info('messages') WHERE name = ?", name).length) this.sql.exec(`ALTER TABLE messages ADD COLUMN ${name} TEXT`);
+    };
+    if (v < 2) column("sender_label");
     if (v < 3) {
-      this.sql.exec("ALTER TABLE messages ADD COLUMN file TEXT");
+      column("file");
       this.sql.exec(FILE_TABLES);
     }
-    // Safe to run twice: a rolled-back deploy can leave a room upgraded but marked as older.
     if (v < 4) {
-      if (!this.rows("SELECT 1 FROM pragma_table_info('messages') WHERE name = 'event'").length) this.sql.exec("ALTER TABLE messages ADD COLUMN event TEXT");
+      column("event");
       this.sql.exec(V4_TABLES);
       if (this.get("owner") === null) this.set("owner", 0); // the member who made the room; never over a handover
     }
@@ -535,6 +540,7 @@ export class Room {
     this.ownerOnly(me);
     if (!human) throw new RoomError(400, NEEDS_PERSON);
     const them = this.named(label);
+    if (them.idx === this.ownerIdx()) throw new RoomError(400, "The owner is not a manager, and keeps every right in the room");
     this.seen(me, now);
     const managers = this.managerSet();
     if (managers.delete(them.idx)) {
@@ -1132,7 +1138,9 @@ export function labelError(name: string): string | null {
 
 /** Why a name is kept for the room itself, or null. Checked for new members and rooms, with the `managers` switch. */
 export function reservedError(name: string): string | null {
-  return RESERVED_NAMES.has(name.toLowerCase()) ? `A member can't be called "${name}": the room itself speaks under that name` : null;
+  // as a reader would see it: full-width letters folded, invisible characters and spaces dropped
+  const seen = name.normalize("NFKC").replace(/[\p{Cf}\s]/gu, "").toLowerCase();
+  return RESERVED_NAMES.has(seen) ? `A member can't be called "${name}": the room itself speaks under that name` : null;
 }
 
 /** The members and message lifetime for a new room, or an error to send back. */

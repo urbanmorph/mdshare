@@ -298,11 +298,26 @@ test("manage_room passes human; a server without the feature is named as such, n
   assert.deepEqual(calls.at(-1).body, { action: "add_manager", label: "Ravi", human: true });
   // an action every server knows keeps the server's own words
   await assert.rejects(handleTool("manage_room", { room: ROOM, action: "dance" }), /The action must be add_member/);
+  // and so does a newer action that the server knows but refuses for another reason
+  globalThis.fetch = (url, init = {}) =>
+    new URL(url).pathname.endsWith("/manage")
+      ? Promise.resolve(new Response(JSON.stringify({ error: "Ask your user first. Once they approve, call again with human: true." }), { status: 400 }))
+      : fakeFetch(url, init);
+  await assert.rejects(handleTool("manage_room", { room: ROOM, action: "add_manager", member: "Ravi" }), /Ask your user first/);
 });
 
-test("leave_room: the room is forgotten on this machine; a server without the route is told apart from a room that is gone", async () => {
+test("leave_room isn't a tool of this package until its feature is set", async () => {
   await handleTool("join_room", { link: link() });
-  assert.equal((await rooms()).length, 1);
+  await assert.rejects(handleTool("leave_room", { room: ROOM }), /Unknown tool: leave_room/);
+  assert.ok(!calls.some((c) => c.path?.endsWith("/member")), "nothing was sent");
+});
+
+test("leave_room: only this member's saved link is forgotten; a server without the route is told apart from a room that is gone", async () => {
+  process.env.MDSHARE_ROOM_FEATURES = "managers";
+  // two agents on this machine are members of the same room, each under its own link
+  await handleTool("join_room", { link: link(RAVI) });
+  await handleTool("receive_messages", { room: link() }); // a second agent uses the room by its own full link
+  assert.equal((await rooms()).length, 2);
   let memberStatus = 200;
   globalThis.fetch = (url, init = {}) => {
     const u = new URL(url);
@@ -312,12 +327,33 @@ test("leave_room: the room is forgotten on this machine; a server without the ro
     }
     return fakeFetch(url, init);
   };
-  memberStatus = 404; // the room answers its status, so it is the route that is missing
-  await assert.rejects(handleTool("leave_room", { room: ROOM }), /doesn't have that feature yet/);
-  assert.equal((await rooms()).length, 1, "still saved");
-  memberStatus = 200;
-  const left = JSON.parse(await handleTool("leave_room", { room: ROOM }));
-  assert.equal(left.left, true);
-  assert.deepEqual(calls.at(-1).body, { action: "leave" });
-  assert.deepEqual(await rooms(), []);
+  try {
+    memberStatus = 404; // the room answers its status, so it is the route that is missing
+    await assert.rejects(handleTool("leave_room", { room: link() }), /doesn't have that feature yet/);
+    assert.equal((await rooms()).length, 2, "still saved");
+    memberStatus = 200;
+    const left = JSON.parse(await handleTool("leave_room", { room: link() }));
+    assert.equal(left.left, true);
+    assert.deepEqual(calls.at(-1).body, { action: "leave" });
+    const kept = await rooms();
+    assert.equal(kept.length, 1, "the other agent's link is still saved");
+    assert.ok(kept[0].url.includes(RAVI));
+    // a room that is gone answers its status 404 too: then that is what is said
+    memberStatus = 404;
+    const gone = `https://agents.mdshare.live/r/Gone_dE-9xZ?key=${MINE}`;
+    await assert.rejects(handleTool("leave_room", { room: gone }), /doesn't open a room any more/);
+  } finally {
+    delete process.env.MDSHARE_ROOM_FEATURES;
+  }
+});
+
+test("a message the room itself wrote is told apart from a member called room, on the listen line and in a channel event", async () => {
+  const { messageLine } = await import("../src/cli.js");
+  const { channelEvent } = await import("../src/server.js");
+  const event = { seq: 9, from: "room", text: "Ravi is now a manager of this room.", at: "2026-12-18T09:00:00Z", event: "manager_added" };
+  assert.match(messageLine(ROOM, event), /message 9 from the room \(manager_added\) at /);
+  assert.equal(channelEvent(ROOM, event).params.meta.event, "manager_added");
+  const plain = { seq: 10, from: "room", text: "hi", at: "2026-12-18T09:00:00Z" };
+  assert.match(messageLine(ROOM, plain), /message 10 from room at /);
+  assert.equal("event" in channelEvent(ROOM, plain).params.meta, false);
 });

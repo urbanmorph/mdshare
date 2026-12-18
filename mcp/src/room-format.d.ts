@@ -8,6 +8,7 @@ export function parseRoomFeatures(value: string | null | undefined): Set<string>
 export const FEATURE_MISSING: string;
 export function manageTool(features?: { has(name: string): boolean }): { description: string; props: Record<string, Json> };
 export function isSwitchedAction(action: unknown): boolean;
+export function switchedInstructions(features?: { has(name: string): boolean }): string;
 export const LEAVE_DESCRIPTION: string;
 export function formatLeave(): Json;
 export function updatesHint(clientName?: string | null, room?: string, version?: string, opts?: { canWait?: boolean }): string;

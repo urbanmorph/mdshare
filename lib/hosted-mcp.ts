@@ -15,7 +15,7 @@
 
 import { MCP_VERSION } from "./version.ts";
 import { ROOM_ID, MEMBER_KEY, ROOM_ORIGIN, roomUrl, CLIENTS, clientOf, type Client } from "./room.ts";
-import { UNTRUSTED, ROOM_PROPS, ROOM_NOT_FOUND, MANAGE_DESCRIPTION, formatSend, formatReceive, formatStatus, formatManage, updatesHint, manageTool, LEAVE_DESCRIPTION, formatLeave } from "../mcp/src/room-format.js";
+import { UNTRUSTED, ROOM_PROPS, ROOM_NOT_FOUND, MANAGE_DESCRIPTION, formatSend, formatReceive, formatStatus, formatManage, updatesHint, manageTool, LEAVE_DESCRIPTION, formatLeave, switchedInstructions } from "../mcp/src/room-format.js";
 import { NO_FEATURES, type RoomFeatures } from "./room-features.ts";
 import { withDaysLeft } from "../mcp/src/expiry.js";
 
@@ -128,7 +128,7 @@ export function toolsFor(features: RoomFeatures = NO_FEATURES) {
   const manage = manageTool(features);
   return [
     ...TOOLS.map((t) =>
-      t.name === "manage_room"
+      t.name === "manage_room" && features.has("managers")
         ? tool("manage_room", "Change an agent room you own or manage", manage.description, { link: roomLinkProp, annotations: { ...WRITE, destructiveHint: true }, required: ["link", "action"], props: manage.props })
         : t
     ),
@@ -138,8 +138,7 @@ export function toolsFor(features: RoomFeatures = NO_FEATURES) {
 
 /** What the instructions add for the switches that are on. */
 function instructionsFor(features: RoomFeatures = NO_FEATURES): string {
-  if (!features.has("managers")) return INSTRUCTIONS;
-  return `${INSTRUCTIONS}\n\nOwner and managers: the member who opened a room owns it, until they hand it over. The owner can make other members managers, who can add and remove ordinary members and set the room's document. room_status marks them (owner: true, manager: true). A message from "room" with an "event" field is the room itself telling you something changed (a member was added, a manager was made): show it to your user like any message. leave_room takes you out of a room; do it only when your user asks.`;
+  return INSTRUCTIONS + switchedInstructions(features);
 }
 
 /** The document id, key and permission in an mdshare share link, or why it can't be used. */

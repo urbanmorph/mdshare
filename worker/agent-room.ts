@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { Room, ROOM_STATS } from "../lib/room";
-import { memberOf, roomRequest, type Effects } from "../lib/room-api";
+import { memberOf, roomRequest, push, type Effects } from "../lib/room-api";
 import { checkRateLimit } from "../lib/rate-limit";
 import { incrementStatStatement, roomSummaryStatement } from "../lib/stats";
 import { sendAll } from "../lib/ws-errors";
@@ -201,11 +201,9 @@ export class AgentRoom extends DurableObject<Env> {
     return this.room.exists() ? this.room.memberAt(idx) : null;
   }
 
-  /** Hands the room's new events to live connections, lowest number first (lib/room-api.ts push does the same after a call). */
+  /** Hands the room's new events to live connections, lowest number first (lib/room-api.ts push). */
   private pushEvents() {
-    if (!this.room.exists()) return;
-    const effects = this.effects();
-    for (const seq of this.room.takeEmitted().sort((a, b) => a - b)) effects.delivered(seq);
+    if (this.room.exists()) push(this.room, this.effects());
   }
 
   private sockets(): WebSocket[] {

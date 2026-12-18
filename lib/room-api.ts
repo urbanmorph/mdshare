@@ -55,7 +55,7 @@ const notFound = () => json({ error: "Not found" }, 404);
  * number first. A connection confirms "everything up to N" when it acknowledges message N, so an
  * event pushed after a later message would be confirmed unseen. Call it before the next wait.
  */
-function push(room: Room, effects: Effects, sent?: number) {
+export function push(room: Room, effects: Pick<Effects, "delivered">, sent?: number) {
   const seqs = room.takeEmitted();
   if (sent !== undefined) seqs.push(sent);
   for (const seq of seqs.sort((a, b) => a - b)) effects.delivered(seq);

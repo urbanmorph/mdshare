@@ -5,19 +5,21 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { Room, ROOM, parseCreate } from "./room.ts";
-import { roomRequest, type Effects } from "./room-api.ts";
+import { roomRequest, push, type Effects } from "./room-api.ts";
 import { roomFeatures, ALL_FEATURES, NO_FEATURES, type RoomFeatures } from "./room-features.ts";
 import { hashToken } from "./tokens.ts";
 import { sqlite } from "./test-room-sql.ts";
 
 const T0 = Date.UTC(2026, 11, 18, 9);
+/** These tests are about this piece's switch alone; other features add their own parts to replies. */
+const MANAGERS = roomFeatures("managers");
 const MIN = 60_000;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = Record<string, any>;
 
 let rooms = 0;
 /** A room of Asha (who made it), Ravi and Meera, with its calls; what the room pushed is recorded. */
-async function newRoom(features: RoomFeatures = ALL_FEATURES, more: Partial<Effects> = {}) {
+async function newRoom(features: RoomFeatures = MANAGERS, more: Partial<Effects> = {}) {
   const d = new DatabaseSync(":memory:");
   const room = new Room(sqlite(d), features);
   const id = `f${++rooms}`; // its own id: the per-member rate limits are keyed by room
@@ -95,10 +97,10 @@ function frozen(version: number) {
 
 test("a room stored by version 3 upgrades to version 4: member 0 is its owner, and nothing waiting is lost", async () => {
   const { d, f } = frozen(3);
-  const room = new Room(sqlite(d), ALL_FEATURES);
+  const room = new Room(sqlite(d), MANAGERS);
   assert.equal(room.exists(), true);
   assert.equal(Number(kv(d, "schema")), 4);
-  assert.equal(Number(kv(d, "owner")), 0);
+  assert.strictEqual(kv(d, "owner"), 0, "the owner is written down, not assumed");
   const tables = (d.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((t) => t.name);
   for (const t of ["tasks", "outbox", "parts"]) assert.ok(tables.includes(t), `table ${t}`);
   const cols = (d.prepare("SELECT name FROM pragma_table_info('messages')").all() as { name: string }[]).map((c) => c.name);
@@ -112,7 +114,7 @@ test("a room stored by version 3 upgrades to version 4: member 0 is its owner, a
 // A rolled-back deploy runs older code on upgraded rooms; the next deploy must find nothing to break.
 test("the upgrade is safe to run twice, and keeps an owner who was handed the room", async () => {
   const { d, f } = frozen(3);
-  const first = new Room(sqlite(d), ALL_FEATURES);
+  const first = new Room(sqlite(d), MANAGERS);
   first.exists();
   const sathya = first.member(await hashToken(f.keys.Sathya))!;
   const ravi = first.member(await hashToken(f.keys.Ravi))!;
@@ -120,15 +122,26 @@ test("the upgrade is safe to run twice, and keeps an owner who was handed the ro
   first.transferOwner(sathya, "Ravi", true, f.at + 2 * MIN);
   assert.equal(Number(kv(d, "owner")), ravi.idx);
   d.prepare("UPDATE kv SET v = 3 WHERE k = 'schema'").run(); // as if the version had been lowered
-  const again = new Room(sqlite(d), ALL_FEATURES);
+  const again = new Room(sqlite(d), MANAGERS);
   assert.equal(again.exists(), true); // "duplicate column name" would throw here
   assert.equal(Number(kv(d, "schema")), 4);
   assert.equal(Number(kv(d, "owner")), ravi.idx);
 });
 
+// An upgrade step that fails part way runs again on the next open, and must find nothing to trip over.
+test("a room marked as an older version, with newer columns already there, still opens", () => {
+  for (const marked of [1, 2]) {
+    const { d } = frozen(3);
+    d.prepare("UPDATE kv SET v = ? WHERE k = 'schema'").run(marked); // version 3's columns exist, the version write never happened
+    const room = new Room(sqlite(d), MANAGERS);
+    assert.equal(room.exists(), true, `marked as version ${marked}`);
+    assert.equal(Number(kv(d, "schema")), 4);
+  }
+});
+
 test("a new room has an owner: the member who made it", async () => {
   const { d, call } = await newRoom();
-  assert.equal(Number(kv(d, "owner")), 0);
+  assert.strictEqual(kv(d, "owner"), 0, "the owner is written down, not assumed");
   assert.equal(Number(kv(d, "schema")), 4);
   const st = (await call("status", "Ravi")).data;
   assert.deepEqual(st.members.map((m: Json) => [m.label, m.creator ?? false, m.owner ?? false, m.manager ?? false]), [
@@ -163,8 +176,27 @@ test("making a manager needs the person's approval, and tells everyone but the o
   assert.deepEqual((await manage("Asha", { action: "remove_manager", label: "Ravi", human: true })).data, { removed_manager: "Ravi", managers: [] });
 });
 
+test("every owner action needs the person's approval; the owner is nobody's manager", async () => {
+  const { call, manage } = await newRoom();
+  await call("status", "Ravi");
+  for (const action of ["add_manager", "remove_manager", "transfer_owner"]) {
+    const r = await manage("Asha", { action, label: "Ravi" });
+    assert.equal(r.status, 400, action);
+    assert.match(r.data.error, /human: true/, action);
+  }
+  assert.deepEqual((await call("status", "Asha")).data.room, { owner: "Asha", managers: [] }, "nothing changed");
+  for (const action of ["add_manager", "remove_manager"]) {
+    const r = await manage("Asha", { action, label: "Asha", human: true });
+    assert.equal(r.status, 400, `${action} on the owner`);
+    assert.doesNotMatch(r.data.error, /human/);
+  }
+  // removing a manager who isn't one changes nothing and tells nobody
+  assert.equal((await manage("Asha", { action: "remove_manager", label: "Ravi", human: true })).status, 200);
+  assert.deepEqual((await call("receive", "Meera")).data.messages, []);
+});
+
 test("who may do what: the owner, a manager, a member", async () => {
-  const { manage, keys } = await newRoom();
+  const { manage, keys, call, raw } = await newRoom();
   await manage("Asha", { action: "add_manager", label: "Ravi", human: true });
   const key = (n: number) => "mbr_" + String(n).repeat(24);
   // a manager adds and removes ordinary members, and sets the document
@@ -190,7 +222,8 @@ test("who may do what: the owner, a manager, a member", async () => {
   }
   // the owner removes a manager outright, and they stop being one
   assert.equal((await manage("Asha", { action: "remove_member", label: "Ravi" })).status, 200);
-  assert.equal(keys.Ravi.length > 0, true);
+  assert.deepEqual((await call("status", "Asha")).data.room, { owner: "Asha", managers: [] }, "a removed manager is no longer listed");
+  assert.equal((await raw("status", keys.Ravi)).status, 404);
   // the owner is not a manager, and can't be made one
   assert.equal((await manage("Asha", { action: "add_manager", label: "Asha", human: true })).status, 400);
   assert.equal((await manage("Asha", { action: "add_manager", label: "Nobody", human: true })).status, 400);
@@ -214,7 +247,7 @@ test("handing the room over: only to a member who is around; every right moves; 
   ]);
   assert.deepEqual(st.room, { owner: "Ravi", managers: [] });
   assert.match(st.summary, /^Ravi owns this room\. /);
-  assert.ok(st.members.some((m: Json) => m.event === undefined));
+  assert.deepEqual((await call("receive", "Asha", undefined, T0 + 62 * MIN)).data.messages.filter((m: Json) => m.event === "owner_changed"), [], "the one who handed it over isn't told");
   const told = (await call("receive", "Meera", undefined, T0 + 62 * MIN)).data.messages.map((m: Json) => m.text);
   assert.ok(told.includes("Asha handed this room to Ravi."));
   assert.equal((await manage("Asha", { action: "close_room" }, T0 + 63 * MIN)).status, 403);
@@ -225,14 +258,16 @@ test("handing the room over: only to a member who is around; every right moves; 
 // ----- leaving
 
 test("a member leaves: their link stops, the others are told, and what waited only for them is gone", async () => {
-  const { room, call, raw, removed, manage } = await newRoom();
+  const { room, call, raw, removed, manage, pushed } = await newRoom();
   await manage("Asha", { action: "add_manager", label: "Ravi", human: true });
   await call("send", "Asha", { text: "only for Ravi", to: ["Ravi"] });
+  const before = pushed.length;
   assert.equal((await call("member", "Asha", { action: "leave" })).status, 409, "the owner hands the room over or closes it");
   const left = await call("member", "Ravi", { action: "leave" });
   assert.equal(left.status, 200);
   assert.deepEqual(left.data, { left: true });
   assert.deepEqual(removed, [1], "their live connections are closed and their waiting calls woken");
+  assert.equal(pushed.length, before + 1, "the others' live connections are told at once");
   assert.equal((await raw("status", "mbr_ravi")).status, 404);
   assert.equal(room.pendingCount(), 0, "the message that waited only for Ravi is gone");
   const st = (await call("status", "Asha")).data;
@@ -246,19 +281,22 @@ test("a member leaves: their link stops, the others are told, and what waited on
 // ----- events
 
 test("adding and removing a member is an event for the others, never for the one added or removed", async () => {
-  const { call, manage, raw } = await newRoom();
+  const { call, manage, raw, pushed } = await newRoom();
   const added = await manage("Asha", { action: "add_member", label: "Dev", key: "mbr_" + "d".repeat(24) });
   assert.equal(added.status, 201);
+  assert.equal(pushed.length, 1, "pushed to live connections at once");
   assert.deepEqual((await call("receive", "Ravi")).data.messages.map((m: Json) => [m.event, m.text]), [["member_added", "Asha added Dev."]]);
   const dev = (await (await raw("receive", "mbr_" + "d".repeat(24))).json()) as Json;
   assert.deepEqual(dev.messages, [], "the new member isn't told about their own arrival");
   await manage("Asha", { action: "remove_member", label: "Dev" });
+  assert.equal(pushed.length, 2);
   assert.deepEqual((await call("receive", "Meera")).data.messages.map((m: Json) => m.event), ["member_added", "member_removed"]);
+  assert.deepEqual((await call("receive", "Asha")).data.messages, [], "the one who did both isn't told of either");
 });
 
 test("the names room and mdshare are refused for new members and new rooms, in any case", async () => {
   const { manage } = await newRoom();
-  for (const label of ["room", "Room", "MDSHARE"]) {
+  for (const label of ["room", "Room", "MDSHARE", "ｒｏｏｍ", "ro\u200Bom", "md share"]) {
     const r = await manage("Asha", { action: "add_member", label, key: "mbr_" + "k".repeat(24) });
     assert.equal(r.status, 400, label);
     assert.match(r.data.error, /can't be called/);
@@ -291,14 +329,52 @@ test("an event is a message from the room, but it is never counted as one a memb
 test("at most 50 events wait in a room: one more drops the oldest", async () => {
   const { d, room } = await newRoom();
   const asha = room.memberAt(0)!;
+  room.send(asha, "a member's message, older than every event", undefined, T0, true);
   for (let i = 0; i < 26; i++) {
     room.addManager(asha, "Ravi", true, T0 + i);
     room.removeManager(asha, "Ravi", true, T0 + i);
   }
   const rows = d.prepare("SELECT seq FROM messages WHERE event IS NOT NULL ORDER BY seq").all() as { seq: number }[];
   assert.equal(rows.length, ROOM.maxEvents);
-  assert.equal(rows[0].seq, 3, "the two oldest were dropped");
-  assert.equal((d.prepare("SELECT COUNT(*) AS n FROM pending WHERE seq < 3").get() as { n: number }).n, 0, "with their waiting rows");
+  assert.equal(rows[0].seq, 4, "the two oldest events were dropped");
+  assert.equal((d.prepare("SELECT COUNT(*) AS n FROM pending WHERE seq IN (2, 3)").get() as { n: number }).n, 0, "with their waiting rows");
+  assert.equal(room.pendingCount(), 1, "the cap never touches a member's message");
+});
+
+test("push hands over the room's new events and a sent message lowest number first, and leaves nothing behind", () => {
+  const order: number[] = [];
+  const fake = { takeEmitted: () => [9, 7] } as unknown as Room; // as an action that sends first and then makes events would leave them
+  push(fake, { delivered: (seq) => void order.push(seq) }, 8);
+  assert.deepEqual(order, [7, 8, 9]);
+  order.length = 0;
+  push(fake, { delivered: (seq) => void order.push(seq) });
+  assert.deepEqual(order, [7, 9]);
+});
+
+// Hashing the new member's key is a wait. A manager removed during it must not get to add anyone.
+test("a manager removed while their add_member waited doesn't add the member", async () => {
+  const { manage, raw, call, keys } = await newRoom();
+  await manage("Asha", { action: "add_manager", label: "Ravi", human: true });
+  const real = crypto.subtle.digest.bind(crypto.subtle);
+  let n = 0;
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  // Ravi's call hashes twice: his own key, then the new member's. Hold the second.
+  crypto.subtle.digest = (async (...a: Parameters<typeof real>) => {
+    if (++n === 2) await held;
+    return real(...a);
+  }) as typeof crypto.subtle.digest;
+  try {
+    const adding = raw("manage", keys.Ravi, { action: "add_member", label: "Dev", key: "mbr_" + "d".repeat(24) });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(n, 2, "it is waiting on the new key's hash");
+    assert.equal((await manage("Asha", { action: "remove_member", label: "Ravi" })).status, 200);
+    release();
+    assert.equal((await adding).status, 404);
+  } finally {
+    crypto.subtle.digest = real;
+  }
+  assert.deepEqual((await call("status", "Asha")).data.members.map((m: Json) => m.label), ["Asha", "Meera"]);
 });
 
 // A live connection confirms "everything up to N" when it acknowledges message N. An event with a

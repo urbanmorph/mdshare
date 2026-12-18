@@ -7,7 +7,7 @@ import { join, basename, extname } from "node:path";
 import { createHash } from "node:crypto";
 import { checkReadPath, checkWritePath } from "./files.js";
 import { daysLeft } from "./expiry.js";
-import { UNTRUSTED, ROOM_PROPS, formatSend, formatReceive, formatStatus, formatManage, updatesHint, listenCommand, ROOM_NOT_FOUND, parseRoomFeatures, manageTool, isSwitchedAction, FEATURE_MISSING, LEAVE_DESCRIPTION, formatLeave } from "./room-format.js";
+import { UNTRUSTED, ROOM_PROPS, formatSend, formatReceive, formatStatus, formatManage, updatesHint, listenCommand, ROOM_NOT_FOUND, parseRoomFeatures, manageTool, isSwitchedAction, FEATURE_MISSING, LEAVE_DESCRIPTION, formatLeave, switchedInstructions } from "./room-format.js";
 
 export const VERSION = "1.8.8";
 // MDSHARE_URL points at another server (a local `npm run dev` for testing); read at call time.
@@ -312,8 +312,10 @@ export async function saveRoom(record) {
   });
 }
 
-/** Drops a room from this machine's saved rooms (it was closed, or this member left it). */
+/** Drops a closed room from this machine's saved rooms: every member's record of it. */
 const forgetRoom = (id) => updateList(roomsPath(), (saved) => saved.filter((r) => r.id !== id));
+/** Drops one member's record of a room (they left it). Another agent on this machine may be a member too, and keeps its own. */
+const forgetMember = (room) => updateList(roomsPath(), (saved) => saved.filter((r) => !(r.id === room.id && keyOf(r) === room.key)));
 
 /** A room API call: the data, or an Error with the server's message (which never holds the key). */
 export async function roomApi(path, init = {}) {
@@ -818,6 +820,9 @@ export const TOOLS = [
     inputSchema: { type: "object", properties: {} },
   },
 ];
+
+/** The server's instructions, with what the room features that are on add. None on: exactly SERVER_INSTRUCTIONS. */
+export const serverInstructions = (features = roomFeatures()) => SERVER_INSTRUCTIONS + switchedInstructions(features);
 
 /** The tools as they are with these room features on (roomFeatures()). None on: exactly TOOLS. */
 export function toolsFor(features = roomFeatures()) {
@@ -1376,6 +1381,7 @@ export async function handleTool(name, args) {
     }
 
     case "leave_room": {
+      if (!roomFeatures().has("managers")) throw new Error(`Unknown tool: ${name}`); // not offered until its release
       const room = await resolveRoom(args.room);
       const { status, data } = await callApi(`/api/rooms/${room.id}/member?key=${room.key}`, { method: "POST", body: JSON.stringify({ action: "leave" }), headers: { "x-room-client": mcpClient } });
       if (status === 404) {
@@ -1384,7 +1390,7 @@ export async function handleTool(name, args) {
         throw new Error(FEATURE_MISSING);
       }
       if (status < 200 || status >= 300) throw new Error(data?.error || `mdshare answered ${status}`);
-      await forgetRoom(room.id);
+      await forgetMember(room);
       return JSON.stringify(formatLeave(), null, 2);
     }
 

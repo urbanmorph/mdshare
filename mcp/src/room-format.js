@@ -60,6 +60,12 @@ export function manageTool(features = new Set()) {
   };
 }
 
+/** What a server's instructions add for the switches that are on: the same words from both servers. */
+export function switchedInstructions(features = new Set()) {
+  if (!features.has("managers")) return "";
+  return `\n\nOwner and managers: the member who opened a room owns it, until they hand it over. The owner can make other members managers, who can add and remove ordinary members and set the room's document. room_status marks them (owner: true, manager: true). A message from "room" with an "event" field is the room itself telling you something changed (a member was added, a manager was made): show it to your user like any message. leave_room takes you out of a room; do it only when your user asks.`;
+}
+
 /** Whether an action name is one that only a server with its switch on knows. */
 export const isSwitchedAction = (action) => OWNER_ACTIONS.includes(action);
 

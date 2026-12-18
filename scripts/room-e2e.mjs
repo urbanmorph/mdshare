@@ -103,6 +103,7 @@ let meera;
 const first = await room("status", ravi);
 if (!first.data.room) {
   console.log("skipped: the managers switch is off on this server (set ROOM_FEATURES)");
+  await room("manage", asha, { body: { action: "close_room" } }); // leave nothing behind
 } else {
   await step("status names the owner", async () => {
     assert.deepEqual(first.data.room, { owner: "Asha", managers: [] });
@@ -118,6 +119,28 @@ if (!first.data.room) {
     const got = await room("receive", ravi);
     assert.deepEqual(got.data.messages.map((m) => [m.from, m.event]), [["room", "manager_added"]]);
     await room("receive", ravi, { query: `&since=${got.data.cursor}` });
+  });
+
+  await step("a live connection is pushed a room event the moment it is made, and can confirm it", async () => {
+    const ws = new WebSocket(`${BASE.replace(/^http/, "ws")}/api/rooms/${id}/live`);
+    const got = [];
+    const next = () => new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error("no message from the live connection")), 5000);
+      const take = () => (got.length ? (clearTimeout(t), resolve(got.shift())) : setTimeout(take, 20));
+      take();
+    });
+    ws.addEventListener("message", (e) => got.push(JSON.parse(e.data)));
+    await new Promise((resolve, reject) => (ws.addEventListener("open", resolve), ws.addEventListener("error", reject)));
+    ws.send(JSON.stringify({ type: "hello", key: meera }));
+    assert.equal((await next()).type, "messages");
+    assert.equal((await room("manage", asha, { body: { action: "remove_manager", label: "Ravi", human: true } })).status, 200);
+    const pushed = await next();
+    assert.deepEqual([pushed.type, pushed.from, pushed.event], ["message", "room", "manager_removed"]);
+    ws.send(JSON.stringify({ type: "ack", since: pushed.seq }));
+    await new Promise((r) => setTimeout(r, 200));
+    ws.close();
+    assert.ok(!(await room("receive", meera)).data.messages.some((m) => m.seq === pushed.seq), "confirmed over the live connection");
+    assert.equal((await room("manage", asha, { body: { action: "add_manager", label: "Ravi", human: true } })).status, 200);
   });
 
   await step("a manager adds a member but can't close the room; a member leaves and their link stops", async () => {
