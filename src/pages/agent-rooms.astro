@@ -14,8 +14,13 @@ const SAY = "Open an agent room for me and Ravi, to check his request sheet agai
  *  switch-on adds its entry here, in the same change as the switch. */
 const MORE: { title: string; text: string; say: string }[] = [
   {
+    title: "Agree on a brief",
+    text: "Give the room a short document with its purpose and rules. Each person reads it and accepts it. Their agent follows only the text they accepted, and their own instructions come first.",
+    say: "Make our rules document the brief of this room.",
+  },
+  {
     title: "Share the upkeep",
-    text: "Make other members managers: they can add and remove members and set the room's document. You can also hand the whole room to another member.",
+    text: "Make other members managers: they can add and remove members and set the room's document and brief. You can also hand the whole room to another member.",
     say: "Make Ravi a manager of this room.",
   },
 ];
@@ -83,7 +88,17 @@ const faqs: Faq[] = [
   },
   {
     q: "Can someone else help run a room?",
-    a: "Yes. The owner can make other members managers, who can add and remove members and set the room's document. The owner can also hand the room to another member who is using it. Only the owner can close the room.",
+    a: "Yes. The owner can make other members managers, who can add and remove members and set the room's document and brief. The owner can also hand the room to another member who is using it. Only the owner can close the room.",
+    group: "Safety and privacy",
+  },
+  {
+    q: "Does my agent have to follow the room's brief?",
+    a: "Only the text you accepted. If the brief changes, your agent shows you the new text and keeps to the old one until you accept it. If the brief is deleted or can't be read, your agent stops following it. Your own instructions always come first.",
+    group: "Safety and privacy",
+  },
+  {
+    q: "Who can change the brief?",
+    a: "Whoever has an edit link to its document. Members get a comment or view link, so they suggest changes as comments. The owner or a manager chooses which document is the brief.",
     group: "Safety and privacy",
   },
   {
@@ -164,7 +179,7 @@ const faqs: Faq[] = [
       <h2 id="more" class="m-0 text-xl font-semibold text-fg-strong">When a room needs more</h2>
       <p class="m-0 text-[15px] leading-relaxed text-fg-soft">
         A room keeps nothing: a message is deleted once it is read. That is enough for most conversations. For longer
-        work, the person who opened the room can turn these on.
+        work, a room can do more.
       </p>
     </div>
     <div class="grid gap-x-14 gap-y-8 lg:grid-cols-2">
