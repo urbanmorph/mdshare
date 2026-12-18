@@ -7,6 +7,7 @@ import { Room, RoomError, CLIENTS, parseDocLink, roomInvite, roomUrl, type Clien
 import { hashToken } from "./tokens.ts";
 import { checkRateLimit, rateLimitResponse } from "./rate-limit.ts";
 import { checkFile } from "./room-files.ts";
+import type { Recorder } from "./room-recorder.ts";
 
 // Per member, and global: every request for a room reaches its one Durable Object.
 const LIMITS = {
@@ -44,6 +45,10 @@ export type Effects = {
   putFile?(id: string, bytes: Uint8Array, mime: string): Promise<void>;
   /** A stored file's bytes, or null if it's gone. (Durable Object only.) */
   getFile?(id: string): Promise<BodyInit | null>;
+  /** The recording's saver and its documents (lib/room-recorder.ts). (Durable Object only.) */
+  recorder?: Pick<Recorder, "flush" | "createPart" | "deleteParts">;
+  /** The longest a stop or a close waits for its last save (default 5 seconds). */
+  saveWaitMs?: number;
 };
 const NO_EFFECTS: Effects = { delivered() {}, removed() {}, closed: async () => {} };
 
@@ -84,7 +89,7 @@ export async function roomRequest(room: Room, roomId: string, request: Request, 
     }
     if (!(action in LIMITS) || METHOD[action as Action] !== request.method) return notFound();
     // the member route exists only once a feature that uses it is switched on (lib/room-features.ts)
-    if (action === "member" && !room.features.has("managers")) return notFound();
+    if (action === "member" && !room.features.has("managers") && !room.features.has("recording")) return notFound();
 
     // Read the body before the member is looked up: reading is a wait, other requests run during it,
     // and a member found before it may have been removed by the time it ends. From the lookup below
@@ -210,15 +215,77 @@ async function download(room: Room, me: Member, id: string | null, effects: Effe
   });
 }
 
-/** What a member does for themselves (the `member` route): leave the room. */
+/** The names in an error that lists what an action may be. */
+const oneOf = (names: string[]) => `The action must be ${names.length > 1 ? `${names.slice(0, -1).join(", ")} or ` : ""}${names.at(-1)}.`;
+
+/** What a member does for themselves (the `member` route): leave the room, agree to be recorded or stop. */
 function member(room: Room, me: Member, b: Record<string, unknown>, now: number, effects: Effects): Response {
-  if (b.action === "leave") {
+  const managers = room.features.has("managers");
+  const recording = room.features.has("recording");
+  if (managers && b.action === "leave") {
     const gone = room.leave(me, now);
     push(room, effects);
     effects.removed(gone.idx);
     return json({ left: true });
   }
-  return json({ error: "The action must be leave." }, 400);
+  if (recording && (b.action === "agree_recording" || b.action === "withdraw_recording")) {
+    const done = b.action === "agree_recording" ? room.agreeRecording(me, b.human === true, now) : room.withdrawRecording(me, now);
+    push(room, effects);
+    return json(done);
+  }
+  return json({ error: oneOf([...(managers ? ["leave"] : []), ...(recording ? ["agree_recording", "withdraw_recording"] : [])]) }, 400);
+}
+
+/** One last save before a stop or a close: it waits for the saver, but never long. */
+async function saveNow(effects: Effects, now: number): Promise<void> {
+  if (!effects.recorder) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([effects.recorder.flush(now, true), new Promise<void>((done) => (timer = setTimeout(done, effects.saveWaitMs ?? 5000)))]);
+  clearTimeout(timer);
+}
+
+/** The recording actions (the `recording` switch); null when the action isn't one of them. */
+async function manageRecording(room: Room, me: Member, b: Record<string, unknown>, now: number, effects: Effects): Promise<Response | null> {
+  if (!room.features.has("recording")) return null;
+  const human = b.human === true;
+  if (b.action === "start_recording") {
+    const { gen, plan } = room.startRecording(me, human, now);
+    let url: string | null = null;
+    try {
+      if (!effects.recorder) throw new Error("no recorder");
+      const stored = await effects.recorder.createPart(plan);
+      // the room may have closed, or its owner changed, while the document was made: look again
+      url = room.startDone(gen, me, stored, now);
+    } catch (err) {
+      console.error("room recording: start failed", { error: err instanceof Error ? err.name : typeof err });
+      room.startFailed(gen);
+      return json({ error: "Couldn't start the recording. Try again." }, 503);
+    }
+    if (!url) return json({ error: "The recording didn't start: the room changed meanwhile. Check room_status." }, 409);
+    push(room, effects);
+    return json({ recording: true, transcript: url, expires_at: plan.expires_at }, 201);
+  }
+  if (b.action === "stop_recording") {
+    const gen = room.beginStop(me, human, now);
+    await saveNow(effects, now);
+    // it may have ended by itself, and a new one started, while the save ran
+    const stopped = room.endStop(gen, me, now);
+    if (room.recGen() !== null) push(room, effects);
+    return stopped ? json({ recording: false }) : json({ error: "That recording had already ended. Check room_status." }, 409);
+  }
+  if (b.action === "delete_recording") {
+    const ids = room.beginDelete(me, human, now);
+    try {
+      if (!effects.recorder) throw new Error("no recorder");
+      await effects.recorder.deleteParts(ids);
+    } catch (err) {
+      console.error("room recording: delete failed", { error: err instanceof Error ? err.name : typeof err });
+      room.deleteFailed();
+      return json({ error: "Couldn't delete the transcript. Try again." }, 503);
+    }
+    return json({ deleted: room.deleteDone(ids) });
+  }
+  return null;
 }
 
 /** The owner's actions that come with the `managers` switch; null when the action isn't one of them. */
@@ -237,14 +304,17 @@ function manageOwners(room: Room, me: Member, b: Record<string, unknown>, now: n
 
 /** Every action the room takes now, for the error that names them. */
 function manageActions(room: Room): string {
-  const names = ["add_member", "remove_member", "close_room", "set_doc", ...(room.features.has("managers") ? ["add_manager", "remove_manager", "transfer_owner"] : [])];
-  return `The action must be ${names.slice(0, -1).join(", ")} or ${names.at(-1)}.`;
+  return oneOf([
+    "add_member", "remove_member", "close_room", "set_doc",
+    ...(room.features.has("managers") ? ["add_manager", "remove_manager", "transfer_owner"] : []),
+    ...(room.features.has("recording") ? ["start_recording", "stop_recording", "delete_recording"] : []),
+  ]);
 }
 
 /** Host actions (R6, R9). A new member's key is made by the public route; only its hash arrives here. */
 async function manage(room: Room, me: Member, b: Record<string, unknown>, now: number, effects: Effects): Promise<Response> {
-  const owners = manageOwners(room, me, b, now, effects);
-  if (owners) return owners;
+  const switched = manageOwners(room, me, b, now, effects) ?? (await manageRecording(room, me, b, now, effects));
+  if (switched) return switched;
   switch (b.action) {
     case "add_member": {
       if (typeof b.key !== "string" || !b.key.startsWith("mbr_")) return json({ error: "Missing key" }, 500);
@@ -262,10 +332,14 @@ async function manage(room: Room, me: Member, b: Record<string, unknown>, now: n
       effects.removed(gone.idx);
       return json({ removed: gone.label });
     }
-    case "close_room":
+    case "close_room": {
       room.close(me);
+      // a room that records writes its last line and saves once more; the close never waits long for it
+      const transcript = room.features.has("recording") ? room.transcript() : [];
+      if (room.closeRecording(now)) await saveNow(effects, now);
       await effects.closed();
-      return json({ closed: true });
+      return json({ closed: true, ...(transcript.length ? { transcript } : {}) });
+    }
     case "set_doc": {
       if (b.doc_url === null || b.doc_url === "") {
         room.setDoc(me, null, now);

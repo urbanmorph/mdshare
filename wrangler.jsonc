@@ -69,6 +69,8 @@
       "workers_dev": true,
       "vars": {
         "STAGING": "1",
+        // where staging's own documents open (a recording's transcript link); the live site's default is mdshare.live
+        "SITE_ORIGIN": "https://mdshare-staging.knerav.workers.dev",
         "ROOM_FEATURES": "managers,brief,recording,tasks,limits"
       },
       "d1_databases": [

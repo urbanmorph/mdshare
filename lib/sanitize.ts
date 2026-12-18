@@ -95,7 +95,7 @@ export function validateIsText(bytes: Uint8Array): void {
 
   // 4. Verify the bytes decode as valid UTF-8
   try {
-    new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes);
   } catch {
     throw new Error(
       "Rejected: content is not valid UTF-8 text"

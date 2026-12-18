@@ -6,6 +6,10 @@ import { incrementStatStatement, roomSummaryStatement } from "../lib/stats";
 import { sendAll } from "../lib/ws-errors";
 import { checkDocLink } from "../lib/room-doc";
 import { roomFeatures } from "../lib/room-features";
+import { Recorder } from "../lib/room-recorder";
+import { recorderDeps } from "../lib/room-parts";
+import { roomAlarm } from "../lib/room-alarm";
+import { broadcastUpdate, closeLiveConnections } from "../lib/broadcast";
 
 /** idx is null until the socket says hello with a key; `more` while a batch is still waiting. */
 type Attachment = { idx: number | null; at: number; more?: boolean };
@@ -27,7 +31,9 @@ const PING = '{"type":"ping"}';
  * message, never in the URL. A connection receives each new message the moment it's sent, but
  * confirming is still explicit ({"type":"ack","since":N}), so a client that drops a message gets it again.
  */
-type Env = { DB: D1Database; FILES?: R2Bucket; ROOM_FEATURES?: string };
+type Env = { DB: D1Database; FILES?: R2Bucket; ROOM_FEATURES?: string; SITE_ORIGIN?: string };
+/** The longest the alarm waits for one save run of the recording. */
+const ALARM_SAVE_MS = 20_000;
 /** Where a room's files live in R2: under the room, so a closed room's files are easy to find. An R2
  *  lifecycle rule deletes anything under rooms/ after 8 days, in case a delete here ever fails. */
 const fileKey = (roomId: string, id: string) => `rooms/${roomId}/${id}`;
@@ -35,7 +41,15 @@ const fileKey = (roomId: string, id: string) => `rooms/${roomId}/${id}`;
 export class AgentRoom extends DurableObject<Env> {
   /** The feature switches that are on (lib/room-features.ts): none on the live site until each is turned on. */
   private features = roomFeatures(this.env.ROOM_FEATURES);
-  private room = new Room(this.ctx.storage.sql, this.features);
+  /** Where a transcript part's link points: this site (staging names its own address). */
+  private docOrigin = this.env.SITE_ORIGIN || "https://mdshare.live";
+  private room = new Room(this.ctx.storage.sql, this.features, this.docOrigin);
+  /** The recording's saver. It asks for the room each time: closing a room replaces the object. */
+  private recorder = new Recorder(
+    () => this.room,
+    recorderDeps(this.env.DB, { broadcast: broadcastUpdate, closeLive: (id) => closeLiveConnections(id) }),
+    () => this.pushEvents()
+  );
   /** Callers of wait (wait_for_messages), by member: each is woken when a message is delivered to them. */
   private waiters = new Map<number, Set<(gone: boolean) => void>>();
 
@@ -129,23 +143,32 @@ export class AgentRoom extends DurableObject<Env> {
     closeQuietly(ws, 1011, "Connection error");
   }
 
+  /** The alarm's steps are in lib/room-alarm.ts, which always ends by setting the next alarm. */
   async alarm(): Promise<void> {
-    const now = Date.now();
-    this.syncSockets();
-    const roomId = this.room.exists() ? this.room.roomId() : "";
-    const { deleteAll, expiredFor } = this.room.sweep(now);
-    this.pushEvents(); // in the same turn they were made, before anything waits (lib/room.ts event)
-    await this.emptyTrash(roomId);
-    if (deleteAll) return this.wipe("Room deleted", "expired");
-    for (const ws of this.sockets()) {
-      const { idx } = ws.deserializeAttachment() as Attachment;
-      const me = idx === null ? null : this.memberAt(idx);
-      if (me && expiredFor.includes(me.idx)) sendAll([ws], JSON.stringify({ type: "expired", expired: this.room.notices(me) }));
-    }
-    if (this.room.statsDue(now)) await this.flushStats();
-    // after the flush, which moves the next wake-up past the counts
-    const { nextAt } = this.room.nextWake(now);
-    if (nextAt !== null) await this.ctx.storage.setAlarm(Math.max(nextAt, now + 1000));
+    await roomAlarm(
+      {
+        room: () => this.room,
+        syncSockets: () => this.syncSockets(),
+        pushEvents: () => this.pushEvents(),
+        emptyTrash: (roomId) => this.emptyTrash(roomId),
+        wipe: () => this.wipe("Room deleted", "expired"),
+        tellExpired: (senders) => {
+          for (const ws of this.sockets()) {
+            const { idx } = ws.deserializeAttachment() as Attachment;
+            const me = idx === null ? null : this.memberAt(idx);
+            if (me && senders.includes(me.idx)) sendAll([ws], JSON.stringify({ type: "expired", expired: this.room.notices(me) }));
+          }
+        },
+        flushStats: () => this.flushStats(),
+        save: async (now) => {
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          await Promise.race([this.recorder.flush(now), new Promise<void>((done) => (timer = setTimeout(done, ALARM_SAVE_MS)))]);
+          clearTimeout(timer);
+        },
+        setAlarm: (at) => this.setAlarm(at),
+      },
+      Date.now()
+    );
   }
 
   private effects(): Effects {
@@ -194,6 +217,7 @@ export class AgentRoom extends DurableObject<Env> {
         const r = await checkDocLink(this.env.DB, url);
         return "error" in r ? r.error : null;
       },
+      recorder: this.recorder,
     };
   }
 
@@ -223,12 +247,15 @@ export class AgentRoom extends DurableObject<Env> {
   private async schedule(now: number) {
     if (!this.room.exists()) return;
     const { nextAt } = this.room.nextWake(now);
-    if (nextAt === null) return;
-    // the request's work is done, so a passing hiccup retries rather than failing it; but a room
-    // must never be left with no alarm at all (nothing would expire), so then the error stands
+    if (nextAt !== null) await this.setAlarm(nextAt);
+  }
+
+  /** Sets the alarm. A passing hiccup is retried; but a room must never be left with no alarm at all
+   *  (nothing would expire), so if none is set after that, the error stands. */
+  private async setAlarm(at: number) {
     for (let attempt = 1; ; attempt++) {
       try {
-        return void (await this.ctx.storage.setAlarm(nextAt));
+        return void (await this.ctx.storage.setAlarm(at));
       } catch (err) {
         console.error("room setAlarm failed", { attempt, error: err instanceof Error ? err.message : String(err) });
         if (attempt >= 2) {
@@ -281,7 +308,7 @@ export class AgentRoom extends DurableObject<Env> {
     await this.flushStats(ended).catch((err) => console.error("room stats flush failed", String(err)));
     for (const ws of this.sockets()) closeQuietly(ws, 4000, reason);
     await this.ctx.storage.deleteAll();
-    this.room = new Room(this.ctx.storage.sql, this.features);
+    this.room = new Room(this.ctx.storage.sql, this.features, this.docOrigin);
     // closing: every waiting call answers "not found", not "nothing new"
     for (const idx of [...this.waiters.keys()]) this.wake(idx, true);
   }

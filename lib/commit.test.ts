@@ -138,3 +138,22 @@ test("a save with images that can't show says so (image_note); one without doesn
   const ok = await json(await commitContent(fresh.db, "doc1", opts(fresh.current, "# T\n\n![x](https://example.com/a.png)")));
   assert.equal(ok.image_note, undefined);
 });
+
+// A room's transcript is saved many times a day, each time as the whole text, and nobody can edit
+// it: every version copy would be a prefix of the text itself (lib/room-parts.ts).
+test("keepVersion: false saves the content and keeps no copy of the old one; everything else is the same", async () => {
+  const { d, db, current } = await setup();
+  const sent: unknown[] = [];
+  const r = await commitContent(db, "doc1", opts(current, "# Doc doc1\n\nmore", { keepVersion: false, broadcast: async (...a: unknown[]) => { sent.push(a); } }));
+  assert.equal((await json(r)).status, "updated");
+  assert.equal((d.prepare("SELECT COUNT(*) AS n FROM versions").get() as { n: number }).n, 0);
+  assert.equal((d.prepare("SELECT content FROM documents").get() as { content: string }).content, "# Doc doc1\n\nmore\n");
+  assert.equal(sent.length, 1, "open pages are still told");
+  // a second writer that read the same content still loses
+  const stale = await commitContent(db, "doc1", opts(current, "# Doc doc1\n\nother", { keepVersion: false }));
+  assert.equal(stale.status, 409);
+  // and an ordinary save still keeps its copy
+  const now = d.prepare("SELECT content, content_hash FROM documents").get() as { content: string; content_hash: string };
+  await commitContent(db, "doc1", opts(now, "# Doc doc1\n\na person's edit"));
+  assert.equal((d.prepare("SELECT COUNT(*) AS n FROM versions").get() as { n: number }).n, 1);
+});
