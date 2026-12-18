@@ -87,7 +87,7 @@ test("lib/room.ts never waits: no async, await, Promise or .then", () => {
 
 // The public route forwards only the fields it names (so a caller can never set a new member's key,
 // say). A field the room reads but the route doesn't name arrives as undefined, with no error.
-test("every field a host or member action reads is one the public route forwards", () => {
+test("every field a host, member, task or send action reads is one the public route forwards", () => {
   const api = read("./room-api.ts");
   const route = read("../src/pages/api/rooms/[id]/[action].ts");
   const between = (text: string, from: string, to?: string) => text.slice(text.indexOf(from), to ? text.indexOf(to) : undefined);
@@ -97,6 +97,8 @@ test("every field a host or member action reads is one the public route forwards
   const pairs: [string, Set<string>, Set<string>, number][] = [
     ["manage", fieldsRead(between(api, "function manageOwners(")), fieldsSent(between(route, "function manageBody(", "function memberBody(")), 5],
     ["member", fieldsRead(between(api, "function member(", "function manageOwners(")), fieldsSent(between(route, "function memberBody(")), 1],
+    ["send", fieldsRead(between(api, "function sendMessage(", "function task(")), fieldsSent(between(route, "function sendBody(", "function taskBody(")), 5],
+    ["task", fieldsRead(between(api, "function task(", "function member(")), fieldsSent(between(route, "function taskBody(", "function manageBody(")), 6],
   ];
   for (const [name, readByRoom, forwarded, atLeast] of pairs) {
     assert.ok(readByRoom.size >= atLeast && forwarded.size >= atLeast, `${name}: both functions were found and read`);

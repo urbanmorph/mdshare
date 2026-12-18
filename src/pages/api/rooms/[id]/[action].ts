@@ -53,6 +53,8 @@ export const ALL: APIRoute = async ({ request, params }) => {
     const daily = await checkDurableRateLimit(getDB(), clientIp(request), "room-recording-daily", { max: RECORDINGS_PER_DAY, windowSec: 86400 }, rateLimitSalt());
     if (!daily.allowed) return rateLimitResponse(daily);
   }
+  if (action === "send") body = sendBody(body as string);
+  if (action === "task") body = taskBody(body as string);
   if (action === "manage") body = manageBody(body as string); // the room checks a doc_url, after the creator check
   if (action === "member") body = memberBody(body as string);
   // only the room's own parameters go on (never the key, which travels in a header)
@@ -79,6 +81,8 @@ export const ALL: APIRoute = async ({ request, params }) => {
 
 /** Whether the `recording` feature is switched on here (lib/room-features.ts). */
 const recordingOn = () => roomFeatures((env as { ROOM_FEATURES?: string }).ROOM_FEATURES).has("recording");
+/** Whether the `tasks` feature is switched on here. */
+const tasksOn = () => roomFeatures((env as { ROOM_FEATURES?: string }).ROOM_FEATURES).has("tasks");
 
 /** A JSON body as an object, or null. */
 function parsed(text: string): Record<string, unknown> | null {
@@ -90,6 +94,33 @@ function parsed(text: string): Record<string, unknown> | null {
   }
 }
 
+/** Only the fields a message takes. `result_for` only where tasks are switched on: elsewhere it never reaches the room. */
+function sendBody(text: string): string {
+  const b = parsed(text);
+  if (!b) return "null";
+  return JSON.stringify({
+    text: b.text,
+    to: b.to,
+    human: b.human,
+    file_id: b.file_id,
+    ...(tasksOn() ? { result_for: b.result_for } : {}),
+  });
+}
+
+/** Only the fields a task action takes. */
+function taskBody(text: string): string {
+  const b = parsed(text);
+  if (!b) return "null";
+  return JSON.stringify({
+    action: b.action,
+    text: b.text,
+    role: b.role,
+    claim_minutes: b.claim_minutes,
+    number: b.number,
+    human: b.human,
+  });
+}
+
 /** Only the fields a host action takes; a new member's key is always made here, never by the caller. */
 function manageBody(text: string): string {
   const b = parsed(text);
@@ -99,6 +130,7 @@ function manageBody(text: string): string {
     label: b.label,
     doc_url: b.doc_url,
     brief_url: b.brief_url,
+    roles: b.roles,
     human: b.human,
     ...(b.action === "add_member" ? { key: generateMemberKey() } : {}),
   });

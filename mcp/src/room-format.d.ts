@@ -24,3 +24,7 @@ export const ACCEPT_BRIEF_DESCRIPTION: string;
 export const ACCEPT_BRIEF_PROPS: Record<"hash" | "human", Json>;
 export const BRIEF_NOTE: string;
 export function formatAcceptBrief(data: Json): Json;
+export const ROOM_TASK_DESCRIPTION: string;
+export const ROOM_TASK_PROPS: Record<"action" | "text" | "role" | "claim_minutes" | "number" | "human", Json>;
+export const RESULT_FOR_PROP: Json;
+export function formatTask(data: Json): Json;

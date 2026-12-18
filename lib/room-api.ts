@@ -18,14 +18,15 @@ const LIMITS = {
   status: { max: 60, windowSec: 60 },
   manage: { max: 30, windowSec: 60 },
   member: { max: 30, windowSec: 60 },
+  task: { max: 30, windowSec: 60 },
   upload: { max: 20, windowSec: 60 },
   file: { max: 60, windowSec: 60 },
 } as const;
 type Action = keyof typeof LIMITS;
 /** The HTTP method of each room action (the public route checks it too). */
-export const METHOD: Record<Action, string> = { send: "POST", receive: "GET", wait: "GET", status: "GET", manage: "POST", member: "POST", upload: "POST", file: "GET" };
+export const METHOD: Record<Action, string> = { send: "POST", receive: "GET", wait: "GET", status: "GET", manage: "POST", member: "POST", task: "POST", upload: "POST", file: "GET" };
 /** The actions whose request carries a JSON body. */
-const JSON_BODY = new Set<string>(["send", "manage", "member"]);
+const JSON_BODY = new Set<string>(["send", "manage", "member", "task"]);
 /** The longest a wait holds the request: under the time apps give one tool call. */
 export const WAIT_MAX_MS = 40_000;
 const KNOWN_CLIENTS = new Set<string>(CLIENTS);
@@ -97,6 +98,7 @@ export async function roomRequest(room: Room, roomId: string, request: Request, 
     if (!(action in LIMITS) || METHOD[action as Action] !== request.method) return notFound();
     // the member route exists only once a feature that uses it is switched on (lib/room-features.ts)
     if (action === "member" && !["managers", "recording", "brief"].some((f) => room.features.has(f as "brief"))) return notFound();
+    if (action === "task" && !room.features.has("tasks")) return notFound();
 
     // Read the body before the member is looked up: reading is a wait, other requests run during it,
     // and a member found before it may have been removed by the time it ends. From the lookup below
@@ -149,16 +151,8 @@ export async function roomRequest(room: Room, roomId: string, request: Request, 
 
     const b = body as Record<string, unknown> | null;
     if (!b || typeof b !== "object" || Array.isArray(b)) return json({ error: "Invalid JSON body" }, 400);
-    if (action === "send") {
-      if (b.to !== undefined && b.to !== null && !(Array.isArray(b.to) && b.to.every((t) => typeof t === "string"))) {
-        return json({ error: "The to field must be a list of member names." }, 400);
-      }
-      if (b.human !== undefined && typeof b.human !== "boolean") return json({ error: "The human field must be true or false." }, 400);
-      if (b.file_id !== undefined && b.file_id !== null && typeof b.file_id !== "string") return json({ error: "The file_id field must be the id an upload returned." }, 400);
-      const sent = room.send(me, typeof b.text === "string" ? b.text : "", (b.to as string[] | null) ?? undefined, now, b.human === true, (b.file_id as string | undefined) ?? null);
-      push(room, effects, sent.seq);
-      return json(sent, 201);
-    }
+    if (action === "send") return sendMessage(room, me, b, now, effects);
+    if (action === "task") return task(room, me, b, now, effects);
     if (action === "member") {
       // only accepting the brief waits (on its hash now); every other member action runs with nothing waited
       return room.features.has("brief") && b.action === "accept_brief" ? await acceptBrief(room, me, b, now, effects) : member(room, me, b, now, effects);
@@ -227,6 +221,44 @@ async function download(room: Room, me: Member, id: string | null, effects: Effe
 
 /** The names in an error that lists what an action may be. */
 const oneOf = (names: string[]) => `The action must be ${names.length > 1 ? `${names.slice(0, -1).join(", ")} or ` : ""}${names.at(-1)}.`;
+
+/** A message to the room. With the `tasks` switch, `result_for` makes it a task's result. */
+function sendMessage(room: Room, me: Member, b: Record<string, unknown>, now: number, effects: Effects): Response {
+  if (b.to !== undefined && b.to !== null && !(Array.isArray(b.to) && b.to.every((t) => typeof t === "string"))) {
+    return json({ error: "The to field must be a list of member names." }, 400);
+  }
+  if (b.human !== undefined && typeof b.human !== "boolean") return json({ error: "The human field must be true or false." }, 400);
+  if (b.file_id !== undefined && b.file_id !== null && typeof b.file_id !== "string") return json({ error: "The file_id field must be the id an upload returned." }, 400);
+  // the switch off: not read at all, so the message goes as it always has
+  const resultFor = room.features.has("tasks") && b.result_for !== undefined && b.result_for !== null ? b.result_for : null;
+  if (resultFor !== null && !(Number.isSafeInteger(resultFor) && (resultFor as number) > 0)) return json({ error: "The result_for field must be a task's number." }, 400);
+  const sent = room.send(me, typeof b.text === "string" ? b.text : "", (b.to as string[] | null) ?? undefined, now, b.human === true, (b.file_id as string | undefined) ?? null, resultFor as number | null);
+  push(room, effects, sent.seq);
+  return json(sent, 201);
+}
+
+const TASK_ACTIONS = ["post", "claim", "release", "cancel", "take_back"];
+
+/** The `task` route (the `tasks` switch): any member posts, claims, releases, cancels or takes back a task. Nothing waits. */
+function task(room: Room, me: Member, b: Record<string, unknown>, now: number, effects: Effects): Response {
+  const human = b.human === true;
+  const number = b.number;
+  let done: object;
+  if (b.action === "post") {
+    if (b.text !== undefined && typeof b.text !== "string") return json({ error: "The text field must be the task's text." }, 400);
+    if (b.role !== undefined && b.role !== null && typeof b.role !== "string") return json({ error: "The role field must be a role's name." }, 400);
+    const posted = room.postTask(me, b.text, b.role, b.claim_minutes, human, now);
+    push(room, effects);
+    return json(posted, 201);
+  }
+  if (b.action === "claim") done = room.claimTask(me, number, human, now);
+  else if (b.action === "release") done = room.releaseTask(me, number, now);
+  else if (b.action === "cancel") done = room.cancelTask(me, number, now);
+  else if (b.action === "take_back") done = room.takeBackTask(me, number, human, now);
+  else return json({ error: oneOf(TASK_ACTIONS) }, 400);
+  push(room, effects);
+  return json(done);
+}
 
 /** What a member does for themselves (the `member` route): leave the room, agree to be recorded or stop. */
 function member(room: Room, me: Member, b: Record<string, unknown>, now: number, effects: Effects): Response {
@@ -352,6 +384,7 @@ function manageActions(room: Room): string {
     ...(room.features.has("managers") ? ["add_manager", "remove_manager", "transfer_owner"] : []),
     ...(room.features.has("recording") ? ["start_recording", "stop_recording", "delete_recording"] : []),
     ...(room.features.has("brief") ? ["set_brief"] : []),
+    ...(room.features.has("tasks") ? ["set_roles"] : []),
   ]);
 }
 
@@ -396,6 +429,11 @@ async function manage(room: Room, me: Member, b: Record<string, unknown>, now: n
   // only a recording action waits here: every other action still runs with nothing waited since the member lookup
   if (room.features.has("recording") && RECORDING_ACTIONS.has(b.action)) return manageRecording(room, me, b, now, effects);
   if (room.features.has("brief") && b.action === "set_brief") return setBrief(room, me, b, now, effects);
+  if (room.features.has("tasks") && b.action === "set_roles") {
+    const done = room.setRoles(me, b.roles, b.human === true, now);
+    push(room, effects);
+    return json(done);
+  }
   switch (b.action) {
     case "add_member": {
       if (typeof b.key !== "string" || !b.key.startsWith("mbr_")) return json({ error: "Missing key" }, 500);
@@ -417,9 +455,10 @@ async function manage(room: Room, me: Member, b: Record<string, unknown>, now: n
       room.close(me);
       // a room that records writes its last line and saves once more; the close never waits long for it
       const transcript = room.features.has("recording") ? room.transcript() : [];
+      const openTasks = room.features.has("tasks") ? { open_tasks: room.openTaskCount() } : {};
       if (room.closeRecording(now)) await saveNow(effects, now);
       await effects.closed();
-      return json({ closed: true, ...(transcript.length ? { transcript } : {}) });
+      return json({ closed: true, ...(transcript.length ? { transcript } : {}), ...openTasks });
     }
     case "set_doc": {
       if (b.doc_url === null || b.doc_url === "") {

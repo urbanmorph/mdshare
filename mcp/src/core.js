@@ -7,7 +7,7 @@ import { join, basename, extname } from "node:path";
 import { createHash } from "node:crypto";
 import { checkReadPath, checkWritePath } from "./files.js";
 import { daysLeft } from "./expiry.js";
-import { UNTRUSTED, ROOM_PROPS, formatSend, formatReceive, formatStatus, formatManage, updatesHint, listenCommand, ROOM_NOT_FOUND, parseRoomFeatures, manageTool, isSwitchedAction, FEATURE_MISSING, LEAVE_DESCRIPTION, formatLeave, switchedInstructions, withLimits, humanProp, ACCEPT_BRIEF_DESCRIPTION, ACCEPT_BRIEF_PROPS, BRIEF_NOTE, formatAcceptBrief } from "./room-format.js";
+import { UNTRUSTED, ROOM_PROPS, formatSend, formatReceive, formatStatus, formatManage, updatesHint, listenCommand, ROOM_NOT_FOUND, parseRoomFeatures, manageTool, isSwitchedAction, FEATURE_MISSING, LEAVE_DESCRIPTION, formatLeave, switchedInstructions, withLimits, humanProp, ACCEPT_BRIEF_DESCRIPTION, ACCEPT_BRIEF_PROPS, BRIEF_NOTE, formatAcceptBrief, ROOM_TASK_DESCRIPTION, ROOM_TASK_PROPS, RESULT_FOR_PROP, formatTask } from "./room-format.js";
 
 export const VERSION = "1.8.8";
 // MDSHARE_URL points at another server (a local `npm run dev` for testing); read at call time.
@@ -967,8 +967,8 @@ export function toolsFor(features = roomFeatures()) {
     ...TOOLS.map((t) =>
       t.name === "manage_room"
         ? { ...t, description: manage.description, inputSchema: { ...t.inputSchema, properties: { room: ROOM, ...manage.props } } }
-        : t.name === "send_message" && features.has("limits")
-          ? { ...t, inputSchema: { ...t.inputSchema, properties: { ...t.inputSchema.properties, human: humanProp(features) } } }
+        : t.name === "send_message" && (features.has("limits") || features.has("tasks"))
+          ? { ...t, inputSchema: { ...t.inputSchema, properties: { ...t.inputSchema.properties, human: humanProp(features), ...(features.has("tasks") ? { result_for: RESULT_FOR_PROP } : {}) } } }
           : t
     ),
     ...(features.has("managers")
@@ -977,6 +977,14 @@ export function toolsFor(features = roomFeatures()) {
           description: LEAVE_DESCRIPTION,
           annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
           inputSchema: { type: "object", properties: { room: ROOM }, required: ["room"] },
+        }]
+      : []),
+    ...(features.has("tasks")
+      ? [{
+          name: "room_task",
+          description: ROOM_TASK_DESCRIPTION,
+          annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+          inputSchema: { type: "object", properties: { room: ROOM, ...ROOM_TASK_PROPS }, required: ["room", "action"] },
         }]
       : []),
     ...(features.has("brief")
@@ -1497,7 +1505,7 @@ export async function handleTool(name, args) {
           headers: { "x-file-name": encodeURIComponent(basename(real)) },
         });
       }
-      const body = { text, to: args.to, human: args.human, ...(file ? { file_id: file.file_id } : {}) };
+      const body = { text, to: args.to, human: args.human, ...(file ? { file_id: file.file_id } : {}), ...(roomFeatures().has("tasks") ? { result_for: args.result_for } : {}) };
       const data = await roomApi(`/api/rooms/${room.id}/send?key=${room.key}`, { method: "POST", body: JSON.stringify(body) });
       const record = await knownRoom(room, args.room, data.members);
       // the log keeps a file's name, never its contents
@@ -1551,7 +1559,7 @@ export async function handleTool(name, args) {
 
     case "manage_room": {
       const room = await resolveRoom(args.room);
-      const body = { action: args.action, label: args.member, doc_url: args.doc_url, brief_url: args.brief_url, human: args.human };
+      const body = { action: args.action, label: args.member, doc_url: args.doc_url, brief_url: args.brief_url, roles: args.roles, human: args.human };
       const { status, data } = await callApi(`/api/rooms/${room.id}/manage?key=${room.key}`, { method: "POST", body: JSON.stringify(body), headers: { "x-room-client": mcpClient } });
       if (status === 404) {
         await markRoomEnded(room).catch(() => {}); // called without roomApi, so it marks the room itself
@@ -1562,6 +1570,20 @@ export async function handleTool(name, args) {
       if (status < 200 || status >= 300) throw new Error(data?.error || `mdshare answered ${status}`);
       if (data.closed) await forgetRoom(room.id);
       return JSON.stringify(formatManage(data), null, 2);
+    }
+
+    case "room_task": {
+      if (!roomFeatures().has("tasks")) throw new Error(`Unknown tool: ${name}`); // not offered until its release
+      const room = await resolveRoom(args.room);
+      const body = { action: args.action, text: args.text, role: args.role, claim_minutes: args.claim_minutes, number: args.number, human: args.human };
+      const { status, data } = await callApi(`/api/rooms/${room.id}/task?key=${room.key}`, { method: "POST", body: JSON.stringify(body), headers: { "x-room-client": mcpClient } });
+      if (status === 404) {
+        // the room is gone, or this server has no such route yet: the room's status tells which
+        await roomApi(`/api/rooms/${room.id}/status?key=${room.key}`);
+        throw new Error(FEATURE_MISSING);
+      }
+      if (status < 200 || status >= 300) throw new Error(data?.error || `mdshare answered ${status}`);
+      return JSON.stringify(formatTask(data), null, 2);
     }
 
     case "accept_brief": {

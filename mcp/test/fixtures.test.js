@@ -25,7 +25,13 @@ for (const c of fixture.cases) {
       return new Response(JSON.stringify(c.api), { status: 200 });
     };
     setMcpClient(c.client ?? "");
-    const out = JSON.parse(await handleTool(c.tool, { room: link, ...c.args }));
+    if (c.features) process.env.MDSHARE_ROOM_FEATURES = c.features;
+    let out;
+    try {
+      out = JSON.parse(await handleTool(c.tool, { room: link, ...c.args }));
+    } finally {
+      delete process.env.MDSHARE_ROOM_FEATURES;
+    }
     const { key, ...request } = seen.at(-1);
     assert.equal(key, fixture.key);
     assert.deepEqual(request, c.request);

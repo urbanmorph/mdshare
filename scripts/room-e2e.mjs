@@ -283,4 +283,37 @@ if (!briefStatus.data.room || !("brief" in briefStatus.data.room)) {
 }
 await room("manage", asha, { body: { action: "close_room" } });
 
+// ----- open tasks and roles (the `tasks` switch; local and staging have it on)
+
+const taskRoom = await call("/api/rooms", { body: { members: ["Asha", "Ravi", "Meera", "Dev"], message_ttl_hours: 1 } });
+assert.equal(taskRoom.status, 201, JSON.stringify(taskRoom.data));
+id = taskRoom.data.room_id;
+let tRavi, tMeera, tDev;
+[asha, tRavi, tMeera, tDev] = taskRoom.data.members.map((m) => keyOf(m.url));
+if (!("tasks" in ((await room("status", tRavi)).data.room ?? {}))) {
+  console.log("skipped: the tasks switch is off on this server (set ROOM_FEATURES)");
+} else {
+  await step("tasks: a role is set, a task posted for it; without the role a claim is refused, the holder takes it, a second claim names them", async () => {
+    const roles = await room("manage", asha, { body: { action: "set_roles", roles: { reviewer: ["Ravi", "Meera"] }, human: true } });
+    assert.equal(roles.status, 200, JSON.stringify(roles.data));
+    const posted = await room("task", asha, { body: { action: "post", text: "Check rows 1 to 40", role: "reviewer", human: true } });
+    assert.equal(posted.status, 201, JSON.stringify(posted.data));
+    const n = posted.data.number;
+    assert.equal((await room("task", tDev, { body: { action: "claim", number: n, human: true } })).status, 403, "Dev doesn't hold reviewer");
+    assert.equal((await room("task", tRavi, { body: { action: "claim", number: n, human: true } })).status, 200);
+    const second = await room("task", tMeera, { body: { action: "claim", number: n, human: true } });
+    assert.equal(second.status, 409);
+    assert.equal(second.data.error, "Already taken by Ravi.");
+  });
+
+  await step("tasks: the result goes with result_for, and the task is gone from status", async () => {
+    const sent = await room("send", tRavi, { body: { text: "All 40 match.", result_for: 1, human: true } });
+    assert.equal(sent.status, 201, JSON.stringify(sent.data));
+    const got = await room("receive", asha);
+    assert.ok(got.data.messages.some((m) => m.from === "Ravi" && m.text === "Result for task #1:\n\nAll 40 match."));
+    assert.deepEqual((await room("status", asha)).data.room.tasks, []);
+  });
+}
+await room("manage", asha, { body: { action: "close_room" } });
+
 console.log(`\n${steps} steps passed against ${BASE}`);

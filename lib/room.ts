@@ -81,6 +81,18 @@ export const ROOM = {
      *  with the database down, every call would otherwise wait for it */
     retryMs: 60_000,
   },
+  /** open tasks and roles (the `tasks` switch; spec §3) */
+  tasks: {
+    /** tasks a room holds at once, and roles it has */
+    max: 50,
+    roles: 8,
+    /** how long a claim lasts unless the poster chose otherwise, and the range they may choose (minutes) */
+    claimDefaultMin: 60,
+    claimMinMin: 15,
+    claimMaxMin: 1440,
+    /** a task goes this long after it was posted, if nobody holds it then; never moved */
+    lifeMs: 7 * 24 * 3_600_000,
+  },
 } as const;
 
 /** Names the room itself speaks under, so no new member may take them (with the `managers` switch). */
@@ -210,6 +222,7 @@ export function clientOf(userAgent: string | null): Client {
 
 /** The slice of the Durable Object SQL API (ctx.storage.sql) the room uses. */
 export type Sql = { exec(query: string, ...bindings: unknown[]): { toArray(): unknown[] } };
+type MemberRow = { idx: number; label: string; last_seen: number | null };
 
 export class RoomError extends Error {
   status: number;
@@ -241,6 +254,16 @@ export type RoomBlock = {
   managers?: string[];
   brief?: { url: string; hash: string; state: BriefRead["state"]; accepted: boolean; expires: string | null } | null;
   recording?: { on: true; you_agreed: boolean; transcript: string[] } | { on: false; stopped: string | null; transcript: string[] };
+  roles?: Record<string, string[]>;
+  /** receive and wait: how many open tasks this member could take, and the one they hold; status: every task */
+  tasks?: { open: number; yours: number | null } | TaskItem[];
+};
+/** A task as status lists it. `until`: when the claim runs out, if it is claimed. */
+export type TaskItem = { number: number; from: string; role: string | null; claimed_by: string | null; text: string; until?: string };
+/** A row of the tasks table. */
+type TaskRow = {
+  number: number; poster: number; poster_label: string; body: string; role: string | null;
+  claimer: number | null; claimed_at: number | null; claim_ms: number; expires_at: number; at: number;
 };
 
 /** A transcript part's document as the saver reads it. */
@@ -807,9 +830,10 @@ export class Room {
     }
     // read before they go: a member who had agreed is named in the line that says they were removed
     const line = this.lineBefore((r) => `${this.shown(me, r)} removed ${this.shown(gone, r, false)}.`);
-    this.drop(gone);
+    const tasksNews = this.drop(gone, now, me);
     if (this.managersOn) this.event("member_removed", `${me.label} removed ${gone.label}.`, now, [me.idx]);
     if (line) this.recordLine(now, line);
+    tasksNews();
     return { idx: gone.idx, label: gone.label };
   }
 
@@ -819,14 +843,20 @@ export class Room {
     if (me.idx === this.ownerIdx()) throw new RoomError(409, "You own this room. Hand it over (transfer_owner) or close it; you can't leave it.");
     const line = this.lineBefore((r) => `${this.shown(me, r)} left the room.`);
     this.seen(me, now); // they are using their link: whatever it could open, they may have opened
-    this.drop(me);
+    const tasksNews = this.drop(me, now, null);
     this.event("member_left", `${me.label} left the room.`, now);
     if (line) this.recordLine(now, line);
+    tasksNews();
     return me;
   }
 
-  /** Everything the room keeps for a member, gone: used when they are removed and when they leave. */
-  private drop(gone: Member) {
+  /**
+   * Everything the room keeps for a member, gone: used when they are removed (`by` the one who removed
+   * them) and when they leave (`by` null). Returns the tasks' news, to tell after the member's own event:
+   * it is worked out first, while their name and agreement are still there, and goes only to those left.
+   */
+  private drop(gone: Member, now: number, by: Member | null): () => void {
+    const news = this.tasksOn ? this.tasksOfGone(gone, by) : [];
     const everSeen = this.rows("SELECT 1 FROM members WHERE idx = ? AND last_seen IS NOT NULL", gone.idx).length > 0;
     this.sql.exec("DELETE FROM pending WHERE member = ?", gone.idx);
     this.sql.exec("DELETE FROM messages WHERE NOT EXISTS (SELECT 1 FROM pending p WHERE p.seq = messages.seq)");
@@ -856,6 +886,12 @@ export class Room {
       // a member who never checked in was never given the transcript's link: no new part for them
       if (r.on && everSeen) this.setRec({ ...r, roll: true });
     }
+    return () => {
+      for (const n of news) {
+        this.event(n.type, n.text, now, by ? [by.idx] : []);
+        if (n.line) this.recordLine(now, n.line);
+      }
+    };
   }
 
   /** Owner only: the caller then deletes everything (Durable Object deleteAll). */
@@ -1274,13 +1310,6 @@ export class Room {
     return { accepted: true, hash: b.hash };
   }
 
-  /** The brief and the hash this member accepted, read in one statement (a reply's only cost for the brief). */
-  private briefFor(me: Member): { brief: Brief | null; accepted: unknown } {
-    const rows = this.rows<{ k: string; v: unknown }>("SELECT k, v FROM kv WHERE k IN (?, ?)", "brief", `accepted:${me.idx}`);
-    const v = rows.find((r) => r.k === "brief")?.v;
-    return { brief: v === undefined || v === null ? null : (JSON.parse(String(v)) as Brief), accepted: rows.find((r) => r.k !== "brief")?.v ?? null };
-  }
-
   /** What a reply says about the brief (`b`, as the reply read it, and the hash this member accepted): null with none. */
   private briefBlock(b: Brief | null, acceptedHash: unknown): NonNullable<RoomBlock["brief"]> | null {
     if (!b) return null;
@@ -1302,13 +1331,279 @@ export class Room {
     return note;
   }
 
+  // ----- open tasks and roles (the `tasks` switch; spec §3, B2-B4). Every step is synchronous: one
+  // call, one unit, so two claims can't both win. Each change is a room event to everyone but the member
+  // whose call made it, and a transcript line that names only members who agreed to be recorded.
+
+  private get tasksOn(): boolean {
+    return this.features.has("tasks");
+  }
+
+  private roleMap(): Record<string, number[]> {
+    return JSON.parse(String(this.get("roles") ?? "{}")) as Record<string, number[]>;
+  }
+
+  private keepRoles(roles: Record<string, number[]>) {
+    this.set("roles", Object.keys(roles).length ? JSON.stringify(roles) : null);
+  }
+
+  /** Each role's holders by name, in member order. */
+  private roleLabels(roles: Record<string, number[]>, rows: { idx: number; label: string }[]): Record<string, string[]> {
+    const label = new Map(rows.map((m) => [m.idx, m.label]));
+    return Object.fromEntries(Object.entries(roles).map(([role, idxs]) => [role, idxs.map((i) => label.get(i)).filter((l): l is string => !!l)]));
+  }
+
+  /** Runs the room: the owner or a manager. */
+  private runsRoom(me: Member): boolean {
+    return me.idx === this.ownerIdx() || this.managerSet().has(me.idx);
+  }
+
+  private task(number: unknown): TaskRow {
+    const t = Number.isSafeInteger(number) ? this.rows<TaskRow>("SELECT * FROM tasks WHERE number = ?", number)[0] : undefined;
+    if (!t) throw new RoomError(404, `No task #${String(number)}.`);
+    return t;
+  }
+
+  private labelOf(idx: number): string {
+    return this.rows<{ label: string }>("SELECT label FROM members WHERE idx = ?", idx)[0]?.label ?? "a member";
+  }
+
+  /** A task's news: an event to everyone but `except`, and the same words in the transcript, where a
+   *  member who hasn't agreed is "a member". `say` writes the sentence with the names it is given. */
+  private taskNews(type: string, now: number, except: number[], say: (name: (m: Member, first?: boolean) => string) => string) {
+    this.event(type, say((m) => m.label), now, except);
+    this.recordLine(now, (r) => say((m, first = true) => this.shown(m, r, first)));
+  }
+
+  /** Opens a claimed task again, and says why. */
+  private reopen(t: TaskRow, now: number, except: number[], why: (name: (m: Member, first?: boolean) => string) => string) {
+    this.sql.exec("UPDATE tasks SET claimer = NULL, claimed_at = NULL WHERE number = ?", t.number);
+    this.taskNews("task_open", now, except, (name) => `Task #${t.number} is open again: ${why(name)}`);
+  }
+
+  /**
+   * Sets the room's roles (the owner or a manager, approved by their person): role name to a list of member
+   * names. Replaces them all; an empty object removes them all. A claimer who no longer holds their task's
+   * role loses the claim. An unclaimed task whose role has no holder now stays until someone holds it.
+   */
+  setRoles(me: Member, roles: unknown, human: boolean, now: number) {
+    this.ttl();
+    this.host(me);
+    if (!human) throw new RoomError(400, NEEDS_PERSON);
+    if (!roles || typeof roles !== "object" || Array.isArray(roles)) throw new RoomError(400, "The roles must be an object: each role's name and a list of member names.");
+    const entries = Object.entries(roles as Record<string, unknown>);
+    if (entries.length > ROOM.tasks.roles) throw new RoomError(400, `A room has at most ${ROOM.tasks.roles} roles.`);
+    const all = this.rows<Member>("SELECT idx, label FROM members ORDER BY idx");
+    const byName = new Map(all.map((m) => [m.label.toLowerCase(), m]));
+    const next: Record<string, number[]> = {};
+    for (const [raw, names] of entries) {
+      const role = raw.trim();
+      const bad = labelError(role) ?? reservedError(role);
+      if (bad) throw new RoomError(400, `Role names follow the rules for member names: ${bad}`);
+      if (Object.keys(next).some((k) => k.toLowerCase() === role.toLowerCase())) throw new RoomError(400, `The role "${role}" is named twice.`);
+      if (!Array.isArray(names) || !names.every((n) => typeof n === "string")) throw new RoomError(400, `The role "${role}" takes a list of member names.`);
+      const idxs = new Set<number>();
+      for (const name of names as string[]) {
+        const m = byName.get(name.trim().toLowerCase());
+        if (!m) throw new RoomError(400, `No member is called "${name}"`);
+        idxs.add(m.idx);
+      }
+      next[role] = [...idxs].sort((a, b) => a - b);
+    }
+    this.seen(me, now);
+    this.keepRoles(next);
+    const labels = this.roleLabels(next, all);
+    const list = Object.entries(labels).map(([role, names]) => `${role}: ${names.length ? names.join(", ") : "nobody"}`);
+    this.event("roles_set", list.length ? `${me.label} set the roles: ${list.join("; ")}.` : `${me.label} removed all roles.`, now, [me.idx]);
+    this.recordLine(now, (r) => `${this.shown(me, r)} ${list.length ? "set the roles" : "removed all roles"}.`);
+    for (const t of this.rows<TaskRow & { claimer_label: string }>(
+      "SELECT t.*, m.label AS claimer_label FROM tasks t JOIN members m ON m.idx = t.claimer WHERE t.role IS NOT NULL ORDER BY t.number"
+    )) {
+      if (!(next[t.role!] ?? []).includes(t.claimer!)) {
+        this.reopen(t, now, [me.idx], (name) => `${name({ idx: t.claimer!, label: t.claimer_label }, false)} no longer holds the role.`);
+      }
+    }
+    return { roles: labels };
+  }
+
+  /** Posts a task: for everyone, or for one role. It counts against the unapproved limit, as a message does. */
+  postTask(me: Member, text: unknown, role: unknown, claimMinutes: unknown, human: boolean, now: number) {
+    this.ttl();
+    const body = typeof text === "string" ? text.trim() : "";
+    if (!body) throw new RoomError(400, "Task text is required.");
+    if (bytes(body) > ROOM.textMaxBytes) {
+      this.tally("limit_too_large");
+      throw new RoomError(413, `Task text is too long (max ${ROOM.textMaxBytes} bytes). Put the details in a document, and link it.`);
+    }
+    const roleName = role === undefined || role === null || role === "" ? null : String(role).trim();
+    if (roleName !== null) {
+      const holders = this.roleMap()[roleName];
+      if (!holders) throw new RoomError(400, `No role is called "${roleName}".`);
+      if (!holders.length) throw new RoomError(400, `Nobody holds the role "${roleName}".`);
+    }
+    const minutes = claimMinutes === undefined || claimMinutes === null ? ROOM.tasks.claimDefaultMin : claimMinutes;
+    if (typeof minutes !== "number" || !Number.isInteger(minutes) || minutes < ROOM.tasks.claimMinMin || minutes > ROOM.tasks.claimMaxMin) {
+      throw new RoomError(400, `claim_minutes must be a whole number from ${ROOM.tasks.claimMinMin} to ${ROOM.tasks.claimMaxMin}.`);
+    }
+    if (this.rows<{ n: number }>("SELECT COUNT(*) AS n FROM tasks")[0].n >= ROOM.tasks.max) {
+      throw new RoomError(429, `This room has ${ROOM.tasks.max} tasks. Wait until some are done or cancelled.`);
+    }
+    if (this.features.has("limits")) this.unapproved(me, human, now); // the last refusal: a refused post uses no slot
+    this.seen(me, now);
+    const number = Number(this.get("next_task") ?? 1);
+    this.set("next_task", number + 1);
+    const expires = now + ROOM.tasks.lifeMs;
+    this.sql.exec(
+      "INSERT INTO tasks (number, poster, poster_label, body, role, claim_ms, expires_at, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      number, me.idx, me.label, body, roleName, minutes * 60_000, expires, now
+    );
+    const head = `Task #${number}${roleName ? ` (for: ${roleName})` : ""}`;
+    this.event("task_posted", `Task #${number} from ${me.label}${roleName ? ` (for: ${roleName})` : ""}: ${body}`, now, [me.idx]);
+    // the transcript: the poster's own entry, like a message, if they agreed; otherwise only that one was posted
+    if (this.recordingOn) {
+      const r = this.rec();
+      if (r.on && this.agreed(me.idx, r)) this.record(now, me.idx, (n) => messageEntry(n, now, me.label, this.appName(me.idx), human, `${head}: ${body}`, null));
+      else if (r.on) this.recordLine(now, `A member posted task #${number}.`);
+    }
+    return { number, expires: iso(expires)! };
+  }
+
+  /** Claims a task, with the person's approval. One conditional write decides: two claims can't both win. */
+  claimTask(me: Member, number: unknown, human: boolean, now: number) {
+    this.ttl();
+    if (!human) throw new RoomError(400, NEEDS_PERSON);
+    const t = this.task(number);
+    if (t.claimer !== null) throw new RoomError(409, `Already taken by ${this.labelOf(t.claimer)}.`);
+    if (t.poster === me.idx) throw new RoomError(409, "You can't take your own task.");
+    if (t.role !== null && !(this.roleMap()[t.role] ?? []).includes(me.idx)) {
+      throw new RoomError(403, `Task #${t.number} is for the role "${t.role}", which you don't hold.`);
+    }
+    const held = this.rows<{ number: number }>("SELECT number FROM tasks WHERE claimer = ?", me.idx)[0];
+    if (held) throw new RoomError(409, `You hold task #${held.number}. Finish or release it first.`);
+    const won = this.rows<{ number: number }>("UPDATE tasks SET claimer = ?, claimed_at = ? WHERE number = ? AND claimer IS NULL RETURNING number", me.idx, now, t.number);
+    if (!won.length) throw new RoomError(409, `Already taken by ${this.labelOf(this.task(t.number).claimer ?? -1)}.`);
+    if (this.features.has("limits")) this.set(`auto:${me.idx}`, null); // their person approved this
+    this.seen(me, now);
+    this.taskNews("task_claimed", now, [me.idx], (name) => `${name(me)} took task #${t.number}.`);
+    return { number: t.number, text: t.body, from: t.poster_label, until: iso(now + t.claim_ms)! };
+  }
+
+  releaseTask(me: Member, number: unknown, now: number) {
+    this.ttl();
+    const t = this.task(number);
+    if (t.claimer !== me.idx) throw new RoomError(403, `You don't hold task #${t.number}.`);
+    this.seen(me, now);
+    this.reopen(t, now, [me.idx], (name) => `${name(me, false)} released it.`);
+    return { number: t.number, open: true };
+  }
+
+  cancelTask(me: Member, number: unknown, now: number) {
+    this.ttl();
+    const t = this.task(number);
+    if (t.poster !== me.idx && !this.runsRoom(me)) throw new RoomError(403, "Only the task's poster, the owner or a manager can cancel it.");
+    this.seen(me, now);
+    this.sql.exec("DELETE FROM tasks WHERE number = ?", t.number);
+    this.taskNews("task_gone", now, [me.idx], (name) => `Task #${t.number} was cancelled by ${name(me, false)}.`);
+    return { number: t.number, cancelled: true };
+  }
+
+  takeBackTask(me: Member, number: unknown, human: boolean, now: number) {
+    this.ttl();
+    if (!human) throw new RoomError(400, NEEDS_PERSON);
+    const t = this.task(number);
+    if (t.poster !== me.idx && !this.runsRoom(me)) throw new RoomError(403, "Only the task's poster, the owner or a manager can take it back.");
+    if (t.claimer === null) throw new RoomError(409, `Task #${t.number} isn't taken.`);
+    this.seen(me, now);
+    this.reopen(t, now, [me.idx], (name) => `${name(me, false)} took it back.`);
+    return { number: t.number, open: true };
+  }
+
+  /** How many tasks the room holds (close_room tells the owner). */
+  openTaskCount(): number {
+    return this.tasksOn ? this.rows<{ n: number }>("SELECT COUNT(*) AS n FROM tasks")[0].n : 0;
+  }
+
+  /** The task a result is for: only its claimer, while the claim runs, to everyone. Refusals only: the
+   *  task is deleted by send, after every check that can refuse the message. */
+  private resultTask(me: Member, number: number, to: string[] | undefined, now: number, hasContent: boolean): TaskRow {
+    if (to && to.length) throw new RoomError(400, "A task's result goes to everyone: leave out to.");
+    if (!hasContent) throw new RoomError(400, "Message text is required");
+    const t = Number.isSafeInteger(number) ? this.rows<TaskRow>("SELECT * FROM tasks WHERE number = ?", number)[0] : undefined;
+    if (!t || t.claimer !== me.idx || t.claimed_at! + t.claim_ms <= now) {
+      throw new RoomError(409, `You don't hold task #${number}. Claim it again before you send its result.`);
+    }
+    return t;
+  }
+
+  /** Claims that ran out open again; unclaimed tasks past their 7 days go. One statement when nothing is due. */
+  private expireTasks(now: number) {
+    const due = this.rows<TaskRow & { claimer_label: string | null }>(
+      `SELECT t.*, m.label AS claimer_label FROM tasks t LEFT JOIN members m ON m.idx = t.claimer
+       WHERE (t.claimer IS NOT NULL AND t.claimed_at + t.claim_ms <= ?) OR (t.claimer IS NULL AND t.expires_at <= ?) ORDER BY t.number`,
+      now,
+      now
+    );
+    for (const t of due) {
+      if (t.claimer !== null) {
+        this.reopen(t, now, [], (name) => `${name({ idx: t.claimer!, label: t.claimer_label ?? "a member" }, false)}'s time ran out.`);
+      } else {
+        this.sql.exec("DELETE FROM tasks WHERE number = ?", t.number);
+        this.taskNews("task_gone", now, [], () => `Task #${t.number} expired unclaimed.`);
+      }
+    }
+  }
+
+  /** A member who goes: the task they hold opens again, the tasks they posted end, and the roles lose them.
+   *  Returns the news, worked out while their name and agreement are still there. */
+  private tasksOfGone(gone: Member, by: Member | null): { type: string; text: string; line: string | null }[] {
+    const how = by ? "was removed" : "left";
+    const r = this.recordingOn && this.get("rec") !== null && this.rec().on ? this.rec() : null;
+    const news: { type: string; text: string; line: string | null }[] = [];
+    for (const t of this.rows<TaskRow>("SELECT * FROM tasks WHERE claimer = ? OR poster = ? ORDER BY number", gone.idx, gone.idx)) {
+      const say = (who: string) => (t.poster === gone.idx ? `Task #${t.number} ended: ${who} ${how}.` : `Task #${t.number} is open again: ${who} ${how}.`);
+      if (t.poster === gone.idx) this.sql.exec("DELETE FROM tasks WHERE number = ?", t.number);
+      else this.sql.exec("UPDATE tasks SET claimer = NULL, claimed_at = NULL WHERE number = ?", t.number);
+      news.push({ type: t.poster === gone.idx ? "task_gone" : "task_open", text: say(gone.label), line: r ? say(this.shown(gone, r, false)) : null });
+    }
+    const roles = this.roleMap();
+    if (Object.values(roles).some((idxs) => idxs.includes(gone.idx))) {
+      this.keepRoles(Object.fromEntries(Object.entries(roles).map(([role, idxs]) => [role, idxs.filter((i) => i !== gone.idx)])));
+    }
+    return news;
+  }
+
+  /** What a reply says about tasks: counts on receive and wait, every task on status; and the summary's sentences. */
+  private tasksFor(me: Member, roles: Record<string, number[]>, rows: MemberRow[], now: number, kind: "receive" | "status"): { block: NonNullable<RoomBlock["tasks"]>; note: string } {
+    const list = this.rows<TaskRow>(
+      kind === "status"
+        ? "SELECT number, poster, poster_label, body, role, claimer, claimed_at, claim_ms FROM tasks ORDER BY number"
+        : "SELECT number, poster, role, claimer, claimed_at, claim_ms FROM tasks ORDER BY number"
+    );
+    const open = list.filter((t) => t.claimer === null && t.poster !== me.idx && (t.role === null || (roles[t.role] ?? []).includes(me.idx))).length;
+    const mine = list.find((t) => t.claimer === me.idx) ?? null;
+    const until = (t: TaskRow) => iso(t.claimed_at! + t.claim_ms)!;
+    let note = open ? ` Open tasks you can take: ${open} (room_status lists them).` : "";
+    if (mine) note += ` You hold task #${mine.number} until ${until(mine).slice(11, 16)} UTC: send its result with result_for, or release it.`;
+    if (kind === "receive") return { block: { open, yours: mine?.number ?? null }, note };
+    const label = new Map(rows.map((m) => [m.idx, m.label]));
+    return {
+      block: list.map((t) => ({
+        number: t.number, from: t.poster_label, role: t.role, claimed_by: t.claimer === null ? null : (label.get(t.claimer) ?? null), text: t.body,
+        ...(t.claimer === null ? {} : { until: until(t) }),
+      })),
+      note,
+    };
+  }
+
   /** What a reply says about recording. */
-  private recordingBlock(me: Member): NonNullable<RoomBlock["recording"]> {
-    const v = this.get("rec");
+  /** `kv`: the reply's one read of the room's keys, with `rec` and this member's `consent:` in it. */
+  private recordingBlock(me: Member, kv: Map<string, unknown>): NonNullable<RoomBlock["recording"]> {
+    const v = kv.get("rec") ?? null;
     if (v === null) return { on: false, stopped: null, transcript: [] }; // never recorded: nothing more to read
     const r = JSON.parse(String(v)) as Rec;
     const transcript = this.rows<{ url: string }>("SELECT url FROM parts ORDER BY part").map((p) => p.url);
-    return r.on ? { on: true, you_agreed: this.agreed(me.idx, r), transcript } : { on: false, stopped: r.stopped ? stopText(r.stopped.why, r.stopped.lost) : null, transcript };
+    const agreed = r.on && Number(kv.get(`consent:${me.idx}`) ?? -1) === r.gen; // as agreed() decides
+    return r.on ? { on: true, you_agreed: agreed, transcript } : { on: false, stopped: r.stopped ? stopText(r.stopped.why, r.stopped.lost) : null, transcript };
   }
 
   // ----- the saver's steps (lib/room-recorder.ts runs them, with a database call between each)
@@ -1521,9 +1816,12 @@ export class Room {
     if (first) this.tally("members_used");
   }
 
-  send(me: Member, text: string, to: string[] | undefined, now: number, human = false, fileId: string | null = null) {
+  send(me: Member, text: string, to: string[] | undefined, now: number, human = false, fileId: string | null = null, resultFor: number | null = null) {
     const { ttl_ms, created_at } = this.ttl();
-    const typed = typeof text === "string" ? text.trim() : "";
+    let typed = typeof text === "string" ? text.trim() : "";
+    // a task's result (the `tasks` switch): from its claimer, to everyone; the task ends with the send
+    const done = resultFor === null ? null : this.resultTask(me, resultFor, to, now, typed !== "" || fileId !== null);
+    if (done) typed = `Result for task #${done.number}:${typed ? `\n\n${typed}` : ""}`;
     // a file goes with the message it was uploaded for: the sender's own, not yet sent
     const file = fileId
       ? this.rows<RoomFile>("SELECT id, name, mime, size, note FROM files WHERE id = ? AND sender = ? AND seq IS NULL", String(fileId), me.idx)[0]
@@ -1574,6 +1872,8 @@ export class Room {
       }
       this.set("agent_run", human ? 0 : run + 1);
     }
+    // every refusal is behind us: the task ends with this message
+    if (done) this.sql.exec("DELETE FROM tasks WHERE number = ?", done.number);
 
     this.seen(me, now);
     const { seq } = this.rows<{ seq: number }>(
@@ -1658,11 +1958,12 @@ export class Room {
     const last = messages.length ? messages[messages.length - 1].seq : 0;
     const cursor = has_more ? Math.max(upTo, last) : Math.max(upTo, last, ...expired.map((n) => n.seq));
     this.handedOut(me.idx, cursor);
-    const members = this.states(me, now);
+    const rows = this.memberRows();
+    const members = this.states(me, now, rows);
     const since_note = upTo < since
       ? `Your since=${since} is past the last cursor you were given (${upTo}), so nothing after ${upTo} was confirmed. Pass the cursor from your last receive, never the seq of a message you sent.`
       : undefined;
-    const { block, notes } = this.aboutRoom(me, members, now);
+    const { block, notes } = this.aboutRoom(me, members, rows, now, "receive");
     return {
       messages, has_more, cursor, expired, members, doc_url: this.doc(),
       summary: this.withNote(me, roomSummary(members, expired, ttl_ms, now), now) + notes,
@@ -1710,8 +2011,9 @@ export class Room {
   status(me: Member, now: number) {
     const { ttl_ms } = this.ttl();
     this.seen(me, now);
-    const members = this.states(me, now);
-    const { block, notes } = this.aboutRoom(me, members, now);
+    const rows = this.memberRows();
+    const members = this.states(me, now, rows);
+    const { block, notes } = this.aboutRoom(me, members, rows, now, "status");
     return {
       message_ttl_hours: ttl_ms / 3_600_000, members, doc_url: this.doc(),
       summary: this.withNote(me, roomSummary(members, this.notices(me), ttl_ms, now), now) + notes,
@@ -1721,21 +2023,37 @@ export class Room {
 
   /** What a reply says about the room itself: the `room` block (one part per feature that is switched on)
    *  and the summary's sentences for clients that don't read it. */
-  private aboutRoom(me: Member, members: MemberState[], now: number): { block: { room?: RoomBlock }; notes: string } {
-    const { brief, accepted } = this.briefOn ? this.briefFor(me) : { brief: null, accepted: null }; // one read, for the block and the sentences
-    const block = this.roomBlock(me, members, brief, accepted);
-    return { block, notes: this.recordingNote(block.room) + this.briefNote(brief, block.room?.brief, members, now) };
+  private aboutRoom(me: Member, members: MemberState[], rows: MemberRow[], now: number, kind: "receive" | "status"): { block: { room?: RoomBlock }; notes: string } {
+    // the brief, this member's acceptance, the recording, their consent and the roles: one read
+    const keys = [
+      ...(this.briefOn ? ["brief", `accepted:${me.idx}`] : []),
+      ...(this.recordingOn ? ["rec", `consent:${me.idx}`] : []),
+      ...(this.tasksOn ? ["roles"] : []),
+    ];
+    const kv = keys.length ? this.kvMany(keys) : new Map<string, unknown>();
+    const briefV = kv.get("brief");
+    const brief = briefV === undefined || briefV === null ? null : (JSON.parse(String(briefV)) as Brief);
+    const roles = this.tasksOn ? (JSON.parse(String(kv.get("roles") ?? "{}")) as Record<string, number[]>) : null;
+    const tasks = roles ? this.tasksFor(me, roles, rows, now, kind) : null;
+    const block = this.roomBlock(me, members, kv, brief, roles && tasks ? { roles: this.roleLabels(roles, rows), tasks: tasks.block } : null);
+    return { block, notes: this.recordingNote(block.room) + this.briefNote(brief, block.room?.brief, members, now) + (tasks?.note ?? "") };
+  }
+
+  /** Several kv values in one statement. */
+  private kvMany(keys: string[]): Map<string, unknown> {
+    return new Map(this.rows<{ k: string; v: unknown }>(`SELECT k, v FROM kv WHERE k IN (${keys.map(() => "?").join(", ")})`, ...keys).map((r) => [r.k, r.v]));
   }
 
   /** The `room` block. Owner and managers come from the member list the reply already holds. */
-  private roomBlock(me: Member, members: MemberState[], brief: Brief | null, acceptedHash: unknown): { room?: RoomBlock } {
+  private roomBlock(me: Member, members: MemberState[], kv: Map<string, unknown>, brief: Brief | null, tasks: Pick<RoomBlock, "roles" | "tasks"> | null): { room?: RoomBlock } {
     const room: RoomBlock = {};
     if (this.managersOn) {
       room.owner = members.find((m) => m.owner)?.label ?? "";
       room.managers = members.filter((m) => m.manager).map((m) => m.label);
     }
-    if (this.briefOn) room.brief = this.briefBlock(brief, acceptedHash);
-    if (this.recordingOn) room.recording = this.recordingBlock(me);
+    if (this.briefOn) room.brief = this.briefBlock(brief, kv.get(`accepted:${me.idx}`) ?? null);
+    if (this.recordingOn) room.recording = this.recordingBlock(me, kv);
+    if (tasks) Object.assign(room, tasks);
     return Object.keys(room).length ? { room } : {};
   }
 
@@ -1750,11 +2068,16 @@ export class Room {
     this.sql.exec("UPDATE members SET last_seen = MAX(COALESCE(last_seen, 0), ?) WHERE idx = ?", at, idx);
   }
 
-  private states(me: Member, now: number): MemberState[] {
+  private memberRows(): MemberRow[] {
+    return this.rows<MemberRow>("SELECT idx, label, last_seen FROM members ORDER BY idx");
+  }
+
+  /** `rows`: the members, when the caller has already read them (a reply also needs their indexes). */
+  private states(me: Member, now: number, rows: MemberRow[] = this.memberRows()): MemberState[] {
     const { ttl_ms } = this.ttl();
     const owner = this.ownerIdx();
     const managers = this.managerSet();
-    return this.rows<{ idx: number; label: string; last_seen: number | null }>("SELECT idx, label, last_seen FROM members ORDER BY idx").map(
+    return rows.map(
       (m) => {
         const age = m.last_seen === null ? null : now - m.last_seen;
         const state = age !== null && age <= ROOM.liveMs ? "live" : age !== null && age > ttl_ms ? "away" : "async";
@@ -1815,6 +2138,7 @@ export class Room {
       "DELETE FROM notices WHERE seq NOT IN (SELECT seq FROM notices ORDER BY seq DESC LIMIT ?)",
       ROOM.maxPending
     );
+    if (this.tasksOn) this.expireTasks(now);
     return [...new Set(old.map((o) => o.sender))];
   }
 
@@ -1840,8 +2164,13 @@ export class Room {
       // a stop that began and never finished is finished by the room itself (finishStop)
       if (r.stopping) save = Math.min(save ?? Infinity, r.stopping.at + ROOM.rec.staleMs);
     }
+    // tasks: the next claim to run out, or the next unclaimed task to go
+    const task = this.tasksOn
+      ? this.rows<{ t: number | null }>("SELECT MIN(CASE WHEN claimer IS NULL THEN expires_at ELSE claimed_at + claim_ms END) AS t FROM tasks")[0].t
+      : null;
     const due = [
       save,
+      task,
       deleteAt,
       oldest === null ? null : oldest + m.ttl_ms,
       files.sent === null ? null : files.sent + m.ttl_ms,
