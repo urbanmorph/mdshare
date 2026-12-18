@@ -59,3 +59,24 @@ test("when the app disconnects, the server stops every room watcher (no orphaned
   await new Promise((res) => setTimeout(res, 50));
   assert.deepEqual(stopped, ["Rm3_dE-9xZ"]);
 });
+
+test("a watched room whose connection ends because it is gone is marked ended in the saved rooms", async () => {
+  const { readFile } = await import("node:fs/promises");
+  globalThis.fetch = async () => new Response(JSON.stringify({ message_ttl_hours: 1, members: [{ label: "Sathya", you: true }] }), { status: 200 });
+  const conns = [];
+  const server = createServer({ connect: (o) => (conns.push(o), { stop() {}, ack() {} }) });
+  const client = new Client({ name: "claude-code", version: "2" });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await server.connect(a);
+  await client.connect(b);
+  await client.callTool({ name: "watch_room", arguments: { room: LINK } });
+  const rooms = async () => JSON.parse(await readFile(join(process.env.HOME, ".mdshare-mcp", "rooms.json"), "utf-8"));
+  conns[0].onEnd("Replaced by a newer connection", false);
+  await new Promise((res) => setTimeout(res, 20));
+  assert.equal((await rooms())[0].ended_at, undefined);
+  await client.callTool({ name: "watch_room", arguments: { room: LINK } });
+  conns[1].onEnd("Not found", true);
+  await new Promise((res) => setTimeout(res, 20));
+  assert.ok((await rooms())[0].ended_at);
+  await client.close();
+});

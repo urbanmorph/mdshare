@@ -92,6 +92,25 @@ test("reconnects after a dropped connection, confirming from where it got to; st
   assert.equal(made.length, 2, "no reconnect once replaced (two listeners would knock each other off)");
 });
 
+test("the end says whether the room is gone: closed, removed or unknown are; replaced or a protocol error are not", async () => {
+  for (const [code, gone] of [[4000, true], [4003, true], [4004, true], [4009, false], [1008, false]]) {
+    const { FakeWS, made } = fakeSockets();
+    const ended = [];
+    connectRoom({ base: "https://mdshare.live", id: ROOM, key: KEY, WebSocketImpl: FakeWS, onMessage() {}, onEnd: (w, g) => ended.push(g) });
+    await tick();
+    made[0].close(code, "x");
+    assert.deepEqual(ended, [gone], `close ${code}`);
+  }
+  // polling: the room's "not found" is gone too
+  const ended = [];
+  connectRoom({
+    base: "https://mdshare.live", id: ROOM, key: KEY, WebSocketImpl: null, onMessage() {}, onEnd: (w, g) => ended.push(g),
+    receive: async () => { throw new Error("That link doesn't open a room any more: closed."); },
+  });
+  await tick();
+  assert.deepEqual(ended, [true]);
+});
+
 test("without WebSocket (Node before 22) it asks the room instead", async () => {
   const paths = [];
   const got = [];

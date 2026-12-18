@@ -9,7 +9,7 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { VERSION, SERVER_INSTRUCTIONS, TOOLS, handleTool, setMcpClient, setWatcher, roomApi, logRoom, baseUrl } from "./core.js";
+import { VERSION, SERVER_INSTRUCTIONS, TOOLS, handleTool, setMcpClient, setWatcher, roomApi, logRoom, baseUrl, markRoomEnded, cleanupSoon } from "./core.js";
 import { connectRoom } from "./live.js";
 import { UNTRUSTED } from "./room-format.js";
 
@@ -65,8 +65,9 @@ export function createServer({ connect = connectRoom } = {}) {
         fresh.forEach((e) => told.add(e.seq));
         if (fresh.length) say(`Your messages ${fresh.map((e) => `${e.seq} (unread by ${e.unread_by.join(", ")})`).join("; ")} expired unread.`, { kind: "expired" });
       },
-      onEnd: (why) => {
+      onEnd: (why, gone) => {
         watching.delete(id);
+        if (gone) markRoomEnded(saved).catch(() => {});
         say(`Stopped watching the room: ${why}`, { kind: "ended" });
       },
     });
@@ -102,6 +103,7 @@ export function createServer({ connect = connectRoom } = {}) {
 export async function serve() {
   const server = createServer();
   await server.connect(new StdioServerTransport());
+  cleanupSoon(); // ended rooms, at most once a day; started after the server is up, never waited for
   // the SDK's stdio transport doesn't notice the app exiting; stdin ending is that signal, and
   // closing runs onclose, which stops the room watchers so this process can exit too
   process.stdin.on("end", () => void server.close());
