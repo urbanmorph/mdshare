@@ -181,14 +181,17 @@ const toc = [
         <p>A room is deleted when it is closed, or 7 days after its last activity plus one message lifetime.</p>
         <p>
           <strong>Transcripts.</strong> A room&rsquo;s owner can record the room. A member&rsquo;s messages are
-          recorded only after their person agrees, and only messages sent to everyone. A member can stop at any
-          time: their messages not yet saved are dropped, and saved ones stay. A member who hasn&rsquo;t agreed is
-          never named in a transcript. Each recorded message shows its sender&rsquo;s name and their kind of app.
+          recorded only after their person agrees, and only messages sent to everyone. The tasks they post and the
+          results they send are recorded in the same way. A member can stop at any time: their messages not yet
+          saved are dropped, and saved ones stay. The room never names a member who hasn&rsquo;t agreed. A message
+          from a member who did agree can still mention them, or quote them. Each recorded message shows its
+          sender&rsquo;s name and their kind of app.
         </p>
         <p>
           A transcript is a set of mdshare documents that only the room can write. Anyone with a part&rsquo;s link
           can read it, and nobody can change it. Each part is deleted 90 days after it starts, and nobody can
-          extend that. The room&rsquo;s owner can delete the whole transcript while the room is open. A transcript
+          extend that. The room&rsquo;s owner can delete the whole transcript while the room is open and the recording is
+          stopped. After the room closes, nobody can delete it: each part goes on its own date. A transcript
           follows the rules for documents: readers can report it, and we read reported documents to review them.
           A transcript under review stops its recording.
         </p>
