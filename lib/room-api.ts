@@ -3,7 +3,7 @@
 // applies the per-member limits and runs the room call. Kept out of the Durable Object class so
 // it runs under node --test; what only the Durable Object can do (sockets, deleting its storage)
 // is passed in as `effects`.
-import { Room, RoomError, CLIENTS, parseDocLink, roomInvite, roomUrl, type Client, type Member } from "./room.ts";
+import { Room, RoomError, CLIENTS, parseDocLink, roomInvite, roomUrl, type BriefRead, type Client, type Member } from "./room.ts";
 import { hashToken } from "./tokens.ts";
 import { checkRateLimit, rateLimitResponse } from "./rate-limit.ts";
 import { checkFile } from "./room-files.ts";
@@ -36,6 +36,10 @@ export type Effects = {
   closed(): Promise<void>;
   /** Does this share link open a live document? An error to show, or null. (D1, so the Durable Object supplies it.) */
   checkDoc?(url: string): Promise<string | null>;
+  /** May this link be the room's brief (lib/room-doc.ts briefLink)? Its ids, or why not. (D1) */
+  briefLink?(url: unknown): Promise<{ url: string; doc_id: string; link_id: string } | { error: string }>;
+  /** The brief's state now (lib/room-doc.ts briefState): no content. (D1) */
+  briefState?(docId: string, linkId: string): Promise<BriefRead>;
   /**
    * Resolves when a message is delivered to this member, or after ms, with how long it waited; or with
    * null when the room was closed or the member removed meanwhile. (Durable Object only.)
@@ -89,7 +93,7 @@ export async function roomRequest(room: Room, roomId: string, request: Request, 
     }
     if (!(action in LIMITS) || METHOD[action as Action] !== request.method) return notFound();
     // the member route exists only once a feature that uses it is switched on (lib/room-features.ts)
-    if (action === "member" && !room.features.has("managers") && !room.features.has("recording")) return notFound();
+    if (action === "member" && !["managers", "recording", "brief"].some((f) => room.features.has(f as "brief"))) return notFound();
 
     // Read the body before the member is looked up: reading is a wait, other requests run during it,
     // and a member found before it may have been removed by the time it ends. From the lookup below
@@ -152,7 +156,10 @@ export async function roomRequest(room: Room, roomId: string, request: Request, 
       push(room, effects, sent.seq);
       return json(sent, 201);
     }
-    if (action === "member") return member(room, me, b, now, effects);
+    if (action === "member") {
+      // only accepting the brief waits (on its hash now); every other member action runs with nothing waited
+      return room.features.has("brief") && b.action === "accept_brief" ? await acceptBrief(room, me, b, now, effects) : member(room, me, b, now, effects);
+    }
     return await manage(room, me, b, now, effects);
   } catch (err) {
     if (err instanceof RoomError) {
@@ -233,7 +240,36 @@ function member(room: Room, me: Member, b: Record<string, unknown>, now: number,
     push(room, effects);
     return json(done);
   }
-  return json({ error: oneOf([...(managers ? ["leave"] : []), ...(recording ? ["agree_recording", "withdraw_recording"] : [])]) }, 400);
+  return json({ error: oneOf([...(managers ? ["leave"] : []), ...(recording ? ["agree_recording", "withdraw_recording"] : []), ...(room.features.has("brief") ? ["accept_brief"] : [])]) }, 400);
+}
+
+/** The error's kind only: a message could carry a document's text or a key. */
+const failed = (what: string, err: unknown) => console.error(`room ${what} failed`, { error: err instanceof Error ? err.name : typeof err });
+
+/**
+ * accept_brief (the `brief` switch): this member's person accepted the brief with this hash. It needs
+ * the brief's hash as it is now, so it reads it first. That read goes through briefChecked like the
+ * check after a call, so the stored hash is the live one and the next reply says accepted.
+ */
+async function acceptBrief(room: Room, me: Member, b: Record<string, unknown>, now: number, effects: Effects): Promise<Response> {
+  const hash = b.hash;
+  if (typeof hash !== "string" || !hash) return json({ error: "Pass the brief's content_hash (from read_document) as hash." }, 400);
+  const human = b.human === true;
+  const at = room.briefAcceptStart(human, now); // the person's approval and a brief: refused before any read
+  let read: BriefRead;
+  try {
+    if (!effects.briefState) throw new Error("no database");
+    read = await effects.briefState(at.doc_id, at.link_id);
+  } catch (err) {
+    failed("brief read", err);
+    if (room.exists()) room.briefCheckFailed(at, now);
+    return json({ error: "Couldn't read the brief just now. Try again." }, 503);
+  }
+  // other requests ran during the read (a close, a removal, a new brief): look again
+  if (!room.stillHas(me)) return notFound();
+  room.briefChecked(read, at.doc_id, at.link_id, now);
+  push(room, effects);
+  return json(room.acceptBrief(me, hash, human, now));
 }
 
 /** One last save before a stop or a close: it waits for the saver, but never long. */
@@ -309,7 +345,41 @@ function manageActions(room: Room): string {
     "add_member", "remove_member", "close_room", "set_doc",
     ...(room.features.has("managers") ? ["add_manager", "remove_manager", "transfer_owner"] : []),
     ...(room.features.has("recording") ? ["start_recording", "stop_recording", "delete_recording"] : []),
+    ...(room.features.has("brief") ? ["set_brief"] : []),
   ]);
+}
+
+/**
+ * set_brief (the `brief` switch): the owner or a manager gives the room a brief, a comment or view link
+ * to a document of at most 20 KB; an empty brief_url clears it. The role is checked before the lookup,
+ * so nobody else can make the room query the database; after the lookup the member is looked up again,
+ * and setBrief checks the role again.
+ */
+async function setBrief(room: Room, me: Member, b: Record<string, unknown>, now: number, effects: Effects): Promise<Response> {
+  room.requireCreator(me);
+  if (b.brief_url === null || b.brief_url === "") {
+    const done = room.setBrief(me, null, now);
+    push(room, effects);
+    return json(done);
+  }
+  let found: Awaited<ReturnType<NonNullable<Effects["briefLink"]>>>;
+  let read: BriefRead;
+  try {
+    if (!effects.briefLink || !effects.briefState) throw new Error("no database");
+    found = await effects.briefLink(b.brief_url);
+    if ("error" in found) return json({ error: found.error }, 400);
+    read = await effects.briefState(found.doc_id, found.link_id);
+  } catch (err) {
+    failed("brief lookup", err);
+    return json({ error: "Couldn't check that link just now. Try again." }, 503);
+  }
+  if (read.state === "too_large") return json({ error: "That document is over 20 KB. A brief is at most 20 KB (about 4 pages): keep decisions and notes in the room's document." }, 400);
+  if (read.state === "gone") return json({ error: `That document can't be the brief: ${read.why ?? "it can't be read"}.` }, 400);
+  // other requests ran while we waited (a close_room may have wiped the room, the caller may be gone): look again
+  if (!room.stillHas(me)) return notFound();
+  const done = room.setBrief(me, { ...found, ...read }, now);
+  push(room, effects);
+  return json(done);
 }
 
 /** Host actions (R6, R9). A new member's key is made by the public route; only its hash arrives here. */
@@ -318,6 +388,7 @@ async function manage(room: Room, me: Member, b: Record<string, unknown>, now: n
   if (owners) return owners;
   // only a recording action waits here: every other action still runs with nothing waited since the member lookup
   if (room.features.has("recording") && RECORDING_ACTIONS.has(b.action)) return manageRecording(room, me, b, now, effects);
+  if (room.features.has("brief") && b.action === "set_brief") return setBrief(room, me, b, now, effects);
   switch (b.action) {
     case "add_member": {
       if (typeof b.key !== "string" || !b.key.startsWith("mbr_")) return json({ error: "Missing key" }, 500);

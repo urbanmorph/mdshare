@@ -98,6 +98,7 @@ function manageBody(text: string): string {
     action: b.action,
     label: b.label,
     doc_url: b.doc_url,
+    brief_url: b.brief_url,
     human: b.human,
     ...(b.action === "add_member" ? { key: generateMemberKey() } : {}),
   });
@@ -109,6 +110,7 @@ function memberBody(text: string): string {
   if (!b) return "null";
   return JSON.stringify({
     action: b.action,
+    hash: b.hash,
     human: b.human,
   });
 }
