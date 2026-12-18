@@ -4,7 +4,7 @@
 // room unused here for 30 days gets one status call, at most once a day. Each test counts the calls.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, readFile, access, utimes } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, readFile, access, utimes, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cleanupRooms, cleanupSoon, handleTool, markRoomEnded } from "../src/core.js";
@@ -154,16 +154,34 @@ test("unused for 31 days: one status call each; alive is kept unmarked, gone is 
   assert.ok(await exists(logOf("Gone000001")), "kept for 90 more days");
 });
 
+test("a room kept alive only by our own check is asked once, then again 30 days later: 2 calls in 31 days, not 31", async () => {
+  // a status call counts this member as seen, which keeps the room alive on the server; asking every
+  // day would keep a room nobody uses alive for ever (and show the member present every day)
+  await save([{ id: "Alive00001", label: "Me", url: link("Alive00001", "a"), joined_at: ago(60) }], { logDaysAgo: { Alive00001: 31 } });
+  for (let day = 0; day <= 30; day++) await cleanupRooms(NOW + day * DAY);
+  assert.equal(statusCalls(), 2);
+  const [r] = await saved();
+  assert.equal(r.checked_at, new Date(NOW + 30 * DAY).toISOString());
+  assert.equal(r.ended_at, undefined);
+  await cleanupRooms(NOW + 31 * DAY);
+  assert.equal(statusCalls(), 2, "not the day after the second check either");
+});
+
 test("the server can't be reached: nothing is marked", async () => {
   await save([{ id: "Down000001", label: "Me", url: link("Down000001", "a"), joined_at: ago(45) }]);
   answer.Down000001 = "down";
   await cleanupRooms(NOW);
   assert.equal(statusCalls(), 1);
   assert.equal((await saved())[0].ended_at, undefined);
+  assert.equal((await saved())[0].checked_at, undefined, "no answer: not counted as asked");
+  await cleanupRooms(NOW + DAY);
+  assert.equal(statusCalls(), 2, "so it asks again the next day");
 });
 
 test("a second run within 24 hours does nothing; a day later it runs again", async () => {
-  await save([{ id: "Alive00001", label: "Me", url: link("Alive00001", "a"), joined_at: ago(45) }]);
+  // a room the server didn't answer for: asked again on the next run, so each run shows as a call
+  await save([{ id: "Down000001", label: "Me", url: link("Down000001", "a"), joined_at: ago(45) }]);
+  answer.Down000001 = "down";
   await cleanupRooms(NOW);
   assert.equal(calls.length, 1);
   await cleanupRooms(NOW + DAY - 1);
@@ -210,6 +228,33 @@ test("an unreadable ended_at counts as not ended: kept, and set properly if the 
   const [r] = await saved();
   assert.equal(r.ended_at, new Date(NOW).toISOString());
   assert.equal(calls.length, 1);
+});
+
+test("a closed room's log, with no saved record left, goes 90 days after it last changed; its saved files stay", async () => {
+  // close forgets the room's records at once; its log stayed behind
+  await save([], { logDaysAgo: { Closed0089: 89, Closed0090: 90 } });
+  await writeFile(join(store, "rooms", "Closed0090.brief.md"), "# Brief");
+  await utimes(join(store, "rooms", "Closed0090.brief.md"), new Date(NOW - 90 * DAY), new Date(NOW - 90 * DAY));
+  await mkdir(join(store, "rooms", "Closed0090", "files"), { recursive: true });
+  await writeFile(join(store, "rooms", "Closed0090", "files", "a.csv"), "x");
+  await cleanupRooms(NOW);
+  assert.equal(calls.length, 0);
+  assert.ok(await exists(logOf("Closed0089")));
+  assert.equal(await exists(logOf("Closed0090")), false);
+  assert.equal(await exists(join(store, "rooms", "Closed0090.brief.md")), false);
+  assert.ok(await exists(join(store, "rooms", "Closed0090", "files", "a.csv")));
+});
+
+test("a log whose room still has a saved record is never deleted for its age; other files in rooms/ are left alone", async () => {
+  await save([{ id: "Quiet00001", label: "Me", url: link("Quiet00001", "a"), joined_at: ago(300), ended_at: ago(10) }], { logDaysAgo: { Quiet00001: 200 } });
+  const others = ["notes.txt", "Quiet00001.jsonl.bak", "x.jsonl", "Old0000001.md", ".DS_Store"];
+  for (const name of others) {
+    await writeFile(join(store, "rooms", name), "x");
+    await utimes(join(store, "rooms", name), new Date(NOW - 400 * DAY), new Date(NOW - 400 * DAY));
+  }
+  await cleanupRooms(NOW);
+  assert.ok(await exists(logOf("Quiet00001")), "its record decides, 90 days after the room ended");
+  assert.deepEqual((await readdir(join(store, "rooms"))).sort(), [...others, "Quiet00001.jsonl"].sort());
 });
 
 test("cleanupSoon never waits and never fails, and says nothing that holds a key", async () => {

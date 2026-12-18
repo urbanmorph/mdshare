@@ -1,7 +1,7 @@
 // The mdshare tools as plain functions: the MCP server (server.js) and the command line (cli.js)
 // both call handleTool, so the two modes cannot drift apart.
 
-import { readFile, writeFile, mkdir, chmod, rename, appendFile, rm, stat } from "node:fs/promises";
+import { readFile, writeFile, mkdir, chmod, rename, appendFile, rm, stat, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, basename, extname } from "node:path";
 import { createHash } from "node:crypto";
@@ -289,9 +289,11 @@ async function forgetRoomFiles(id) {
 // ---------- Ended rooms: clean-up (rooms spec, "Local logs: clean-up on start") ----------
 // A saved room is marked ended (ended_at) when one of this member's own calls learns it: a room-level
 // "not found" (roomApi), or the live connection closing because the room is gone. It is never checked
-// every day: a status call counts the member as present to the others, and counts as a call. Only a
-// room unused here for 30 days gets one status call, at most once a day. 90 days after it ended, its
-// saved link, log and brief are deleted.
+// every day: a status call counts the member as present to the others, counts as a call, and keeps the
+// room alive on the server (a quiet room is deleted 14 days at most after anyone was last seen). So a
+// room unused here for 30 days gets one status call, and the next only 30 days after that (checked_at):
+// a room alive only because of our check is gone by then. 90 days after a room ended, its saved link,
+// log and brief are deleted; a log left with no record (close, leave) goes 90 days after it last changed.
 
 const DAY_MS = 86400_000;
 const UNUSED_DAYS = 30;
@@ -318,21 +320,52 @@ export async function markRoomEnded(member, now = Date.now()) {
   });
 }
 
-/** The later of when this member joined and when the room's log here last changed. */
-async function lastUse(r) {
-  const joined = Date.parse(r.joined_at ?? "") || 0;
+/** The latest of when this member joined, when the room's log here last changed, and when the clean-up last
+ *  asked about it. */
+async function lastTouched(r) {
+  const at = (iso) => Date.parse(iso ?? "") || 0;
   const logged = await stat(roomLogPath(r.id)).then((st) => st.mtimeMs, () => 0);
-  return Math.max(joined, logged);
+  return Math.max(at(r.joined_at), at(r.checked_at), logged);
 }
 
+/** Notes that the clean-up asked about this member's room and the server answered. */
+async function markChecked(member, now) {
+  await updateList(roomsPath(), (saved) => {
+    const r = saved.find((x) => sameMember(x, member));
+    if (!r) return null;
+    r.checked_at = new Date(now).toISOString();
+    return saved;
+  });
+}
+
+/** A room's log or brief in rooms/ (never its files folder, never any other name), by room id. */
+const ROOM_FILE = /^([A-Za-z0-9_-]{6,32})\.(?:jsonl|brief\.md)$/;
+
+/** Logs and briefs of rooms with no saved record left (closed, left), 90 days after they last changed. */
+async function forgetOrphanFiles(now) {
+  const dir = join(storeDir(), "rooms");
+  const ids = new Set((await readList(roomsPath())).map((r) => r.id));
+  for (const f of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+    const id = f.isFile() && ROOM_FILE.exec(f.name)?.[1];
+    if (!id || ids.has(id)) continue;
+    const path = join(dir, f.name);
+    const changed = await stat(path).then((st) => st.mtimeMs, () => now);
+    if (now - changed >= KEEP_ENDED_DAYS * DAY_MS) await rm(path, { force: true });
+  }
+}
+
+/** Whether rooms/ holds anything (a log left by a closed room, say). */
+const hasRoomFiles = () => readdir(join(storeDir(), "rooms")).then((names) => names.length > 0, () => false);
+
 /**
- * At most once a day: asks once about each saved room unused here for 30 days (a "not found" marks it
- * ended), then forgets each member's record 90 days after its room ended, and the room's log and brief
- * once no record of it is left. Does nothing, and writes nothing, when no room is saved.
+ * At most once a day: asks once about each saved room unused (and not asked about) here for 30 days (a
+ * "not found" marks it ended), then forgets each member's record 90 days after its room ended, and the
+ * room's log and brief once no record of it is left; then the orphan logs. Does nothing, and writes
+ * nothing, when no room is saved and rooms/ is empty.
  */
 export async function cleanupRooms(now = Date.now()) {
   const saved = await readList(roomsPath());
-  if (!saved.length) return;
+  if (!saved.length && !(await hasRoomFiles())) return;
   // a missing or damaged file counts as never run
   const last = await readFile(cleanupPath(), "utf-8").then((t) => Date.parse(JSON.parse(t).last_run)).catch(() => NaN);
   if (last <= now && now - last < DAY_MS) return;
@@ -340,8 +373,12 @@ export async function cleanupRooms(now = Date.now()) {
 
   for (const r of saved) {
     const key = keyOf(r);
-    if (!key || endedAt(r) !== null || now - (await lastUse(r)) < UNUSED_DAYS * DAY_MS) continue;
-    await roomApi(`/api/rooms/${seg(r.id)}/status?key=${seg(key)}`, {}, now).catch(() => {}); // a "not found" marks it
+    if (!key || endedAt(r) !== null || now - (await lastTouched(r)) < UNUSED_DAYS * DAY_MS) continue;
+    // an answer counts as asked; a "not found" marks it ended (roomApi); no answer: ask again tomorrow
+    await roomApi(`/api/rooms/${seg(r.id)}/status?key=${seg(key)}`, {}, now).then(
+      () => markChecked(r, now),
+      () => {},
+    );
   }
 
   let emptied = [];
@@ -353,6 +390,7 @@ export async function cleanupRooms(now = Date.now()) {
     return rest;
   });
   for (const id of emptied) await forgetRoomFiles(id);
+  await forgetOrphanFiles(now);
 }
 
 /** Starts the clean-up without waiting for it. It never fails and never says anything (nothing with a key). */
