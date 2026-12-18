@@ -1,13 +1,13 @@
 // The mdshare tools as plain functions: the MCP server (server.js) and the command line (cli.js)
 // both call handleTool, so the two modes cannot drift apart.
 
-import { readFile, writeFile, mkdir, chmod, rename, appendFile, rm, stat } from "node:fs/promises";
+import { readFile, writeFile, mkdir, chmod, rename, appendFile, rm, stat, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, basename, extname } from "node:path";
 import { createHash } from "node:crypto";
 import { checkReadPath, checkWritePath } from "./files.js";
 import { daysLeft } from "./expiry.js";
-import { UNTRUSTED, ROOM_PROPS, formatSend, formatReceive, formatStatus, formatManage, updatesHint, listenCommand, ROOM_NOT_FOUND, parseRoomFeatures, manageTool, isSwitchedAction, FEATURE_MISSING, LEAVE_DESCRIPTION, formatLeave, switchedInstructions } from "./room-format.js";
+import { UNTRUSTED, ROOM_PROPS, formatSend, formatReceive, formatStatus, formatManage, updatesHint, listenCommand, ROOM_NOT_FOUND, parseRoomFeatures, manageTool, isSwitchedAction, FEATURE_MISSING, LEAVE_DESCRIPTION, formatLeave, switchedInstructions, withLimits, humanProp } from "./room-format.js";
 
 export const VERSION = "1.8.8";
 // MDSHARE_URL points at another server (a local `npm run dev` for testing); read at call time.
@@ -84,12 +84,12 @@ async function readList(path) {
   }
 }
 
-/** Writes a JSON list file only this user can read (0600), in a directory only they can open (0700).
+/** Writes a JSON file only this user can read (0600), in a directory only they can open (0700).
  *  Written to a temporary file and renamed over, so a crash never leaves half a file. */
-async function writeList(path, list) {
+async function writeJson(path, value) {
   await mkdir(storeDir(), { recursive: true, mode: 0o700 });
   const tmp = `${path}.${process.pid}.tmp`;
-  await writeFile(tmp, JSON.stringify(list, null, 2), { mode: 0o600 });
+  await writeFile(tmp, JSON.stringify(value, null, 2), { mode: 0o600 });
   try {
     await chmod(tmp, 0o600);
   } catch {
@@ -106,7 +106,7 @@ let storeQueue = Promise.resolve();
 function updateList(path, change) {
   const run = storeQueue.then(async () => {
     const next = change(await readList(path));
-    if (next) await writeList(path, next);
+    if (next) await writeJson(path, next);
   });
   storeQueue = run.catch(() => {});
   return run;
@@ -271,6 +271,12 @@ export async function savedRooms() {
     const logBytes = await stat(roomLogPath(id)).then((st) => st.size, () => null);
     out.push({ id, labels: members.map((m) => m.label).filter(Boolean), state, log_bytes: logBytes });
   }
+  // the checks above mark a gone room ended: read the records again for the dates
+  const records = await readList(roomsPath());
+  for (const room of out) {
+    const ends = records.filter((r) => r.id === room.id).map(endedAt);
+    room.ended_at = ends.length && ends.every((t) => t !== null) ? new Date(Math.max(...ends)).toISOString() : null;
+  }
   return out;
 }
 
@@ -278,7 +284,125 @@ export async function savedRooms() {
 export async function forgetRooms(ids) {
   if (!ids.length) return;
   await updateList(roomsPath(), (saved) => (saved.some((r) => ids.includes(r.id)) ? saved.filter((r) => !ids.includes(r.id)) : null));
-  for (const id of ids) await rm(roomLogPath(id), { force: true });
+  for (const id of ids) await forgetRoomFiles(id);
+}
+
+/** A room's log and accepted brief on this machine. Never its saved files (rooms/<id>/files): those are the user's. */
+async function forgetRoomFiles(id) {
+  await rm(roomLogPath(id), { force: true });
+  await rm(join(storeDir(), "rooms", `${id}.brief.md`), { force: true });
+}
+
+// ---------- Ended rooms: clean-up (rooms spec, "Local logs: clean-up on start") ----------
+// A saved room is marked ended (ended_at) when one of this member's own calls learns it: a room-level
+// "not found" (roomApi), or the live connection closing because the room is gone. It is never checked
+// every day: a status call counts the member as present to the others, counts as a call, and keeps the
+// room alive on the server (a quiet room is deleted 14 days at most after anyone was last seen). So a
+// room unused here for 30 days gets one status call, and the next only 30 days after that (checked_at):
+// a room alive only because of our check is gone by then. 90 days after a room ended, its saved link,
+// log and brief are deleted; a log left with no record (close, leave) goes 90 days after it last changed.
+
+const DAY_MS = 86400_000;
+const UNUSED_DAYS = 30;
+const KEEP_ENDED_DAYS = 90;
+const cleanupPath = () => join(storeDir(), "rooms-cleanup.json");
+
+/** When a saved room ended, in ms; null if it hasn't (or its date can't be read). */
+const endedAt = (r) => {
+  const t = Date.parse(r.ended_at ?? "");
+  return Number.isNaN(t) ? null : t;
+};
+
+/** The day a saved room's link and log are deleted here: 90 days after it ended. */
+export const forgetAfter = (endedMs) => new Date(endedMs + KEEP_ENDED_DAYS * DAY_MS);
+
+/** Marks a member's saved room ended (`member`: id and key, or a saved record), unless it already is. */
+export async function markRoomEnded(member, now = Date.now()) {
+  const key = member.key ?? keyOf(member);
+  await updateList(roomsPath(), (saved) => {
+    const r = saved.find((x) => x.id === member.id && keyOf(x) === key);
+    if (!r || endedAt(r) !== null) return null;
+    r.ended_at = new Date(now).toISOString();
+    return saved;
+  });
+}
+
+/** The latest of when this member joined, when the room's log here last changed, and when the clean-up last
+ *  asked about it. */
+async function lastTouched(r) {
+  const at = (iso) => Date.parse(iso ?? "") || 0;
+  const logged = await stat(roomLogPath(r.id)).then((st) => st.mtimeMs, () => 0);
+  return Math.max(at(r.joined_at), at(r.checked_at), logged);
+}
+
+/** Notes that the clean-up asked about this member's room and the server answered. */
+async function markChecked(member, now) {
+  await updateList(roomsPath(), (saved) => {
+    const r = saved.find((x) => sameMember(x, member));
+    if (!r) return null;
+    r.checked_at = new Date(now).toISOString();
+    return saved;
+  });
+}
+
+/** A room's log or brief in rooms/ (never its files folder, never any other name), by room id. */
+const ROOM_FILE = /^([A-Za-z0-9_-]{6,32})\.(?:jsonl|brief\.md)$/;
+
+/** Logs and briefs of rooms with no saved record left (closed, left), 90 days after they last changed. */
+async function forgetOrphanFiles(now) {
+  const dir = join(storeDir(), "rooms");
+  const ids = new Set((await readList(roomsPath())).map((r) => r.id));
+  for (const f of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+    const id = f.isFile() && ROOM_FILE.exec(f.name)?.[1];
+    if (!id || ids.has(id)) continue;
+    const path = join(dir, f.name);
+    const changed = await stat(path).then((st) => st.mtimeMs, () => now);
+    if (now - changed >= KEEP_ENDED_DAYS * DAY_MS) await rm(path, { force: true });
+  }
+}
+
+/** Whether rooms/ holds anything (a log left by a closed room, say). */
+const hasRoomFiles = () => readdir(join(storeDir(), "rooms")).then((names) => names.length > 0, () => false);
+
+/**
+ * At most once a day: asks once about each saved room unused (and not asked about) here for 30 days (a
+ * "not found" marks it ended), then forgets each member's record 90 days after its room ended, and the
+ * room's log and brief once no record of it is left; then the orphan logs. Does nothing, and writes
+ * nothing, when no room is saved and rooms/ is empty.
+ */
+export async function cleanupRooms(now = Date.now()) {
+  const saved = await readList(roomsPath());
+  if (!saved.length && !(await hasRoomFiles())) return;
+  // a missing or damaged file counts as never run
+  const last = await readFile(cleanupPath(), "utf-8").then((t) => Date.parse(JSON.parse(t).last_run)).catch(() => NaN);
+  if (last <= now && now - last < DAY_MS) return;
+  await writeJson(cleanupPath(), { last_run: new Date(now).toISOString() });
+
+  for (const r of saved) {
+    const key = keyOf(r);
+    if (!key || endedAt(r) !== null || now - (await lastTouched(r)) < UNUSED_DAYS * DAY_MS) continue;
+    // an answer counts as asked; a "not found" marks it ended (roomApi); no answer: ask again tomorrow
+    await roomApi(`/api/rooms/${seg(r.id)}/status?key=${seg(key)}`, {}, now).then(
+      () => markChecked(r, now),
+      () => {},
+    );
+  }
+
+  let emptied = [];
+  await updateList(roomsPath(), (list) => {
+    const old = list.filter((r) => endedAt(r) !== null && now - endedAt(r) >= KEEP_ENDED_DAYS * DAY_MS);
+    if (!old.length) return null;
+    const rest = list.filter((r) => !old.includes(r));
+    emptied = [...new Set(old.map((r) => r.id))].filter((id) => !rest.some((r) => r.id === id));
+    return rest;
+  });
+  for (const id of emptied) await forgetRoomFiles(id);
+  await forgetOrphanFiles(now);
+}
+
+/** Starts the clean-up without waiting for it. It never fails and never says anything (nothing with a key). */
+export function cleanupSoon(now = Date.now()) {
+  cleanupRooms(now).catch(() => {});
 }
 
 /** Moves a member's saved log position forward (never back), merged into their current record. */
@@ -317,10 +441,19 @@ const forgetRoom = (id) => updateList(roomsPath(), (saved) => saved.filter((r) =
 /** Drops one member's record of a room (they left it). Another agent on this machine may be a member too, and keeps its own. */
 const forgetMember = (room) => updateList(roomsPath(), (saved) => saved.filter((r) => !(r.id === room.id && keyOf(r) === room.key)));
 
-/** A room API call: the data, or an Error with the server's message (which never holds the key). */
-export async function roomApi(path, init = {}) {
+/** Room calls whose "not found" means this member's link no longer opens the room. A file's "not found"
+ *  means only that the file isn't waiting for them, so it never counts. */
+const ROOM_LEVEL = new Set(["receive", "send", "status", "manage", "upload"]);
+
+/** A room API call: the data, or an Error with the server's message (which never holds the key).
+ *  A room-level "not found" marks the saved room ended (`now`: when, for tests). */
+export async function roomApi(path, init = {}, now = Date.now()) {
   const { status, data } = await callApi(path, { ...init, headers: { ...(init.headers || {}), "x-room-client": mcpClient } });
-  if (status === 404) throw new Error(ROOM_NOT_FOUND);
+  if (status === 404) {
+    const m = /^\/api\/rooms\/([^/?]+)\/([a-z_]+)\?key=([^&]+)/.exec(path);
+    if (m && ROOM_LEVEL.has(m[2])) await markRoomEnded({ id: decodeURIComponent(m[1]), key: decodeURIComponent(m[3]) }, now).catch(() => {});
+    throw new Error(ROOM_NOT_FOUND);
+  }
   if (status < 200 || status >= 300) throw new Error(data?.error || `mdshare answered ${status}`);
   return data;
 }
@@ -822,14 +955,20 @@ export const TOOLS = [
 ];
 
 /** The server's instructions, with what the room features that are on add. None on: exactly SERVER_INSTRUCTIONS. */
-export const serverInstructions = (features = roomFeatures()) => SERVER_INSTRUCTIONS + switchedInstructions(features);
+export const serverInstructions = (features = roomFeatures()) => withLimits(SERVER_INSTRUCTIONS, features) + switchedInstructions(features);
 
 /** The tools as they are with these room features on (roomFeatures()). None on: exactly TOOLS. */
 export function toolsFor(features = roomFeatures()) {
   if (!features.size) return TOOLS;
   const manage = manageTool(features);
   return [
-    ...TOOLS.map((t) => (t.name === "manage_room" ? { ...t, description: manage.description, inputSchema: { ...t.inputSchema, properties: { room: ROOM, ...manage.props } } } : t)),
+    ...TOOLS.map((t) =>
+      t.name === "manage_room"
+        ? { ...t, description: manage.description, inputSchema: { ...t.inputSchema, properties: { room: ROOM, ...manage.props } } }
+        : t.name === "send_message" && features.has("limits")
+          ? { ...t, inputSchema: { ...t.inputSchema, properties: { ...t.inputSchema.properties, human: humanProp(features) } } }
+          : t
+    ),
     ...(features.has("managers")
       ? [{
           name: "leave_room",
@@ -1372,7 +1511,10 @@ export async function handleTool(name, args) {
       const room = await resolveRoom(args.room);
       const body = { action: args.action, label: args.member, doc_url: args.doc_url, human: args.human };
       const { status, data } = await callApi(`/api/rooms/${room.id}/manage?key=${room.key}`, { method: "POST", body: JSON.stringify(body), headers: { "x-room-client": mcpClient } });
-      if (status === 404) throw new Error(ROOM_NOT_FOUND);
+      if (status === 404) {
+        await markRoomEnded(room).catch(() => {}); // called without roomApi, so it marks the room itself
+        throw new Error(ROOM_NOT_FOUND);
+      }
       // a server that hasn't switched the feature on answers a newer action as an unknown one
       if (status === 400 && isSwitchedAction(args.action) && /^The action must be /.test(data?.error ?? "")) throw new Error(FEATURE_MISSING);
       if (status < 200 || status >= 300) throw new Error(data?.error || `mdshare answered ${status}`);

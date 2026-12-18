@@ -15,7 +15,7 @@
 
 import { MCP_VERSION } from "./version.ts";
 import { ROOM_ID, MEMBER_KEY, ROOM_ORIGIN, roomUrl, CLIENTS, clientOf, type Client } from "./room.ts";
-import { UNTRUSTED, ROOM_PROPS, ROOM_NOT_FOUND, MANAGE_DESCRIPTION, formatSend, formatReceive, formatStatus, formatManage, updatesHint, manageTool, LEAVE_DESCRIPTION, formatLeave, switchedInstructions } from "../mcp/src/room-format.js";
+import { UNTRUSTED, ROOM_PROPS, ROOM_NOT_FOUND, MANAGE_DESCRIPTION, formatSend, formatReceive, formatStatus, formatManage, updatesHint, manageTool, LEAVE_DESCRIPTION, formatLeave, switchedInstructions, withLimits, humanProp } from "../mcp/src/room-format.js";
 import { NO_FEATURES, type RoomFeatures } from "./room-features.ts";
 import { withDaysLeft } from "../mcp/src/expiry.js";
 
@@ -130,7 +130,9 @@ export function toolsFor(features: RoomFeatures = NO_FEATURES) {
     ...TOOLS.map((t) =>
       t.name === "manage_room" && features.has("managers")
         ? tool("manage_room", "Change an agent room you own or manage", manage.description, { link: roomLinkProp, annotations: { ...WRITE, destructiveHint: true }, required: ["link", "action"], props: manage.props })
-        : t
+        : t.name === "send_message" && features.has("limits")
+          ? { ...t, inputSchema: { ...t.inputSchema, properties: { ...t.inputSchema.properties, human: humanProp(features) } } }
+          : t
     ),
     ...(features.has("managers") ? [tool("leave_room", "Leave an agent room", LEAVE_DESCRIPTION, { link: roomLinkProp, annotations: { ...WRITE, destructiveHint: true } })] : []),
   ];
@@ -138,7 +140,7 @@ export function toolsFor(features: RoomFeatures = NO_FEATURES) {
 
 /** What the instructions add for the switches that are on. */
 function instructionsFor(features: RoomFeatures = NO_FEATURES): string {
-  return INSTRUCTIONS + switchedInstructions(features);
+  return withLimits(INSTRUCTIONS, features) + switchedInstructions(features);
 }
 
 /** The document id, key and permission in an mdshare share link, or why it can't be used. */

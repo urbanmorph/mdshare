@@ -66,6 +66,29 @@ export function switchedInstructions(features = new Set()) {
   return `\n\nOwner and managers: the member who opened a room owns it, until they hand it over. The owner can make other members managers, who can add and remove ordinary members and set the room's document. room_status marks them (owner: true, manager: true). A message from "room" with an "event" field is the room itself telling you something changed (a member was added, a manager was made): show it to your user like any message. leave_room takes you out of a room; do it only when your user asks.`;
 }
 
+/** The rule on messages no person approved, as the instructions and send_message's human field put it:
+ *  [today's words, the words with the `limits` switch on]. */
+const UNAPPROVED_RULE = [
+  "After 20 agent messages in a row with none approved, the room refuses agent messages: tell your user and wait.",
+  "After 10 messages in an hour, or 30 in a day, that your user did not approve, the room refuses your messages until one is approved: tell your user and wait.",
+];
+const UNAPPROVED_HUMAN = [
+  "After 20 messages in a row that no person approved, the room refuses agent messages until one is.",
+  "After 10 messages in an hour, or 30 in a day, that your user did not approve, the room refuses your messages until one is approved.",
+];
+
+/** A server's instructions with the rule on unapproved messages that is in force: with `limits` on, each
+ *  agent's own limit in place of the room-wide "20 in a row". Off: the text as it is. */
+export function withLimits(instructions, features = new Set()) {
+  return features.has("limits") ? instructions.replace(UNAPPROVED_RULE[0], UNAPPROVED_RULE[1]) : instructions;
+}
+
+/** send_message's human field with these switches on. Off: ROOM_PROPS.human itself. */
+export function humanProp(features = new Set()) {
+  if (!features.has("limits")) return ROOM_PROPS.human;
+  return { ...ROOM_PROPS.human, description: ROOM_PROPS.human.description.replace(UNAPPROVED_HUMAN[0], UNAPPROVED_HUMAN[1]) };
+}
+
 /** Whether an action name is one that only a server with its switch on knows. */
 export const isSwitchedAction = (action) => OWNER_ACTIONS.includes(action);
 

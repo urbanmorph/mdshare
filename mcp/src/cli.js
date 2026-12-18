@@ -6,7 +6,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { ROOM_NOT_FOUND } from "./room-format.js";
 import { daysLeft, withDaysLeft } from "./expiry.js";
-import { VERSION, setClient, handleTool, readDoc, readStore, parseDocLink, resolveRoom, roomApi, logRoom, saveRoom, baseUrl, savedRooms, forgetRooms } from "./core.js";
+import { VERSION, setClient, handleTool, readDoc, readStore, parseDocLink, resolveRoom, roomApi, logRoom, saveRoom, baseUrl, savedRooms, forgetRooms, cleanupRooms, markRoomEnded, forgetAfter } from "./core.js";
 import { connectRoom } from "./live.js";
 
 const HELP = `mdshare-mcp ${VERSION}: share markdown from the command line, or run as an MCP server.
@@ -302,11 +302,12 @@ const COMMANDS = {
             if (!quiet) conn.ack(Math.max(...expired.map((e) => e.seq)));
           });
         },
-        onEnd: (why) => {
+        onEnd: (why, gone) => {
           // on stdout, so an agent running this under Monitor knows not to start it again
           io.out(`[mdshare room ${room.id}] Stopped watching: ${why}. Don't restart this watcher.\n`);
           stopQuiet();
-          Promise.all([queue, checking]).then(() => resolve(1));
+          const ended = gone ? markRoomEnded(record).catch(() => {}) : null;
+          Promise.all([queue, checking, ended]).then(() => resolve(1));
         },
       });
       finish = (code) => {
@@ -477,8 +478,10 @@ const COMMANDS = {
     if (!rooms.length) return void io.out("No rooms saved on this machine.\n");
     const STATE = { open: "open", gone: "gone (closed or expired)", unknown: "couldn't check" };
     const size = (b) => (b === null ? "no log" : `log ${b < 1024 ? `${b} B` : `${Math.round(b / 1024)} KB`}`);
+    const day = (d) => d.toISOString().slice(0, 10);
+    const ended = (r) => (r.ended_at ? `  ended ${day(new Date(r.ended_at))}, deleted here after ${day(forgetAfter(Date.parse(r.ended_at)))}` : "");
     if (pos[0] !== "clean") {
-      for (const r of rooms) io.out(`${r.id}  ${STATE[r.state]}  ${size(r.log_bytes)}  as ${r.labels.join(", ") || "?"}\n`);
+      for (const r of rooms) io.out(`${r.id}  ${STATE[r.state]}  ${size(r.log_bytes)}  as ${r.labels.join(", ") || "?"}${ended(r)}\n`);
       if (rooms.some((r) => r.state === "gone")) io.out("Run `mdshare-mcp rooms clean` to delete the saved links and logs of rooms that are gone.\n");
       return;
     }
@@ -512,11 +515,17 @@ export async function run(argv, io = DEFAULT_IO) {
     io.err(`unknown command: ${cmd}\n\n${HELP}\n`);
     return 2;
   }
+  // rooms and listen also tidy up ended rooms (at most once a day; it never fails). rooms waits for it,
+  // so its list is current; listen starts at once, and the run ends only when both have
+  const cleaning = cmd === "rooms" || cmd === "listen" ? cleanupRooms().catch(() => {}) : null;
+  if (cmd === "rooms") await cleaning;
   try {
     const code = await command(rest, io);
     return typeof code === "number" ? code : 0;
   } catch (e) {
     io.err(`${e.message}\n`);
     return e instanceof Usage ? 2 : 1;
+  } finally {
+    await cleaning;
   }
 }
