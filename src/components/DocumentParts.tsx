@@ -8,6 +8,7 @@ import type { Permission } from "../../lib/tokens";
 import { panelButton } from "../../lib/button-tones";
 import { statusTone, type SaveStatus } from "../../lib/save-status";
 import type { WSStatus } from "../../lib/use-document-ws";
+import type { ExpiryNotice } from "../../lib/expiry-notice";
 
 // The document page's header, banners and status bar. State lives in DocumentView.
 
@@ -23,6 +24,7 @@ export function DocumentHeader({
   unreadCount,
   openPanel,
   onTogglePanel,
+  expiry,
 }: {
   title: string;
   content: string;
@@ -34,6 +36,8 @@ export function DocumentHeader({
   unreadCount: number;
   openPanel: Panel | null;
   onTogglePanel: (panel: Panel) => void;
+  /** When the document, or this link, stops working (lib/expiry-notice.ts), or null. */
+  expiry: ExpiryNotice | null;
 }) {
   const here = presenceText(others);
   return (
@@ -79,7 +83,7 @@ export function DocumentHeader({
             <span className="hidden sm:inline">Links</span>
           </button>
         )}
-        <DocumentMenu content={content} title={title} permission={permission} onOpenLinks={() => openPanel !== "links" && onTogglePanel("links")} />
+        <DocumentMenu content={content} title={title} permission={permission} expiry={expiry} onOpenLinks={() => openPanel !== "links" && onTogglePanel("links")} />
       </div>
     </header>
   );
@@ -156,6 +160,8 @@ export function StatusBar({
   displayName,
   onChangeName,
   hint,
+  expiry,
+  onDownload,
 }: {
   saveStatus: SaveStatus;
   wsStatus: WSStatus;
@@ -165,6 +171,10 @@ export function StatusBar({
   onChangeName?: (name: string) => void;
   /** One line for this reader, such as how to comment. */
   hint?: string;
+  /** When the document, or this link, stops working, or null. Soon, it offers a copy. */
+  expiry?: ExpiryNotice | null;
+  /** Downloads the markdown, as the More menu's "Download markdown" does. */
+  onDownload?: () => void;
 }) {
   return (
     <div className="flex items-center justify-between px-3 sm:px-5 py-1.5 border-t border-line text-xs text-fg-soft bg-canvas gap-2">
@@ -198,8 +208,25 @@ export function StatusBar({
           </span>
         )}
       </span>
-      {hint && <span className="min-w-0 truncate text-muted">{hint}</span>}
-      <span className="hidden sm:inline text-muted">{wordCount} words</span>
+      {/* on a phone the hint gives way first, then the notice; the download stays whole */}
+      {hint && <span className="min-w-0 shrink-[10000] truncate text-muted">{hint}</span>}
+      <span className="flex min-w-0 items-center gap-3">
+        {expiry && (
+          <span className={`flex min-w-0 items-center gap-2 ${expiry.soon ? "text-accent" : "text-muted"}`}>
+            <span className="truncate">{expiry.text}</span>
+            {expiry.soon && onDownload && (
+              <button
+                type="button"
+                onClick={onDownload}
+                className="tap inline-flex shrink-0 items-center whitespace-nowrap underline underline-offset-2 text-accent hover:text-accent-hover"
+              >
+                Download a copy
+              </button>
+            )}
+          </span>
+        )}
+        <span className="hidden sm:inline shrink-0 text-muted">{wordCount} words</span>
+      </span>
       {onChangeName && <DisplayNameEditor name={displayName} onChangeName={onChangeName} />}
     </div>
   );

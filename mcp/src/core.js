@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { join, basename, extname } from "node:path";
 import { createHash } from "node:crypto";
 import { checkReadPath, checkWritePath } from "./files.js";
+import { daysLeft } from "./expiry.js";
 import { UNTRUSTED, ROOM_PROPS, MANAGE_DESCRIPTION, formatSend, formatReceive, formatStatus, formatManage, updatesHint, listenCommand, ROOM_NOT_FOUND } from "./room-format.js";
 
 export const VERSION = "1.8.8";
@@ -936,6 +937,7 @@ export async function handleTool(name, args) {
         share_permission: sharePermission,
         created_at: createdAt,
         expires_at: expiresAt,
+        expires_in_days: daysLeft(expiresAt),
       };
 
       if (linkRes.status === 201 || linkRes.status === 200) {
@@ -957,6 +959,7 @@ export async function handleTool(name, args) {
           document_id: documentId,
           admin_url_to_save_manually: adminUrl,
           expires_at: expiresAt,
+          expires_in_days: daysLeft(expiresAt),
           storage_error: err.message,
         }, null, 2);
       }
@@ -967,6 +970,7 @@ export async function handleTool(name, args) {
           title,
           share_url: null,
           expires_at: expiresAt,
+          expires_in_days: daysLeft(expiresAt),
           warning: "Document created but share link generation failed. The admin credential was stored locally — call generate_link (no key needed) to create a share link now.",
         }, null, 2);
       }
@@ -977,6 +981,7 @@ export async function handleTool(name, args) {
         share_url: record.share_url,
         share_permission: sharePermission,
         expires_at: expiresAt,
+        expires_in_days: daysLeft(expiresAt),
         ...(created.image_note ? { image_note: created.image_note } : {}),
         note: `Share this link with anyone. Link permission: ${sharePermission}. The admin credential is stored locally; call get_admin_url only if the user explicitly asks for it.`,
       }, null, 2);
@@ -1134,7 +1139,7 @@ export async function handleTool(name, args) {
         }
       );
       if (status === 200 && data?.expires_at) await updateRecord(args.document_id, { expires_at: data.expires_at });
-      return JSON.stringify(data, null, 2);
+      return JSON.stringify(status === 200 && data && typeof data === "object" ? { ...data, expires_in_days: daysLeft(data.expires_at) } : data, null, 2);
     }
 
     case "list_comments": {
@@ -1176,7 +1181,7 @@ export async function handleTool(name, args) {
 
     case "list_my_documents": {
       const docs = await readStore();
-      const safe = docs.map(stripAdminFields);
+      const safe = docs.map((d) => ({ ...stripAdminFields(d), expires_in_days: daysLeft(d.expires_at) }));
       return JSON.stringify({ documents: safe, count: safe.length }, null, 2);
     }
 
@@ -1233,6 +1238,7 @@ export async function handleTool(name, args) {
         registered: true,
         already_existed: !!existing,
         expires_at: record.expires_at,
+        expires_in_days: daysLeft(record.expires_at),
       }, null, 2);
     }
 

@@ -10,6 +10,8 @@ export interface ResolvedPermission {
 
 export interface ResolvedDocument extends ResolvedPermission {
   doc: DocumentRow;
+  /** the link's own expiry, or null: the page tells the reader when this link stops working */
+  linkExpiresAt: string | null;
 }
 
 interface LinkCandidate {
@@ -138,10 +140,11 @@ export async function resolveDocument(
 
   const row = await firstValidLink(token, results);
   if (!row) return null;
-  // strip the link columns so the token hash never reaches the page's props, and the Turnstile
+  // strip the link columns so the token hash never reaches the page's props (the link's expiry goes
+  // separately, as linkExpiresAt), and the Turnstile
   // result (lib/turnstile.ts), which no page or route needs
-  const { link_id, document_id, permission, token_hash: _h, is_active: _a, link_expires_at: _e, bot_check: _b, ...doc } = row;
-  return { permission, documentId: document_id, linkId: link_id, doc };
+  const { link_id, document_id, permission, token_hash: _h, is_active: _a, link_expires_at, bot_check: _b, ...doc } = row;
+  return { permission, documentId: document_id, linkId: link_id, doc, linkExpiresAt: link_expires_at ?? null };
 }
 
 /**

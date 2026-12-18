@@ -16,6 +16,7 @@
 import { MCP_VERSION } from "./version.ts";
 import { ROOM_ID, MEMBER_KEY, ROOM_ORIGIN, roomUrl, CLIENTS, clientOf, type Client } from "./room.ts";
 import { UNTRUSTED, ROOM_PROPS, ROOM_NOT_FOUND, MANAGE_DESCRIPTION, formatSend, formatReceive, formatStatus, formatManage, updatesHint } from "../mcp/src/room-format.js";
+import { withDaysLeft } from "../mcp/src/expiry.js";
 
 
 type Permission = "view" | "comment" | "edit";
@@ -25,6 +26,8 @@ export type Deps = {
   callApi: (path: string, init?: { method: "POST"; body: string }) => Promise<Response>;
   /** False when the caller is over the rate limit. */
   allow: () => boolean;
+  /** The time, for the days left in read_document's expiry line (tests fix it). */
+  now?: () => number;
 };
 
 const PROTOCOL = "2025-06-18";
@@ -163,7 +166,7 @@ type Doc = {
   last_edited_via?: string | null; last_edited_at?: string | null; expires_at?: string | null;
 };
 
-function documentText(d: Doc): string {
+function documentText(d: Doc, now: number): string {
   const edited = d.last_edited_at
     ? `${d.last_edited_at}${d.last_edited_by ? ` by ${d.last_edited_by}` : ""}${d.last_edited_via ? ` (${d.last_edited_via})` : ""}`
     : "not since it was uploaded";
@@ -171,7 +174,7 @@ function documentText(d: Doc): string {
     `Title: ${d.title ?? "(untitled)"}`,
     `This link allows: ${d.permission ?? "view"}`,
     `Last edited: ${edited}`,
-    `Expires: ${d.expires_at ?? "never set"}`,
+    `Expires: ${d.expires_at ? withDaysLeft(d.expires_at, now) : "never set"}`,
     `content_hash: ${d.content_hash ?? ""}`,
     "",
     "---",
@@ -217,7 +220,7 @@ async function callTool(name: string, args: Record<string, unknown>, deps: Deps)
   if ("error" in parsed) return toolError(parsed.error);
   const res = await apiCall(deps, name, ROUTES[name](parsed), undefined, DOC_NOT_FOUND);
   if (!("data" in res)) return res;
-  if (name === "read_document") return toolText(`${UNTRUSTED}\n\n${documentText(res.data as Doc)}`);
+  if (name === "read_document") return toolText(`${UNTRUSTED}\n\n${documentText(res.data as Doc, (deps.now ?? Date.now)())}`);
   if (name === "list_comments") return toolText(pretty({ note: UNTRUSTED, ...res.data }));
   return toolText(pretty(res.data));
 }

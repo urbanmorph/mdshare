@@ -194,6 +194,13 @@ test("read_document: the markdown and what the link allows, from the link alone"
   assert.ok(!text.includes(VIEW), "the answer never repeats the key");
 });
 
+test("read_document: the expiry line keeps the timestamp and adds the days left", async () => {
+  const { json } = await call("read_document", { link: link(VIEW) }, deps({ now: () => Date.parse("2027-01-17T09:00:00Z") }));
+  assert.match(json.result.content[0].text, /\nExpires: 2027-01-30T00:00:00Z \(in 12 days\)\n/);
+  const today = await call("read_document", { link: link(VIEW) }, deps({ now: () => Date.parse("2027-01-29T09:00:00Z") }));
+  assert.match(today.json.result.content[0].text, /\nExpires: 2027-01-30T00:00:00Z \(today\)\n/);
+});
+
 test("list_comments and get_versions read their routes", async () => {
   const c = await call("list_comments", { link: link(VIEW) });
   assert.match(c.json.result.content[0].text, /Nice/);

@@ -113,3 +113,41 @@ test("Report this document: last in the More menu, never for the admin link, its
   assert.match(menu, /lazy\(\(\) => import\("\.\/report-dialog"\)\)/);
   assert.doesNotMatch(menu, /^import .*report-dialog/m);
 });
+
+// Days left (spec Part E, piece 0): every reader sees when the document, or this link, stops working.
+test("the page passes the link's own expiry to the island, and nothing else of the link", () => {
+  const page = read("src/pages/d/[id].astro");
+  assert.match(page, /linkExpiresAt = resolved\.linkExpiresAt/);
+  assert.match(page, /linkExpiresAt=\{linkExpiresAt\}/);
+  assert.doesNotMatch(page, /token_hash|linkId=/);
+});
+
+test("days left: worked out from a clock in state, shown in the status bar and the More menu", () => {
+  assert.match(VIEW, /expiryNotice\(docExpiresAt, linkExpiresAt, now\)/);
+  assert.match(VIEW, /useState\(\(\) => Date\.now\(\)\)/, "now is state, not read during render");
+  assert.match(VIEW, /setInterval\(\(\) => setNow\(Date\.now\(\)\)/, "and it moves on while the page stays open");
+  assert.match(VIEW, /<StatusBar[^>]*expiry=\{expiry\}/s);
+  assert.match(VIEW, /<DocumentHeader[^>]*expiry=\{expiry\}/s);
+  assert.match(PARTS, /<DocumentMenu [^>]*expiry=\{expiry\}/);
+  // a new expiry set in Share links shows at once
+  assert.match(VIEW, /onDocumentExpiryChange=\{setDocExpiresAt\}/);
+  assert.match(read("components/ui/link-manager.tsx"), /onDocumentExpiryChange\?\.\(/);
+});
+
+test("status bar: the notice sits before the word count, quiet until soon, then accent with a download", () => {
+  const bar = PARTS.slice(PARTS.indexOf("export function StatusBar"));
+  const notice = bar.indexOf("{expiry && ");
+  assert.ok(notice > 0 && notice < bar.indexOf("words</span>"), "before the word count");
+  assert.match(bar, /expiry\.soon \? "text-accent" : "text-muted"/);
+  assert.match(bar, /\{expiry\.soon && onDownload && \(/);
+  assert.match(bar, />\s*Download a copy\s*</);
+  assert.match(bar, /className="[^"]*\bunderline\b[^"]*text-accent[^"]*"/);
+  // on a phone the hint gives way first, then the notice; the download stays whole
+  assert.match(bar, /\{hint && <span className="[^"]*shrink-\[10000\][^"]*truncate/);
+  assert.match(VIEW, /onDownload=\{\(\) => downloadMarkdown\(liveContent, currentTitle\)\}/);
+});
+
+test("More menu: Download markdown carries the same notice on a second, smaller line", () => {
+  const menu = read(MENU);
+  assert.match(menu, /\{expiry && <span className=\{`text-xs \$\{expiry\.soon \? "text-accent" : "text-muted"\}`\}>\{expiry\.text\}<\/span>\}/);
+});
