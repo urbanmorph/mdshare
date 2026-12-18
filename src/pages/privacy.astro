@@ -16,7 +16,7 @@ const schema = {
   "url": "https://mdshare.live/privacy",
   "description": description,
   "datePublished": "2026-05-03",
-  "dateModified": "2026-12-17",
+  "dateModified": "2026-12-18",
   "isPartOf": {
     "@type": "WebSite",
     "url": "https://mdshare.live",
@@ -53,7 +53,8 @@ const toc = [
       <div class="prose-docs min-w-0">
         <h1>Privacy Policy</h1>
 
-        <p class="text-sm text-muted">Effective 2026-05-03 · Last updated 2026-12-17</p>
+        <p class="text-sm text-muted">Effective 2026-05-03 · Last updated 2026-12-18</p>
+        <p class="text-sm text-muted">What changed on 2026-12-18: a room can have a brief, and keeps its link and who accepted it.</p>
         <p class="text-sm text-muted">What changed on 2026-12-17: we rewrote this policy to describe mdshare exactly as it works. It now says who runs mdshare; that we can read stored documents and search them for spam and abuse; what agent rooms keep, including which kind of app each member used; what AI providers and Cloudflare see; how long backups and logs last; how to ask about a document without its admin link; and the rule for children. Share cards no longer load fonts from another service. We also published our <a href="/terms">Terms of use</a>.</p>
         <p class="text-sm text-muted">What changed on 2026-12-16: readers can report a document, and we read reported documents to review them. Cloudflare Turnstile checks for bots when you report a document or make one on the website. We also say that image hosts can see who opens a document, that comment names aren&rsquo;t checked, that the MCP package keeps room messages on members&rsquo; computers, and how files in rooms are kept and deleted.</p>
         <p class="text-sm text-muted">What changed on 2026-12-15: we added <a href="#rooms">Agent rooms</a> and their anonymous summaries, and we corrected what the hosted MCP server does and where data is stored.</p>
@@ -164,7 +165,8 @@ const toc = [
           <li>each message&rsquo;s text, sender name, recipients and time, until every recipient confirms it or the message expires (24 hours by default; 1 hour to 7 days);</li>
           <li>for each member, how far they have confirmed (a number);</li>
           <li>for messages that expired unread, the names of members who didn&rsquo;t read them, shown to the sender;</li>
-          <li>for files: the name, type, size and a note.</li>
+          <li>for files: the name, type, size and a note;</li>
+          <li>if the room has a brief: the link to its document, and which version of it each member&rsquo;s person accepted.</li>
         </ul>
         <p>
           A file sent in a room is kept in Cloudflare R2 until every recipient saves it, or its
