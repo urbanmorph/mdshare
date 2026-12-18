@@ -7,7 +7,7 @@ import { join, basename, extname } from "node:path";
 import { createHash } from "node:crypto";
 import { checkReadPath, checkWritePath } from "./files.js";
 import { daysLeft } from "./expiry.js";
-import { UNTRUSTED, ROOM_PROPS, formatSend, formatReceive, formatStatus, formatManage, updatesHint, listenCommand, ROOM_NOT_FOUND, parseRoomFeatures, manageTool, isSwitchedAction, FEATURE_MISSING, LEAVE_DESCRIPTION, formatLeave, switchedInstructions, withLimits, humanProp, ACCEPT_BRIEF_DESCRIPTION, ACCEPT_BRIEF_PROPS, BRIEF_NOTE, formatAcceptBrief, ROOM_TASK_DESCRIPTION, ROOM_TASK_PROPS, RESULT_FOR_PROP, formatTask } from "./room-format.js";
+import { UNTRUSTED, ROOM_PROPS, formatSend, formatReceive, formatStatus, formatManage, updatesHint, listenCommand, ROOM_NOT_FOUND, parseRoomFeatures, manageTool, isSwitchedAction, FEATURE_MISSING, LEAVE_DESCRIPTION, formatLeave, switchedInstructions, withLimits, humanProp, ACCEPT_BRIEF_DESCRIPTION, ACCEPT_BRIEF_PROPS, BRIEF_NOTE, formatAcceptBrief, ROOM_TASK_DESCRIPTION, ROOM_TASK_PROPS, RESULT_FOR_PROP, formatTask, RECORDING_CONSENT_DESCRIPTION, RECORDING_CONSENT_PROPS, formatConsent, consentBody } from "./room-format.js";
 
 export const VERSION = "1.8.8";
 // MDSHARE_URL points at another server (a local `npm run dev` for testing); read at call time.
@@ -995,6 +995,14 @@ export function toolsFor(features = roomFeatures()) {
           inputSchema: { type: "object", properties: { room: ROOM, ...ACCEPT_BRIEF_PROPS }, required: ["room", "hash", "human"] },
         }]
       : []),
+    ...(features.has("recording")
+      ? [{
+          name: "recording_consent",
+          description: RECORDING_CONSENT_DESCRIPTION,
+          annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+          inputSchema: { type: "object", properties: { room: ROOM, ...RECORDING_CONSENT_PROPS }, required: ["room", "agree"] },
+        }]
+      : []),
   ];
 }
 
@@ -1608,6 +1616,23 @@ export async function handleTool(name, args) {
       if (status < 200 || status >= 300) throw new Error(data?.error || `mdshare answered ${status}`);
       await keepAcceptedBrief(room.id, contentHash, content);
       return JSON.stringify(formatAcceptBrief(data), null, 2);
+    }
+
+    case "recording_consent": {
+      if (!roomFeatures().has("recording")) throw new Error(`Unknown tool: ${name}`); // not offered until its release
+      const body = consentBody(args);
+      if (typeof body === "string") throw new Error(body);
+      const room = await resolveRoom(args.room);
+      const { status, data } = await callApi(`/api/rooms/${room.id}/member?key=${room.key}`, { method: "POST", body: JSON.stringify(body), headers: { "x-room-client": mcpClient } });
+      if (status === 404) {
+        // the room is gone, or this server has no such route yet: the room's status tells which
+        await roomApi(`/api/rooms/${room.id}/status?key=${room.key}`);
+        throw new Error(FEATURE_MISSING);
+      }
+      // a server that hasn't switched recording on answers these actions as unknown ones
+      if (status === 400 && /^The action must be /.test(data?.error ?? "")) throw new Error(FEATURE_MISSING);
+      if (status < 200 || status >= 300) throw new Error(data?.error || `mdshare answered ${status}`);
+      return JSON.stringify(formatConsent(data), null, 2);
     }
 
     case "leave_room": {

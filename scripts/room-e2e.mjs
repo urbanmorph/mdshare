@@ -156,11 +156,17 @@ if (!first.data.room) {
 
   // ----- recording (the `recording` switch): the room makes the transcript and is its only writer
   if (first.data.room.recording) {
-    let transcript;
+    let transcript, invitePage;
     // a transcript link names the site it was made on; read it through this server whatever it names
     const part = (link) => call(`/api/d/${new URL(link).pathname.split("/").pop()}?key=${keyOf(link)}`);
+    // the invite page asks the room (its "check") whether the link opens, and whether it is recording
+    const invite = async (key) => (await fetch(`${BASE}/r/${id}?key=${key}`)).text();
+    const NOTICE = "This room is being recorded.";
 
-    await step("the owner starts a recording, with human: true; a member agrees through the public route", async () => {
+    await step("the owner starts a recording, with human: true; a member agrees through the public route; the invite page says it records", async () => {
+      invitePage = await invite(ravi);
+      assert.ok(!invitePage.includes(NOTICE));
+      assert.equal(await invite(ravi), invitePage, "the page is the same each time");
       assert.equal((await room("manage", asha, { body: { action: "start_recording" } })).status, 400);
       const started = await room("manage", asha, { body: { action: "start_recording", human: true } });
       assert.equal(started.status, 201, JSON.stringify(started.data));
@@ -171,14 +177,23 @@ if (!first.data.room) {
       assert.equal(doc.status, 200, JSON.stringify(doc.data));
       assert.equal(doc.data.permission, "view");
       assert.match(doc.data.content, /^# Room transcript, part 1/);
+      assert.ok((await invite(ravi)).includes(NOTICE), "the invite page says so while it records");
     });
 
-    await step("only an agreed member's message to everyone is recorded; stopping saves it to the document", async () => {
-      assert.equal((await room("send", ravi, { body: { text: "recorded [not a link](https://example.com)", human: true } })).data.recorded, true);
-      assert.equal((await room("send", ravi, { body: { text: "only for Asha", to: ["Asha"], human: true } })).data.recorded, false);
-      assert.equal((await room("send", asha, { body: { text: "Asha never agreed", human: true } })).data.recorded, false);
+    await step("only an agreed member's message to everyone is recorded, and each reply says why; stopping saves it; the invite page is as before", async () => {
+      const yes = (await room("send", ravi, { body: { text: "recorded [not a link](https://example.com)", human: true } })).data;
+      assert.equal(yes.recorded, true);
+      assert.match(yes.summary, /\. Recording is on: this message was added to the transcript\.$/);
+      const named = (await room("send", ravi, { body: { text: "only for Asha", to: ["Asha"], human: true } })).data;
+      assert.equal(named.recorded, false);
+      assert.match(named.summary, /\. Recording is on: this message was not added to the transcript \(it was not sent to everyone\)\.$/);
+      const notAgreed = (await room("send", asha, { body: { text: "Asha never agreed", human: true } })).data;
+      assert.equal(notAgreed.recorded, false);
+      assert.match(notAgreed.summary, /\. Recording is on: this message was not added to the transcript \(you have not agreed\)\.$/);
       const stopped = await room("manage", asha, { body: { action: "stop_recording", human: true } });
       assert.equal(stopped.status, 200, JSON.stringify(stopped.data));
+      assert.deepEqual(stopped.data, { recording: false, stopped: "Asha stopped the recording." });
+      assert.equal(await invite(ravi), invitePage, "after the stop, the invite page is exactly as before");
       const { content } = (await part(transcript)).data;
       assert.match(content, /```text\nrecorded \[not a link\]\(https:\/\/example\.com\)\n```/);
       assert.match(content, /Ravi agreed to be recorded\./);

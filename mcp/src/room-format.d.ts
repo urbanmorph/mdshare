@@ -28,3 +28,7 @@ export const ROOM_TASK_DESCRIPTION: string;
 export const ROOM_TASK_PROPS: Record<"action" | "text" | "role" | "claim_minutes" | "number" | "human", Json>;
 export const RESULT_FOR_PROP: Json;
 export function formatTask(data: Json): Json;
+export const RECORDING_CONSENT_DESCRIPTION: string;
+export const RECORDING_CONSENT_PROPS: Record<"agree" | "human", Json>;
+export function formatConsent(data: Json): Json;
+export function consentBody(args: Json): Json | string;

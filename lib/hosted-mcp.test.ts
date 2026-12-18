@@ -715,3 +715,61 @@ test("room_task, set_roles and result_for reach their routes with the right fiel
   await call("send_message", { link: roomLink(), text: "plain", result_for: 3 }, deps({ callApi }));
   assert.deepEqual(seen.at(-1)!.body, { text: "plain" }, "switched off: result_for isn't sent");
 });
+
+// ----- recording (piece 3c): start, stop and delete in manage_room, recording_consent, and what agents are told
+
+test("with the recording switch on: the three manage actions, recording_consent and the recording paragraph; off, none of it", async () => {
+  const { roomFeatures, NO_FEATURES } = await import("./room-features.ts");
+  const { toolsFor } = await import("./hosted-mcp.ts");
+  for (const off of [NO_FEATURES, roomFeatures("managers,brief,tasks,limits")]) {
+    const tools = toolsFor(off) as Json[];
+    assert.ok(!tools.some((t) => t.name === "recording_consent"));
+    assert.doesNotMatch(JSON.stringify(tools), /start_recording|recording_consent/);
+  }
+  const on = toolsFor(roomFeatures("recording")) as Json[];
+  const consent = on.find((t) => t.name === "recording_consent")!;
+  assert.deepEqual(Object.keys(consent.inputSchema.properties).sort(), ["agree", "human", "link"]);
+  assert.deepEqual(consent.inputSchema.required, ["link", "agree"]);
+  assert.match(consent.description, /only when your user has read the room's recording notice and said yes/);
+  const manage = on.find((t) => t.name === "manage_room")!;
+  assert.deepEqual(manage.inputSchema.properties.action.enum, ["add_member", "remove_member", "close_room", "set_doc", "start_recording", "stop_recording", "delete_recording"]);
+  assert.equal(manage.inputSchema.properties.human.type, "boolean");
+  assert.match(manage.description, /start_recording \(the owner\) makes a transcript document that the room alone writes, and every member is told\./);
+
+  const init = (await rpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } }, deps({ features: roomFeatures("recording") } as never))).json.result.instructions as string;
+  for (const words of ["Never agree for them", "Nothing of yours is recorded until they agree, and only after that.", "Anyone with the transcript's link can read it.", "show that notice to your user as it is"]) assert.ok(init.includes(words), words);
+  const plain = (await rpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } })).json.result.instructions as string;
+  assert.doesNotMatch(plain, /recording/i);
+});
+
+test("recording_consent reaches the member route; the room's refusals reach the agent as it worded them; off, it is unknown", async () => {
+  const { roomFeatures } = await import("./room-features.ts");
+  const seen: Json[] = [];
+  let answer: [number, Json] = [200, { agreed: true, transcript: "https://mdshare.live/d/T1?key=viw_t" }];
+  const callApi = async (path: string, init?: { method: "POST"; body: string }) => {
+    seen.push({ path, body: init ? (JSON.parse(init.body) as Json) : {} });
+    return Response.json(answer[1], { status: answer[0] });
+  };
+  const on = deps({ features: roomFeatures("recording"), callApi });
+  const agreed = await call("recording_consent", { link: roomLink(), agree: true, human: true }, on);
+  assert.match(seen[0].path, /\/member\?key=mbr_/);
+  assert.deepEqual(seen[0].body, { action: "agree_recording", human: true });
+  assert.match(JSON.parse(agreed.json.result.content[0].text).note, /^Your messages to everyone are now added to the transcript: https:\/\/mdshare\.live\/d\/T1\?key=viw_t\./);
+  answer = [200, { agreed: false, dropped: 2 }];
+  const stopped = await call("recording_consent", { link: roomLink(), agree: false, human: true }, on);
+  assert.deepEqual(seen[1].body, { action: "withdraw_recording" }, "stopping needs no person");
+  assert.equal(JSON.parse(stopped.json.result.content[0].text).note, "Your messages are no longer added. 2 messages that were waiting were dropped; what was already saved stays.");
+  answer = [400, { error: "Ask your user first. Once they approve, call again with human: true." }];
+  const noPerson = await call("recording_consent", { link: roomLink(), agree: true }, on);
+  assert.equal(noPerson.json.result.isError, true);
+  assert.equal(noPerson.json.result.content[0].text, "Ask your user first. Once they approve, call again with human: true.");
+  answer = [409, { error: "You stopped being recorded a moment ago. You can agree again in 9 minutes." }];
+  const soon = await call("recording_consent", { link: roomLink(), agree: true, human: true }, on);
+  assert.equal(soon.json.result.content[0].text, "You stopped being recorded a moment ago. You can agree again in 9 minutes.");
+  const before = seen.length;
+  const noAgree = await call("recording_consent", { link: roomLink(), human: true }, on);
+  assert.equal(noAgree.json.result.content[0].text, "Pass agree: true to agree to be recorded, or agree: false to stop.");
+  assert.equal(seen.length, before, "nothing was sent");
+  const off = await call("recording_consent", { link: roomLink(), agree: true, human: true }, deps({ callApi }));
+  assert.match(off.json.error.message, /Unknown tool: recording_consent/);
+});
