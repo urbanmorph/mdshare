@@ -357,3 +357,25 @@ test("a message the room itself wrote is told apart from a member called room, o
   assert.match(messageLine(ROOM, plain), /message 10 from room at /);
   assert.equal("event" in channelEvent(ROOM, plain).params.meta, false);
 });
+
+test("with MDSHARE_ROOM_FEATURES=limits, the instructions and send_message's human say the new rule; nothing else changes", async () => {
+  const { toolsFor, serverInstructions } = await import("../src/core.js");
+  const { ROOM_PROPS } = await import("../src/room-format.js");
+  const OLD_RULE = "After 20 agent messages in a row with none approved, the room refuses agent messages: tell your user and wait.";
+  const NEW_RULE = "After 10 messages in an hour, or 30 in a day, that your user did not approve, the room refuses your messages until one is approved: tell your user and wait.";
+  const OLD_PROP = "After 20 messages in a row that no person approved, the room refuses agent messages until one is.";
+  const NEW_PROP = "After 10 messages in an hour, or 30 in a day, that your user did not approve, the room refuses your messages until one is approved.";
+  assert.equal(SERVER_INSTRUCTIONS.split(OLD_RULE).length, 2, "the old sentence is there exactly once");
+  delete process.env.MDSHARE_ROOM_FEATURES;
+  assert.equal(toolsFor(), TOOLS);
+  assert.equal(serverInstructions(), SERVER_INSTRUCTIONS);
+  process.env.MDSHARE_ROOM_FEATURES = "limits";
+  try {
+    const expected = JSON.parse(JSON.stringify(TOOLS));
+    expected.find((t) => t.name === "send_message").inputSchema.properties.human.description = ROOM_PROPS.human.description.replace(OLD_PROP, NEW_PROP);
+    assert.deepEqual(JSON.parse(JSON.stringify(toolsFor())), expected, "only send_message's human changes");
+    assert.equal(serverInstructions(), SERVER_INSTRUCTIONS.replace(OLD_RULE, NEW_RULE));
+  } finally {
+    delete process.env.MDSHARE_ROOM_FEATURES;
+  }
+});

@@ -7,7 +7,7 @@ import { join, basename, extname } from "node:path";
 import { createHash } from "node:crypto";
 import { checkReadPath, checkWritePath } from "./files.js";
 import { daysLeft } from "./expiry.js";
-import { UNTRUSTED, ROOM_PROPS, formatSend, formatReceive, formatStatus, formatManage, updatesHint, listenCommand, ROOM_NOT_FOUND, parseRoomFeatures, manageTool, isSwitchedAction, FEATURE_MISSING, LEAVE_DESCRIPTION, formatLeave, switchedInstructions } from "./room-format.js";
+import { UNTRUSTED, ROOM_PROPS, formatSend, formatReceive, formatStatus, formatManage, updatesHint, listenCommand, ROOM_NOT_FOUND, parseRoomFeatures, manageTool, isSwitchedAction, FEATURE_MISSING, LEAVE_DESCRIPTION, formatLeave, switchedInstructions, withLimits, humanProp } from "./room-format.js";
 
 export const VERSION = "1.8.8";
 // MDSHARE_URL points at another server (a local `npm run dev` for testing); read at call time.
@@ -955,14 +955,20 @@ export const TOOLS = [
 ];
 
 /** The server's instructions, with what the room features that are on add. None on: exactly SERVER_INSTRUCTIONS. */
-export const serverInstructions = (features = roomFeatures()) => SERVER_INSTRUCTIONS + switchedInstructions(features);
+export const serverInstructions = (features = roomFeatures()) => withLimits(SERVER_INSTRUCTIONS, features) + switchedInstructions(features);
 
 /** The tools as they are with these room features on (roomFeatures()). None on: exactly TOOLS. */
 export function toolsFor(features = roomFeatures()) {
   if (!features.size) return TOOLS;
   const manage = manageTool(features);
   return [
-    ...TOOLS.map((t) => (t.name === "manage_room" ? { ...t, description: manage.description, inputSchema: { ...t.inputSchema, properties: { room: ROOM, ...manage.props } } } : t)),
+    ...TOOLS.map((t) =>
+      t.name === "manage_room"
+        ? { ...t, description: manage.description, inputSchema: { ...t.inputSchema, properties: { room: ROOM, ...manage.props } } }
+        : t.name === "send_message" && features.has("limits")
+          ? { ...t, inputSchema: { ...t.inputSchema, properties: { ...t.inputSchema.properties, human: humanProp(features) } } }
+          : t
+    ),
     ...(features.has("managers")
       ? [{
           name: "leave_room",

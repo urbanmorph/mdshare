@@ -24,8 +24,14 @@ export const ROOM = {
   liveMs: 2 * 60_000,
   /** a quiet room is deleted this long after its last message lifetime ran out */
   graceMs: 7 * 24 * 3_600_000,
-  /** agent messages in a row, with no message a person typed or approved, before sends are refused */
+  /** agent messages in a row, with no message a person typed or approved, before sends are refused
+   *  (with the `limits` switch on, each member's own limits below apply instead) */
   hopLimit: 20,
+  /** `limits`: messages one member may send with no person approving one, in an hour and in a day */
+  unapprovedPerHour: 10,
+  unapprovedPerDay: 30,
+  /** `limits`: a link's named app holds it this long after its last call; another named app is refused */
+  oneAppMs: 10 * 60_000,
   /** usage counts wait in the room at most this long before going to the stats table */
   statsFlushMs: 10 * 60_000,
   /** a member's link used from a second app within this long counts as two agents on one link */
@@ -95,7 +101,7 @@ export type RoomSummary = {
   max_message_bytes: number;
   apps: Record<string, number>;
   calls: Record<string, number>;
-  limits: { members_cap: number; waiting_cap: number; too_large: number; inactive_recipients: number; hop_limit: number; throttled: Record<string, number> };
+  limits: { members_cap: number; waiting_cap: number; too_large: number; inactive_recipients: number; hop_limit: number; second_app?: number; throttled: Record<string, number> };
   errors: Record<string, number>;
   /** files by kind (image, pdf, office, text), how many were saved, refusals by reason: no names */
   files: { sent: Record<string, number>; saved: number; refused: Record<string, number> };
@@ -135,6 +141,8 @@ const APP_NAMES: Record<Client, string> = {
   amazon_q: "Amazon Q",
   other: "another app",
 };
+/** `limits`: one app for "one app per link": the claude.ai connector inside Claude Code reports itself as Claude. */
+const CLAUDE_APPS: ReadonlySet<string> = new Set(["claude", "claude_code"]);
 
 /** Which app a request came from, by its user agent or the name it reports (clientInfo), in a few fixed
  *  groups, so no free text is stored. Names: github.com/apify/mcp-client-capabilities, and our own tests.
@@ -280,6 +288,8 @@ export class Room {
    * member is told for a while. Unknown apps ("other") say nothing either way.
    */
   noteApp(me: Member, client: Client, now: number) {
+    const prev = client === "other" ? null : (this.get(`app:${me.idx}`) as string | null);
+    if (this.features.has("limits")) this.oneAppPerLink(prev, client, now);
     // the summary's "which apps were in this room": each member counted once per app they used
     const used = String(this.get(`apps:${me.idx}`) ?? "").split(",").filter(Boolean);
     if (!used.includes(client)) {
@@ -287,12 +297,50 @@ export class Room {
       this.tally(`app:${client}`);
     }
     if (client === "other") return;
-    const prev = this.get(`app:${me.idx}`) as string | null;
     if (prev) {
       const [app, at] = prev.split("@");
       if (app !== client && now - Number(at) < ROOM.sharedLinkWindowMs) this.set(`shared:${me.idx}`, `${app},${client}@${now}`);
     }
     this.set(`app:${me.idx}`, `${client}@${now}`);
+  }
+
+  /**
+   * `limits`: one app per link (spec B8). While a named app has called with this link in the last 10
+   * minutes, a different named app is refused, before the call does anything. Unnamed apps never are,
+   * and Claude and Claude Code count as one (the claude.ai connector inside Claude Code reports itself as
+   * Claude): that pair keeps the warning. With the pair, or once allowed, noteApp records the app as before.
+   * `prev` is the link's app as noteApp read it ("<app>@<time>"), or null for an unnamed app.
+   */
+  private oneAppPerLink(prev: string | null, client: Client, now: number) {
+    if (!prev) return;
+    const [app, at] = prev.split("@");
+    const claudePair = CLAUDE_APPS.has(app) && CLAUDE_APPS.has(client);
+    const ago = now - Number(at);
+    if (app === client || claudePair || ago >= ROOM.oneAppMs) return;
+    this.tally("limit_second_app");
+    const owner = this.memberAt(this.ownerIdx())?.label ?? "the room's owner";
+    throw new RoomError(
+      409,
+      `This link is in use from ${APP_NAMES[app as Client] ?? app} (last call ${Math.max(1, Math.floor(ago / 60_000))} min ago). One link, one agent. To move to this app, wait ${ROOM.oneAppMs / 60_000} minutes. To use both, ask ${owner} to add a second member.`
+    );
+  }
+
+  /**
+   * `limits`: each member's messages that no person approved (spec B8): at most 10 in an hour and 30 in
+   * a day. An approved one empties the list. Called last before a message is stored, so a call refused
+   * for any other reason uses no slot. Task posts (piece 4) call it too.
+   */
+  private unapproved(me: Member, human: boolean, now: number) {
+    const key = `auto:${me.idx}`;
+    if (human) return this.set(key, null);
+    const times = (JSON.parse(String(this.get(key) ?? "[]")) as number[]).filter((t) => now - t < 24 * 3_600_000);
+    const refuse = (n: number, span: string) => {
+      this.count("room_hop_limit", now);
+      throw new RoomError(409, `You sent ${n} messages in the last ${span} with no person approving one. Ask your user: once they type or approve the next message, send it with human: true.`);
+    };
+    if (times.filter((t) => now - t < 3_600_000).length >= ROOM.unapprovedPerHour) refuse(ROOM.unapprovedPerHour, "hour");
+    if (times.length >= ROOM.unapprovedPerDay) refuse(ROOM.unapprovedPerDay, "day");
+    this.set(key, JSON.stringify([...times, now]));
   }
 
   /** The "one link, one agent" warning for this member, if their link was just used from two apps. */
@@ -384,6 +432,7 @@ export class Room {
         too_large: n("limit_too_large"),
         inactive_recipients: n("limit_inactive"),
         hop_limit: n("room_hop_limit"),
+        ...(this.features.has("limits") ? { second_app: n("limit_second_app") } : {}),
         throttled: group("throttled:"),
       },
       errors: group("err:"),
@@ -680,6 +729,7 @@ export class Room {
     this.set(`handed:${gone.idx}`, null);
     this.set(`app:${gone.idx}`, null);
     this.set(`shared:${gone.idx}`, null);
+    this.set(`auto:${gone.idx}`, null);
     const managers = this.managerSet();
     if (managers.delete(gone.idx)) this.setManagers(managers);
   }
@@ -818,18 +868,23 @@ export class Room {
     const waiting = this.pendingCount();
     if (waiting >= ROOM.maxPending) this.tally("limit_waiting");
     if (waiting >= ROOM.maxPending) throw new RoomError(429, `${ROOM.maxPending} messages are already waiting to be read. Wait until members read them, then send again.`);
-    // Two agents answering each other with no person in the loop: stop until a person steps in.
-    const run = Number(this.get("agent_run") ?? 0);
-    if (!human && run >= ROOM.hopLimit) {
-      this.count("room_hop_limit", now);
-      throw new RoomError(
-        409,
-        `${ROOM.hopLimit} messages in a row were sent by agents with no person approving one. Ask your user: once they type or approve the next message, send it with human: true`
-      );
+    if (this.features.has("limits")) {
+      // Each member's own limit on messages no person approved; the last refusal, so no slot is used otherwise.
+      this.unapproved(me, human, now);
+    } else {
+      // Two agents answering each other with no person in the loop: stop until a person steps in.
+      const run = Number(this.get("agent_run") ?? 0);
+      if (!human && run >= ROOM.hopLimit) {
+        this.count("room_hop_limit", now);
+        throw new RoomError(
+          409,
+          `${ROOM.hopLimit} messages in a row were sent by agents with no person approving one. Ask your user: once they type or approve the next message, send it with human: true`
+        );
+      }
+      this.set("agent_run", human ? 0 : run + 1);
     }
 
     this.seen(me, now);
-    this.set("agent_run", human ? 0 : run + 1);
     const { seq } = this.rows<{ seq: number }>(
       "INSERT INTO messages (sender, sender_label, body, at, file) VALUES (?, ?, ?, ?, ?) RETURNING seq",
       me.idx,
