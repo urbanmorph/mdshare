@@ -6,6 +6,7 @@
 // synchronous on purpose: a Durable Object runs one request at a time, and SQL with no `await`
 // in between commits as one unit, so each call is atomic without explicit transactions.
 // Callers pass key *hashes* (lib/tokens.ts hashToken), so raw keys never reach storage.
+import { NO_FEATURES, type RoomFeatures } from "./room-features.ts";
 
 import { sizeText } from "./room-transcript.ts";
 
@@ -36,7 +37,13 @@ export const ROOM = {
   filesMaxBytes: 50 * 1024 * 1024,
   /** an upload never attached to a message is deleted after this long */
   orphanFileMs: 60 * 60_000,
+  /** room events (messages the room itself writes) waiting at once: one more drops the oldest */
+  maxEvents: 50,
 } as const;
+
+/** Names the room itself speaks under, so no new member may take them (with the `managers` switch). */
+const RESERVED_NAMES = new Set(["room", "mdshare"]);
+const NEEDS_PERSON = "Ask your user first. Once they approve, call again with human: true.";
 
 /** The usage counts a room keeps (no content), sent to the D1 stats table now and then. */
 export const ROOM_STATS = [
@@ -167,12 +174,23 @@ export class RoomError extends Error {
 }
 
 export type Member = { idx: number; label: string };
-export type MemberState = { label: string; state: "live" | "async" | "away"; last_seen: string | null; you?: true; creator?: true };
+/** `creator` marks the owner (the name is kept for older clients, which read it to know who can manage);
+ *  `owner` and `manager` come with the `managers` switch. */
+export type MemberState = { label: string; state: "live" | "async" | "away"; last_seen: string | null; you?: true; creator?: true; owner?: true; manager?: true };
+/** What a reply says about the room itself. Each part comes with its feature's switch; none on, no block. */
+export type RoomBlock = { owner?: string; managers?: string[] };
 
 const KV = "CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v) WITHOUT ROWID";
 /** Version 2 added kv and messages.sender_label (so a removed member's messages keep their name).
- *  Version 3 added files: messages.file, files and file_waiting. */
-const SCHEMA_VERSION = 3;
+ *  Version 3 added files: messages.file, files and file_waiting.
+ *  Version 4 added messages.event (a message the room itself wrote), the owner record, and the tables
+ *  for tasks and recording (the spec's B2). They change nothing until a feature is switched on. */
+const SCHEMA_VERSION = 4;
+const V4_TABLES = `
+CREATE TABLE IF NOT EXISTS tasks (number INTEGER PRIMARY KEY, poster INTEGER NOT NULL, poster_label TEXT NOT NULL, body TEXT NOT NULL, role TEXT, claimer INTEGER, claimed_at INTEGER, claim_ms INTEGER NOT NULL, expires_at INTEGER NOT NULL, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS outbox (n INTEGER PRIMARY KEY, member INTEGER, body TEXT NOT NULL, bytes INTEGER NOT NULL, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS parts (part INTEGER PRIMARY KEY, doc_id TEXT NOT NULL, link_id TEXT NOT NULL, url TEXT NOT NULL, started_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, hash TEXT NOT NULL, bytes INTEGER NOT NULL);
+`;
 const FILE_TABLES = `
 CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, sender INTEGER NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, note TEXT, seq INTEGER, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS file_waiting (member INTEGER NOT NULL, file TEXT NOT NULL, PRIMARY KEY (member, file)) WITHOUT ROWID;
@@ -181,31 +199,35 @@ const SCHEMA = `
 ${KV};
 CREATE TABLE IF NOT EXISTS meta (id INTEGER PRIMARY KEY CHECK (id = 1), room_id TEXT NOT NULL, ttl_ms INTEGER NOT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS members (idx INTEGER PRIMARY KEY, label TEXT NOT NULL UNIQUE COLLATE NOCASE, key_hash TEXT NOT NULL UNIQUE, last_seen INTEGER);
-CREATE TABLE IF NOT EXISTS messages (seq INTEGER PRIMARY KEY AUTOINCREMENT, sender INTEGER NOT NULL, sender_label TEXT, body TEXT NOT NULL, at INTEGER NOT NULL, file TEXT);
+CREATE TABLE IF NOT EXISTS messages (seq INTEGER PRIMARY KEY AUTOINCREMENT, sender INTEGER NOT NULL, sender_label TEXT, body TEXT NOT NULL, at INTEGER NOT NULL, file TEXT, event TEXT);
 CREATE INDEX IF NOT EXISTS messages_at ON messages (at);
 CREATE TABLE IF NOT EXISTS pending (member INTEGER NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY (member, seq)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS pending_seq ON pending (seq);
 CREATE TABLE IF NOT EXISTS notices (sender INTEGER NOT NULL, seq INTEGER NOT NULL, unread_by TEXT NOT NULL, PRIMARY KEY (sender, seq)) WITHOUT ROWID;
-${FILE_TABLES}`;
+${FILE_TABLES}${V4_TABLES}`;
 
 const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 
 /** A message as stored, with its file's columns (null without a file, or once the file is gone). */
-type MessageRow = { seq: number; from: string; text: string; at: number; file_id: string | null; file_name: string | null; file_mime: string | null; file_size: number | null; file_note: string | null };
+type MessageRow = { seq: number; from: string; text: string; at: number; event: string | null; file_id: string | null; file_name: string | null; file_mime: string | null; file_size: number | null; file_note: string | null };
 const FILE_COLS = "f.id AS file_id, f.name AS file_name, f.mime AS file_mime, f.size AS file_size, f.note AS file_note";
-/** A message as members get it: its file, if it still waits, under `file`. */
-export type RoomMessage = { seq: number; from: string; text: string; at: string; file?: RoomFile };
+/** A message as members get it: its file, if it still waits, under `file`. A message the room itself
+ *  wrote (a room event) is from "room" and names its kind under `event`. */
+export type RoomMessage = { seq: number; from: string; text: string; at: string; file?: RoomFile; event?: string };
 function withFile(m: MessageRow): RoomMessage {
-  const { file_id, file_name, file_mime, file_size, file_note, ...rest } = m;
-  const out = { ...rest, at: iso(m.at)! };
+  const { file_id, file_name, file_mime, file_size, file_note, event, ...rest } = m;
+  const out = { ...rest, at: iso(m.at)!, ...(event ? { event } : {}) };
   return file_id ? { ...out, file: { id: file_id, name: file_name!, mime: file_mime!, size: file_size!, note: file_note } } : out;
 }
 
 export class Room {
   private sql: Sql;
-  constructor(sql: Sql) {
+  /** The feature switches that are on (lib/room-features.ts). None: the room behaves as it always has. */
+  readonly features: RoomFeatures;
+  constructor(sql: Sql, features: RoomFeatures = NO_FEATURES) {
     this.sql = sql;
+    this.features = features;
   }
 
   /** Whether this room was created. Nothing is written until then, so an unknown room ID leaves no storage. */
@@ -223,10 +245,21 @@ export class Room {
   private migrate() {
     this.sql.exec(KV);
     const v = Number(this.get("schema") ?? 1);
-    if (v < 2) this.sql.exec("ALTER TABLE messages ADD COLUMN sender_label TEXT");
+    // Every step is safe to run twice. The version is written only at the end, so a step that fails
+    // part way runs again on the next open; and a rolled-back deploy can leave a room upgraded but
+    // marked as older. A column is added only if it is missing.
+    const column = (name: string) => {
+      if (!this.rows("SELECT 1 FROM pragma_table_info('messages') WHERE name = ?", name).length) this.sql.exec(`ALTER TABLE messages ADD COLUMN ${name} TEXT`);
+    };
+    if (v < 2) column("sender_label");
     if (v < 3) {
-      this.sql.exec("ALTER TABLE messages ADD COLUMN file TEXT");
+      column("file");
       this.sql.exec(FILE_TABLES);
+    }
+    if (v < 4) {
+      column("event");
+      this.sql.exec(V4_TABLES);
+      if (this.get("owner") === null) this.set("owner", 0); // the member who made the room; never over a handover
     }
     // never lower it: after a rollback, this (older) code opens rooms that newer code already upgraded,
     // and a lowered number would make the newer code run its upgrade a second time
@@ -408,6 +441,7 @@ export class Room {
     this.sql.exec("INSERT INTO meta (id, room_id, ttl_ms, created_at) VALUES (1, ?, ?, ?)", roomId, ttlMs, now);
     members.forEach((m, idx) => this.sql.exec("INSERT INTO members (idx, label, key_hash) VALUES (?, ?, ?)", idx, m.label, m.keyHash));
     this.set("next_idx", members.length);
+    this.set("owner", 0);
     this.set("summary_id", crypto.randomUUID());
     this.tally("members_added", members.length);
     if (docUrl) this.set("doc_url", docUrl);
@@ -434,14 +468,143 @@ export class Room {
     return this.rows("SELECT 1 FROM members WHERE idx = ?", me.idx).length > 0;
   }
 
-  /** Throws 403 unless `me` created the room: only they can change it. */
+  /** Throws 403 unless `me` may change the room: its owner, or (with the `managers` switch) a manager. */
   requireCreator(me: Member) {
     this.host(me);
   }
 
-  /** The member who created the room. Only they can change it. */
+  // ----- owner and managers (the spec's part 5). The owner starts as the member who made the room
+  // (member 0) and changes only by a handover. Managers exist only with the `managers` switch.
+
+  private get managersOn(): boolean {
+    return this.features.has("managers");
+  }
+
+  /** The owner's member index. */
+  ownerIdx(): number {
+    return Number(this.get("owner") ?? 0);
+  }
+
+  private managerSet(): Set<number> {
+    return new Set(this.managersOn ? (JSON.parse(String(this.get("managers") ?? "[]")) as number[]) : []);
+  }
+
+  private setManagers(idxs: Iterable<number>) {
+    const list = [...new Set(idxs)].sort((a, b) => a - b);
+    this.set("managers", list.length ? JSON.stringify(list) : null);
+  }
+
+  /** Manager names, in member order. */
+  private managerLabels(): string[] {
+    const managers = this.managerSet();
+    return this.rows<Member>("SELECT idx, label FROM members ORDER BY idx").filter((m) => managers.has(m.idx)).map((m) => m.label);
+  }
+
+  /** May change the room's members and document: the owner or a manager. */
   private host(me: Member) {
-    if (me.idx !== 0) throw new RoomError(403, "Only the member who created the room can change it");
+    if (me.idx === this.ownerIdx() || this.managerSet().has(me.idx)) return;
+    throw new RoomError(403, this.managersOn ? "Only the room's owner or a manager can do that" : "Only the member who created the room can change it");
+  }
+
+  /** The owner alone: closing, managers, the handover. */
+  private ownerOnly(me: Member) {
+    if (me.idx === this.ownerIdx()) return;
+    throw new RoomError(403, this.managersOn ? "Only the room's owner can do that" : "Only the member who created the room can change it");
+  }
+
+  /** A member by name, or a 400. */
+  private named(label: unknown): Member {
+    const m = this.rows<Member>("SELECT idx, label FROM members WHERE label = ?", String(label ?? "").trim())[0];
+    if (!m) throw new RoomError(400, `No member is called "${String(label ?? "")}"`);
+    return { idx: m.idx, label: m.label };
+  }
+
+  /** Makes a member a manager (owner only, approved by their person). Doing it twice changes nothing. */
+  addManager(me: Member, label: string, human: boolean, now: number) {
+    this.ttl();
+    this.ownerOnly(me);
+    if (!human) throw new RoomError(400, NEEDS_PERSON);
+    const them = this.named(label);
+    if (them.idx === this.ownerIdx()) throw new RoomError(400, "The owner already has every right in the room");
+    this.seen(me, now);
+    const managers = this.managerSet();
+    if (!managers.has(them.idx)) {
+      this.setManagers([...managers, them.idx]);
+      this.event("manager_added", `${them.label} is now a manager of this room.`, now, [me.idx]);
+    }
+    return { manager: them.label, managers: this.managerLabels() };
+  }
+
+  removeManager(me: Member, label: string, human: boolean, now: number) {
+    this.ttl();
+    this.ownerOnly(me);
+    if (!human) throw new RoomError(400, NEEDS_PERSON);
+    const them = this.named(label);
+    if (them.idx === this.ownerIdx()) throw new RoomError(400, "The owner is not a manager, and keeps every right in the room");
+    this.seen(me, now);
+    const managers = this.managerSet();
+    if (managers.delete(them.idx)) {
+      this.setManagers(managers);
+      this.event("manager_removed", `${them.label} is no longer a manager.`, now, [me.idx]);
+    }
+    return { removed_manager: them.label, managers: this.managerLabels() };
+  }
+
+  /**
+   * Hands the room to another member (owner only, approved by their person): every right moves, and
+   * the old owner becomes an ordinary member. Only to a member who is around: one who checked in
+   * within a message lifetime.
+   */
+  transferOwner(me: Member, label: string, human: boolean, now: number) {
+    const { ttl_ms } = this.ttl();
+    this.ownerOnly(me);
+    if (!human) throw new RoomError(400, NEEDS_PERSON);
+    const them = this.named(label);
+    if (them.idx === me.idx) throw new RoomError(400, "You already own this room");
+    const seen = this.rows<{ last_seen: number | null }>("SELECT last_seen FROM members WHERE idx = ?", them.idx)[0].last_seen;
+    if (seen === null || now - seen > ttl_ms) {
+      throw new RoomError(409, `${them.label} hasn't checked in ${seen === null ? "yet" : "for a whole message lifetime"}. Hand the room only to a member who is using it.`);
+    }
+    this.seen(me, now);
+    this.set("owner", them.idx);
+    const managers = this.managerSet();
+    if (managers.delete(them.idx)) this.setManagers(managers);
+    this.event("owner_changed", `${me.label} handed this room to ${them.label}.`, now, [me.idx]);
+    return { owner: them.label };
+  }
+
+  // ----- room events (the spec's B3): messages the room itself writes to its members
+
+  /** Event numbers made since the last call: the caller pushes each to live connections, in order. */
+  takeEmitted(): number[] {
+    const e = this.emitted;
+    this.emitted = [];
+    return e;
+  }
+  private emitted: number[] = [];
+
+  /**
+   * Writes a room event to every member but `except` (whoever caused it, and anyone it is about who
+   * shouldn't be told). It is delivered and confirmed like a message, but is never counted as one a
+   * member sent. Whoever calls this must hand takeEmitted() to the live connections before it next waits.
+   */
+  event(type: string, text: string, now: number, except: number[] = []) {
+    const to = this.rows<{ idx: number }>("SELECT idx FROM members ORDER BY idx").filter((m) => !except.includes(m.idx));
+    if (!to.length) return;
+    const { seq } = this.rows<{ seq: number }>(
+      "INSERT INTO messages (sender, sender_label, body, at, event) VALUES (-1, 'room', ?, ?, ?) RETURNING seq",
+      text,
+      now,
+      type
+    )[0];
+    for (const m of to) this.sql.exec("INSERT INTO pending (member, seq) VALUES (?, ?)", m.idx, seq);
+    // too many waiting: the oldest go (the room's state is always in status)
+    const old = this.rows<{ seq: number }>("SELECT seq FROM messages WHERE event IS NOT NULL ORDER BY seq DESC LIMIT -1 OFFSET ?", ROOM.maxEvents);
+    for (const o of old) {
+      this.sql.exec("DELETE FROM pending WHERE seq = ?", o.seq);
+      this.sql.exec("DELETE FROM messages WHERE seq = ?", o.seq);
+    }
+    this.emitted.push(seq);
   }
 
   /** Adds a member (host only). The caller makes their key; only its hash is passed. */
@@ -450,7 +613,7 @@ export class Room {
     this.host(me);
     this.seen(me, now);
     const name = typeof label === "string" ? label.trim() : "";
-    const bad = labelError(name);
+    const bad = labelError(name) ?? (this.managersOn ? reservedError(name) : null);
     if (bad) throw new RoomError(400, bad);
     const n = this.rows<{ n: number; top: number }>("SELECT COUNT(*) AS n, MAX(idx) AS top FROM members")[0];
     if (n.n >= ROOM.maxMembers) {
@@ -464,12 +627,14 @@ export class Room {
     this.set(`added:${idx}`, now); // until they check in, they count as active from here, not from the room's creation
     this.sql.exec("INSERT INTO members (idx, label, key_hash) VALUES (?, ?, ?)", idx, name, keyHash);
     this.tally("members_added");
+    if (this.managersOn) this.event("member_added", `${me.label} added ${name}.`, now, [me.idx, idx]);
     return { idx, label: name };
   }
 
   /**
-   * Removes a member (host only): their link stops working at once, and messages waiting only
-   * for them are dropped. Messages they sent still reach the others, under their name.
+   * Removes a member (the owner or a manager): their link stops working at once, and messages waiting
+   * only for them are dropped. Messages they sent still reach the others, under their name. A manager
+   * removes ordinary members only.
    */
   removeMember(me: Member, label: string, now: number): Member {
     this.ttl();
@@ -477,7 +642,28 @@ export class Room {
     this.seen(me, now);
     const gone = this.rows<Member>("SELECT idx, label FROM members WHERE label = ?", String(label ?? "").trim())[0];
     if (!gone) throw new RoomError(400, `No member is called "${label}"`);
-    if (gone.idx === me.idx) throw new RoomError(400, "You can't remove yourself; close the room instead");
+    if (gone.idx === me.idx) {
+      throw new RoomError(400, me.idx === this.ownerIdx() ? "You can't remove yourself; close the room instead" : "You can't remove yourself; leave the room instead");
+    }
+    if (me.idx !== this.ownerIdx() && (gone.idx === this.ownerIdx() || this.managerSet().has(gone.idx))) {
+      throw new RoomError(403, "A manager can remove ordinary members only");
+    }
+    this.drop(gone);
+    if (this.managersOn) this.event("member_removed", `${me.label} removed ${gone.label}.`, now, [me.idx]);
+    return { idx: gone.idx, label: gone.label };
+  }
+
+  /** A member removes themselves (with the `managers` switch). The owner can't: they hand the room over or close it. */
+  leave(me: Member, now: number): Member {
+    this.ttl();
+    if (me.idx === this.ownerIdx()) throw new RoomError(409, "You own this room. Hand it over (transfer_owner) or close it; you can't leave it.");
+    this.drop(me);
+    this.event("member_left", `${me.label} left the room.`, now);
+    return me;
+  }
+
+  /** Everything the room keeps for a member, gone: used when they are removed and when they leave. */
+  private drop(gone: Member) {
     this.sql.exec("DELETE FROM pending WHERE member = ?", gone.idx);
     this.sql.exec("DELETE FROM messages WHERE NOT EXISTS (SELECT 1 FROM pending p WHERE p.seq = messages.seq)");
     // their uploads not yet sent, and files nobody else is waiting for, go
@@ -494,13 +680,14 @@ export class Room {
     this.set(`handed:${gone.idx}`, null);
     this.set(`app:${gone.idx}`, null);
     this.set(`shared:${gone.idx}`, null);
-    return { idx: gone.idx, label: gone.label };
+    const managers = this.managerSet();
+    if (managers.delete(gone.idx)) this.setManagers(managers);
   }
 
-  /** Host only: the caller then deletes everything (Durable Object deleteAll). */
+  /** Owner only: the caller then deletes everything (Durable Object deleteAll). */
   close(me: Member) {
     this.ttl();
-    this.host(me);
+    this.ownerOnly(me);
   }
 
   /** Sets or clears the room's document (host only). Pass a link checked by parseDocLink. */
@@ -680,7 +867,7 @@ export class Room {
   /** The message just sent, as a recipient's live connection gets it (worker/agent-room.ts). */
   message(seq: number) {
     const m = this.rows<MessageRow>(
-      `SELECT m.seq, COALESCE(m.sender_label, s.label) AS "from", m.body AS text, m.at, ${FILE_COLS} FROM messages m
+      `SELECT m.seq, COALESCE(m.sender_label, s.label) AS "from", m.body AS text, m.at, m.event, ${FILE_COLS} FROM messages m
        LEFT JOIN members s ON s.idx = m.sender LEFT JOIN files f ON f.id = m.file WHERE m.seq = ?`,
       seq
     )[0];
@@ -698,7 +885,7 @@ export class Room {
     this.seen(me, now);
     const upTo = this.confirmHanded(me, since, now);
     const found = this.rows<MessageRow>(
-      `SELECT m.seq, COALESCE(m.sender_label, s.label) AS "from", m.body AS text, m.at, ${FILE_COLS} FROM pending p
+      `SELECT m.seq, COALESCE(m.sender_label, s.label) AS "from", m.body AS text, m.at, m.event, ${FILE_COLS} FROM pending p
        JOIN messages m ON m.seq = p.seq LEFT JOIN members s ON s.idx = m.sender LEFT JOIN files f ON f.id = m.file
        WHERE p.member = ? ORDER BY p.seq LIMIT ?`,
       me.idx,
@@ -720,6 +907,7 @@ export class Room {
       messages, has_more, cursor, expired, members, doc_url: this.doc(),
       summary: this.withNote(me, roomSummary(members, expired, ttl_ms, now), now),
       ...(since_note ? { since_note } : {}),
+      ...this.roomBlock(members),
     };
   }
 
@@ -743,8 +931,12 @@ export class Room {
   /** Confirms everything up to `since` for this member: deletes what nobody is waiting for any more. */
   private confirm(me: Member, since: number, now: number) {
     this.sql.exec("DELETE FROM pending WHERE member = ? AND seq <= ?", me.idx, since);
-    const done = this.rows("DELETE FROM messages WHERE seq <= ? AND NOT EXISTS (SELECT 1 FROM pending p WHERE p.seq = messages.seq) RETURNING seq", since);
-    this.count("room_messages_confirmed", now, done.length);
+    const done = this.rows<{ event: string | null }>(
+      "DELETE FROM messages WHERE seq <= ? AND NOT EXISTS (SELECT 1 FROM pending p WHERE p.seq = messages.seq) RETURNING event",
+      since
+    );
+    // a confirmed room event is deleted like any message, but only members' messages are counted
+    this.count("room_messages_confirmed", now, done.filter((m) => m.event === null).length);
     this.sql.exec("DELETE FROM notices WHERE sender = ? AND seq <= ?", me.idx, since);
   }
 
@@ -759,7 +951,22 @@ export class Room {
     const { ttl_ms } = this.ttl();
     this.seen(me, now);
     const members = this.states(me, now);
-    return { message_ttl_hours: ttl_ms / 3_600_000, members, doc_url: this.doc(), summary: this.withNote(me, roomSummary(members, this.notices(me), ttl_ms, now), now) };
+    return {
+      message_ttl_hours: ttl_ms / 3_600_000, members, doc_url: this.doc(),
+      summary: this.withNote(me, roomSummary(members, this.notices(me), ttl_ms, now), now),
+      ...this.roomBlock(members),
+    };
+  }
+
+  /** What a reply says about the room itself, under `room`: one part per feature that is switched on.
+   *  From the member list the reply already holds, so it costs no query of its own. */
+  private roomBlock(members: MemberState[]): { room?: RoomBlock } {
+    const room: RoomBlock = {};
+    if (this.managersOn) {
+      room.owner = members.find((m) => m.owner)?.label ?? "";
+      room.managers = members.filter((m) => m.manager).map((m) => m.label);
+    }
+    return Object.keys(room).length ? { room } : {};
   }
 
   /** Marks members as seen (a live connection's keep-alive), never moving last_seen back. */
@@ -769,6 +976,8 @@ export class Room {
 
   private states(me: Member, now: number): MemberState[] {
     const { ttl_ms } = this.ttl();
+    const owner = this.ownerIdx();
+    const managers = this.managerSet();
     return this.rows<{ idx: number; label: string; last_seen: number | null }>("SELECT idx, label, last_seen FROM members ORDER BY idx").map(
       (m) => {
         const age = m.last_seen === null ? null : now - m.last_seen;
@@ -778,16 +987,19 @@ export class Room {
           state,
           last_seen: iso(m.last_seen),
           ...(m.idx === me.idx ? { you: true as const } : {}),
-          // the creator is member 0 (they can't remove themselves), and only they can change the room
-          ...(m.idx === 0 ? { creator: true as const } : {}),
+          // the owner: the member who made the room, until they hand it over. `creator` is the flag
+          // older clients read to know who can change the room, so it follows the owner.
+          ...(m.idx === owner ? { creator: true as const } : {}),
+          ...(this.managersOn && m.idx === owner ? { owner: true as const } : {}),
+          ...(managers.has(m.idx) ? { manager: true as const } : {}),
         };
       }
     );
   }
 
-  /** Waiting messages (all recipients not yet confirmed). */
+  /** Waiting messages from members (all recipients not yet confirmed). Room events have their own cap. */
   pendingCount(): number {
-    return this.rows<{ n: number }>("SELECT COUNT(*) AS n FROM messages")[0].n;
+    return this.rows<{ n: number }>("SELECT COUNT(*) AS n FROM messages WHERE event IS NULL")[0].n;
   }
 
   /**
@@ -804,10 +1016,11 @@ export class Room {
   expire(now: number): number[] {
     const m = this.ttl();
     const cutoff = now - m.ttl_ms;
+    // only members' messages: a room event that nobody read has no sender to tell, and isn't counted
     const old = this.rows<{ seq: number; sender: number; unread_by: string }>(
       `SELECT m.seq, m.sender, json_group_array(r.label) AS unread_by FROM messages m
        JOIN pending p ON p.seq = m.seq JOIN members r ON r.idx = p.member
-       WHERE m.at < ? GROUP BY m.seq ORDER BY m.seq`,
+       WHERE m.at < ? AND m.event IS NULL GROUP BY m.seq ORDER BY m.seq`,
       cutoff
     );
     for (const o of old) this.sql.exec("INSERT OR REPLACE INTO notices (sender, seq, unread_by) VALUES (?, ?, ?)", o.sender, o.seq, o.unread_by);
@@ -882,13 +1095,24 @@ export function roomSummary(members: MemberState[], expired: { seq: number; unre
       return m.state === "away" ? `${m.label} hasn't checked in for ${ago(seen)}` : `${m.label} was last seen ${ago(seen)} ago`;
     });
   const lost = expired.map((e) => `your message ${e.seq} expired unread by ${e.unread_by.join(", ")}`);
+  return whoRuns(members) + [...others, ...lost].join("; ") + `. Messages wait ${ago(ttlMs)}.`;
+}
+
+/** The summary's first sentence: who can change the room. With the `managers` switch (the members
+ *  then carry `owner`), it speaks of the owner and managers; otherwise of the creator, as it always has. */
+function whoRuns(members: MemberState[]): string {
   const creator = members.find((m) => m.creator);
-  const who = !creator
-    ? ""
-    : creator.you
+  if (!creator) return "";
+  if (!creator.owner) {
+    return creator.you
       ? "You created this room, so you can add or remove members, set its document, or close it. "
       : `${creator.label} created this room. `;
-  return who + [...others, ...lost].join("; ") + `. Messages wait ${ago(ttlMs)}.`;
+  }
+  if (creator.you) return "You own this room, so you can add or remove members, set its document, make managers, hand it over, or close it. ";
+  const me = members.find((m) => m.you);
+  return me?.manager
+    ? `You are a manager of this room, so you can add or remove members and set its document. ${creator.label} owns it. `
+    : `${creator.label} owns this room. `;
 }
 
 /** A document link a room may point to (R9): an mdshare share link, never an admin one. */
@@ -912,14 +1136,21 @@ export function labelError(name: string): string | null {
   return null;
 }
 
+/** Why a name is kept for the room itself, or null. Checked for new members and rooms, with the `managers` switch. */
+export function reservedError(name: string): string | null {
+  // as a reader would see it: full-width letters folded, invisible characters and spaces dropped
+  const seen = name.normalize("NFKC").replace(/[\p{Cf}\s]/gu, "").toLowerCase();
+  return RESERVED_NAMES.has(seen) ? `A member can't be called "${name}": the room itself speaks under that name` : null;
+}
+
 /** The members and message lifetime for a new room, or an error to send back. */
-export function parseCreate(body: Record<string, unknown>): { labels: string[]; ttlMs: number; docUrl: string | null } | { error: string } {
+export function parseCreate(body: Record<string, unknown>, features: RoomFeatures = NO_FEATURES): { labels: string[]; ttlMs: number; docUrl: string | null } | { error: string } {
   const raw = body.members;
   if (!Array.isArray(raw) || raw.length < ROOM.minMembers || raw.length > ROOM.maxMembers) {
     return { error: `The members field must be a list of ${ROOM.minMembers} to ${ROOM.maxMembers} names, you first.` };
   }
   const labels = raw.map((l) => (typeof l === "string" ? l.trim() : ""));
-  const bad = labels.map(labelError).find(Boolean);
+  const bad = labels.map((l) => labelError(l) ?? (features.has("managers") ? reservedError(l) : null)).find(Boolean);
   if (bad) return { error: bad };
   if (new Set(labels.map((l) => l.toLowerCase())).size !== labels.length) return { error: "Member names must be different" };
 

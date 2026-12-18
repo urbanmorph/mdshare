@@ -25,6 +25,7 @@ import { checkRateLimit } from "../lib/rate-limit";
 import { clientIp } from "../lib/request";
 import { ROOM_ID } from "../lib/room";
 import { roomRestarting } from "../lib/room-stub";
+import { roomFeatures } from "../lib/room-features";
 export { DocumentWebSocket, AgentRoom };
 
 interface Env {
@@ -32,6 +33,8 @@ interface Env {
   DOCUMENT_WS: DurableObjectNamespace;
   AGENT_ROOM: DurableObjectNamespace;
   ASSETS: Fetcher;
+  /** The room feature switches that are on, a comma list (lib/room-features.ts). */
+  ROOM_FEATURES?: string;
   [key: string]: unknown;
 }
 
@@ -53,6 +56,8 @@ export function createExports(manifest: SSRManifest) {
           return handleMcp(request, {
             // generous: claude.ai and ChatGPT connectors call from shared IPs, so one IP is many people
             allow: () => checkRateLimit(ip, "mcp", { max: 300, windowSec: 60 }).allowed,
+            // the room features switched on here (none on the live site until each is turned on)
+            features: roomFeatures(env.ROOM_FEATURES),
             callApi: (path, init) =>
               handle(manifest, app, forAstro(new Request(new URL(path, url.origin), {
                 method: init?.method ?? "GET",
