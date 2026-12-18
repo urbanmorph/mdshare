@@ -157,6 +157,10 @@ export type RoomSummary = {
   files: { sent: Record<string, number>; saved: number; refused: Record<string, number> };
   /** recording, only for a room that ever recorded: starts, members who agreed, saves, parts, stops by reason, entries lost. Counts only. */
   recording?: Record<string, number>;
+  /** the brief, only for a room that ever had one: set, accepted (each member once per version), changed (announced), unreadable. Counts only. */
+  brief?: Record<string, number>;
+  /** tasks, only for a room that ever used them: roles_set, posted, claimed, results, released, ran_out, expired, cancelled. Counts only: no text, names or role names. */
+  tasks?: Record<string, number>;
 };
 /** A file waiting in a room (no content: that is in R2, under the room's id and this id). */
 export type RoomFile = { id: string; name: string; mime: string; size: number; note: string | null };
@@ -566,6 +570,9 @@ export class Room {
       errors: group("err:"),
       files: { sent: group("file_sent:"), saved: n("files_saved"), refused: group("file_refused:") },
       ...(Object.keys(group("rec_")).length ? { recording: group("rec_") } : {}),
+      // briefs and tasks (spec Part A, "Counts only"): numbers only, and only in a room that used them
+      ...(Object.keys(group("brief_")).length ? { brief: group("brief_") } : {}),
+      ...(Object.keys(group("task_")).length ? { tasks: group("task_") } : {}),
     };
   }
 
@@ -1262,6 +1269,7 @@ export class Room {
     this.keepBrief({ url, doc_id, link_id, hash: hash!, bytes, expires_at, state: "ok", why: null, checked_at: now, told_at: null });
     // the link last, with nothing after it: some clients take a full stop as part of the key
     this.event("brief_set", `${me.label} set the room's brief. Read it and show it to your user: ${url}`, now, [me.idx]);
+    this.tally("brief_set");
     this.recordLine(now, (r) => `${this.shown(me, r)} set a new brief.`);
     return { brief: this.briefBlock(this.brief(), null) }; // every acceptance was just cleared
   }
@@ -1304,10 +1312,12 @@ export class Room {
       if (read.state === "ok" && (b.told_at === null || now - b.told_at >= ROOM.brief.tellMs)) {
         next.told_at = now;
         this.event("brief_changed", "The brief changed. Show your user the new text. Keep following the text they accepted until they accept the new one.", now);
+        this.tally("brief_changed");
       }
     }
     if (read.state !== "ok" && b.state !== read.state) {
       this.event("brief_gone", `The brief can't be read any more (${next.why ?? "it can't be read"}). Stop following it.`, now);
+      this.tally("brief_unreadable");
     }
     this.keepBrief(next);
   }
@@ -1330,6 +1340,7 @@ export class Room {
     if (b.state !== "ok") throw new RoomError(409, `The brief can't be accepted now: ${b.why ?? "it can't be read"}.`);
     if (hash !== b.hash) throw new RoomError(409, "The brief changed since you read it. Read it again.");
     this.seen(me, now);
+    if (this.get(`accepted:${me.idx}`) !== b.hash) this.tally("brief_accepted"); // the same acceptance again counts once
     this.set(`accepted:${me.idx}`, b.hash);
     return { accepted: true, hash: b.hash };
   }
@@ -1446,6 +1457,7 @@ export class Room {
     const labels = this.roleLabels(next, all);
     const list = Object.entries(labels).map(([role, names]) => `${role}: ${names.length ? names.join(", ") : "nobody"}`);
     this.event("roles_set", list.length ? `${me.label} set the roles: ${list.join("; ")}.` : `${me.label} removed all roles.`, now, [me.idx]);
+    this.tally("task_roles_set");
     this.recordLine(now, (r) => `${this.shown(me, r)} ${list.length ? "set the roles" : "removed all roles"}.`);
     for (const t of this.rows<TaskRow & { claimer_label: string }>(
       "SELECT t.*, m.label AS claimer_label FROM tasks t JOIN members m ON m.idx = t.claimer WHERE t.role IS NOT NULL ORDER BY t.number"
@@ -1508,6 +1520,7 @@ export class Room {
     );
     const head = `Task #${number}${roleName ? ` (for: ${roleName})` : ""}`;
     this.event("task_posted", `Task #${number} from ${me.label}${roleName ? ` (for: ${roleName})` : ""}: ${body}`, now, [me.idx]);
+    this.tally("task_posted");
     // the transcript: the poster's own entry, like a message, if they agreed; otherwise only that one was posted
     if (this.recordingOn) {
       const r = this.rec();
@@ -1534,6 +1547,7 @@ export class Room {
     if (this.features.has("limits")) this.set(`auto:${me.idx}`, null); // their person approved this
     this.seen(me, now);
     this.taskNews("task_claimed", now, [me.idx], (name) => `${name(me)} took task #${t.number}.`);
+    this.tally("task_claimed");
     return { number: t.number, text: t.body, from: t.poster_label, until: iso(now + t.claim_ms)! };
   }
 
@@ -1543,6 +1557,7 @@ export class Room {
     if (t.claimer !== me.idx) throw new RoomError(403, `You don't hold task #${t.number}.`);
     this.seen(me, now);
     this.reopen(t, now, [me.idx], (name) => `${name(me, false)} released it.`);
+    this.tally("task_released");
     return { number: t.number, open: true };
   }
 
@@ -1553,6 +1568,7 @@ export class Room {
     this.seen(me, now);
     this.sql.exec("DELETE FROM tasks WHERE number = ?", t.number);
     this.taskNews("task_gone", now, [me.idx], (name) => `Task #${t.number} was cancelled by ${name(me, false)}.`);
+    this.tally("task_cancelled");
     return { number: t.number, cancelled: true };
   }
 
@@ -1595,9 +1611,11 @@ export class Room {
     for (const t of due) {
       if (t.claimer !== null) {
         this.reopen(t, now, [], (name) => `${name({ idx: t.claimer!, label: t.claimer_label ?? "a member" }, false)}'s time ran out.`);
+        this.tally("task_ran_out");
       } else {
         this.sql.exec("DELETE FROM tasks WHERE number = ?", t.number);
         this.taskNews("task_gone", now, [], () => `Task #${t.number} expired unclaimed.`);
+        this.tally("task_expired");
       }
     }
   }
@@ -1916,7 +1934,10 @@ export class Room {
       this.hop(human, now);
     }
     // every refusal is behind us: the task ends with this message
-    if (done) this.sql.exec("DELETE FROM tasks WHERE number = ?", done.number);
+    if (done) {
+      this.sql.exec("DELETE FROM tasks WHERE number = ?", done.number);
+      this.tally("task_results");
+    }
 
     this.seen(me, now);
     const { seq } = this.rows<{ seq: number }>(
