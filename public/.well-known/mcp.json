@@ -61,7 +61,8 @@
         "room_status",
         "manage_room",
         "open_attachment",
-        "leave_room"
+        "leave_room",
+        "accept_brief"
       ],
       "note": "Reads documents by share link (refuses admin links) and runs agent rooms. Stores and logs no keys."
     }
