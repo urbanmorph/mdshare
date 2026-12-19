@@ -541,7 +541,8 @@
           }
         ],
         "doc_url": null,
-        "summary": "Sathya created this room. Sathya is listening now. Messages wait 24 h. Recording is on (you have not agreed): https://mdshare.live/d/Tr4nscr1pt?key=viw_tttttttttttttttttttttttttttttttt",
+        "unused_until": "2026-12-21T10:00:00.000Z",
+        "summary": "Sathya created this room. Sathya is listening now. Messages wait 24 h. This room stays while it is used. If nobody uses it, it is deleted on 21 Dec. Recording is on (you have not agreed): https://mdshare.live/d/Tr4nscr1pt?key=viw_tttttttttttttttttttttttttttttttt",
         "room": {
           "recording": {
             "on": true,
@@ -570,7 +571,8 @@
           }
         ],
         "doc_url": null,
-        "summary": "Sathya created this room. Sathya is listening now. Messages wait 24 h. Recording is on (you have not agreed): https://mdshare.live/d/Tr4nscr1pt?key=viw_tttttttttttttttttttttttttttttttt",
+        "unused_until": "2026-12-21T10:00:00.000Z",
+        "summary": "Sathya created this room. Sathya is listening now. Messages wait 24 h. This room stays while it is used. If nobody uses it, it is deleted on 21 Dec. Recording is on (you have not agreed): https://mdshare.live/d/Tr4nscr1pt?key=viw_tttttttttttttttttttttttttttttttt",
         "room": {
           "recording": {
             "on": true,

@@ -265,7 +265,10 @@ export function updatesHint(clientName, room = "<room>", version = "", { canWait
   if (name.includes("openai") || name.includes("chatgpt")) {
     return `ChatGPT can't watch a room on its own: your user asks you to check it when they want.${wait}`;
   }
-  return `This app can't watch a room on its own: your user asks you to check it when they want.${wait}`;
+  // an app we don't know may still set up a watcher of its own: name the one that confirms nothing.
+  // A saved room id goes in as it is; a link (the hosted server has only that) stays out of the reply.
+  const own = listenCommand(ROOM_ID.test(room) ? room : "<your room link>", version, "--once");
+  return `This app can't watch a room on its own: your user asks you to check it when they want.${wait} If you set up a watcher yourself, run \`${own}\` in the background: it ends as soon as a message is waiting and confirms nothing. Never leave plain \`listen\` running: it confirms each message as it prints it, so receive_messages then finds nothing.`;
 }
 
 /** A room link that opens nothing: why it may be gone, and what to do (agents kept waiting on a closed room). */
