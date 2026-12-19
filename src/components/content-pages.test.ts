@@ -29,9 +29,9 @@ test("every code block on a content page gets a Copy button, from one script", (
   const script = read("src/components/CodeCopy.astro");
   assert.match(script, /querySelectorAll(<\w+>)?\("main pre"\)/);
   assert.match(script, /await copyText\(pre\.innerText\)/, "the shared clipboard call");
-  assert.match(script, /copyTone\(state\)/, "the same button as CopyButton (lib/copy-text.ts)");
+  assert.match(script, /copyTone\(state, COPY_OUTLINE\)/, "the same button as CopyButton (lib/copy-text.ts)");
   assert.match(script, /aria-live/);
-  assert.match(read("components/ui/copy-button.tsx"), /copyTone\(state\)/, "CopyButton shares the same code");
+  assert.match(read("components/ui/copy-button.tsx"), /copyTone\(state, COPY_OUTLINE\)/, "CopyButton shares the same code");
 });
 
 test("page titles line up with the top of their introduction", () => {

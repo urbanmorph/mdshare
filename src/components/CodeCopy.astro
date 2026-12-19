@@ -5,9 +5,9 @@
 ---
 
 <script>
-  import { COPY_ANNOUNCE, COPY_LABEL, copyText, copyTone, type CopyState } from "../../lib/copy-text";
+  import { COPY_ANNOUNCE, COPY_BUTTON, COPY_LABEL, COPY_OUTLINE, copyText, copyTone, type CopyState } from "../../lib/copy-text";
 
-  const BUTTON = "tap absolute right-2 top-2 inline-flex items-center justify-center rounded-md px-3 py-1 text-xs font-semibold transition-colors";
+  const BUTTON = `tap absolute right-2 top-2 py-1 ${COPY_BUTTON}`;
 
   for (const pre of document.querySelectorAll<HTMLPreElement>("main pre")) {
     if (pre.closest("[data-own-copy]")) continue;
@@ -17,7 +17,7 @@
     box.style.margin = getComputedStyle(pre).margin;
     pre.replaceWith(box);
     pre.style.setProperty("margin", "0", "important"); // cards set it with !important
-    pre.classList.add("pr-20"); // room for the button, so it never covers the first line
+    pre.classList.add("pr-24"); // room for the button, so it never covers the first line
     const button = document.createElement("button");
     button.type = "button";
     const live = document.createElement("span");
@@ -25,7 +25,7 @@
     live.setAttribute("aria-live", "polite");
     const show = (state: CopyState) => {
       button.textContent = COPY_LABEL[state];
-      button.className = `${BUTTON} ${copyTone(state)}`;
+      button.className = `${BUTTON} ${copyTone(state, COPY_OUTLINE)}`;
       live.textContent = COPY_ANNOUNCE[state];
     };
     show("idle");

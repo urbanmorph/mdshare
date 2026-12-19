@@ -110,6 +110,6 @@ test("SayCopy: the words in Geist Mono and a Copy button, with no framework", ()
   assert.match(SAY, /font-mono/);
   assert.match(SAY, /<button type="button" data-say-copy=\{text\}/);
   assert.match(SAY, /aria-live="polite"/);
-  assert.match(SAY, /import \{ COPY_ANNOUNCE, COPY_LABEL, copyText \} from "..\/..\/lib\/copy-text"/);
+  assert.match(SAY, /import \{ COPY_ANNOUNCE, COPY_BUTTON, COPY_LABEL, COPY_OUTLINE, copyText, copyTone, type CopyState \} from "..\/..\/lib\/copy-text"/);
   assert.doesNotMatch(SAY, /is:inline|client:/);
 });
