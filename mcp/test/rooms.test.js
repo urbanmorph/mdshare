@@ -224,6 +224,15 @@ test("hosted callers that can't watch are told they can wait within a turn (wait
   assert.match(updatesHint("codex-mcp-client", "<room>", "1.8.5", { canWait: true }), /wait_for_messages/);
   assert.match(updatesHint("ChatGPT-User/1.0", "<room>", "1.8.5", { canWait: true }), /wait_for_messages/);
   assert.doesNotMatch(updatesHint("codex-mcp-client", "<room>", "1.8.5"), /wait_for_messages/, "the npm package has no such tool");
+  // an app the package doesn't know may set up its own watcher: name the one that confirms nothing
+  const unknown = updatesHint("devin-cli", "Rm3_dE-9xZ", "1.8.5");
+  assert.match(unknown, /This app can't watch a room on its own: your user asks you to check it when they want\./);
+  assert.match(unknown, /If you set up a watcher yourself, run `npx -y mdshare-mcp@1\.8\.5 listen Rm3_dE-9xZ --once` in the background: it ends as soon as a message is waiting and confirms nothing\. Never leave plain `listen` running: it confirms each message as it prints it, so receive_messages then finds nothing\./);
+  assert.doesNotMatch(updatesHint("claude-code", "Rm3_dE-9xZ", "1.8.5"), /Never leave plain/, "apps with their own way to watch keep their hint");
+  // the hosted server knows a room only by its link: the key stays out of the answer
+  const hosted = updatesHint("devin-cli", `https://agents.mdshare.live/r/Rm3_dE-9xZ?key=mbr_${"k".repeat(32)}`, "1.8.5", { canWait: true });
+  assert.match(hosted, /MDSHARE_ROOM='<your room link>' npx -y mdshare-mcp@1\.8\.5 listen --once/);
+  assert.doesNotMatch(hosted, /mbr_/);
   assert.doesNotMatch(updatesHint("claude-code", "Rm3_dE-9xZ", "1.8.5", { canWait: true }), /wait_for_messages/, "Claude Code watches instead");
 });
 

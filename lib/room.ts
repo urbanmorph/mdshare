@@ -2150,9 +2150,13 @@ export class Room {
     const rows = this.memberRows();
     const members = this.states(me, now, rows);
     const { block, notes } = this.aboutRoom(me, members, rows, now, "status");
+    // when the room goes if nobody uses it again: this call is its latest use (nextWake works out the same time)
+    const unusedUntil = iso(now + ttl_ms + ROOM.graceMs)!;
     return {
       message_ttl_hours: ttl_ms / 3_600_000, members, doc_url: this.doc(),
-      summary: this.withNote(me, roomSummary(members, this.notices(me), ttl_ms, now), now) + notes,
+      unused_until: unusedUntil,
+      // right after "Messages wait ...": a note that ends with a link stays last
+      summary: this.withNote(me, `${roomSummary(members, this.notices(me), ttl_ms, now)} This room stays while it is used. If nobody uses it, it is deleted on ${dayMonth(unusedUntil)}.`, now) + notes,
       ...block,
     };
   }
