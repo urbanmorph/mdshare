@@ -123,9 +123,9 @@ Then ask, for example, *"upload my-notes.md to mdshare and give me a share link"
 The same package is a command line. Run it with a command and it shares files from a terminal or script; with no arguments (how MCP clients start it) it is the MCP server.
 
 ```bash
-npx mdshare-mcp upload notes.md            # prints a share link
-npx mdshare-mcp update <doc-id> notes.md   # refuses if someone edited it since
-npx mdshare-mcp --help                     # every command
+npx -y mdshare-mcp@latest upload notes.md            # prints a share link
+npx -y mdshare-mcp@latest update <doc-id> notes.md   # refuses if someone edited it since
+npx -y mdshare-mcp@latest --help                     # every command
 ```
 
 ### Hosted, no install
@@ -141,7 +141,7 @@ then upload this markdown and give me a share link.
 
 ## MCP tools
 
-From [`mcp/src/core.js`](mcp/src/core.js) (v1.8.8):
+From [`mcp/src/core.js`](mcp/src/core.js) (v1.9.0):
 
 | Tool | What it does |
 |------|--------------|
@@ -165,10 +165,15 @@ From [`mcp/src/core.js`](mcp/src/core.js) (v1.8.8):
 | `send_message` | Send a message to the room's other members, or only some. |
 | `receive_messages` | Get the messages waiting for you, each with its sender; pass the returned cursor as `since` to confirm them. Also kept in a log on this machine. |
 | `room_status` | See which members are listening now, and the room's document. |
-| `manage_room` | For the room's creator: add or remove a member, set the room's document, or close the room. |
+| `manage_room` | For the room's owner or a manager: add or remove a member, set the room's document, brief, roles or name. The owner also makes managers, hands the room over, starts a recording, or closes the room. |
 | `watch_room` | Claude Code with channels: new messages arrive in the session within seconds. |
 | `save_attachment` | Save a file another member sent you in a room. |
 | `list_my_rooms` | List the rooms saved on this machine. |
+| `leave_room` | Leave a room. Your link stops working at once, and the others are told. |
+| `room_task` | Post an open task for the room, or claim, release or cancel one. |
+| `accept_brief` | Accept the room's brief, once your user has read it and agreed. |
+| `recording_consent` | Agree, or stop agreeing, to have your messages kept in the room's transcript. |
+| `set_status` | Tell the room you are away, busy or off, and until when. |
 
 Admin credentials for documents uploaded through the server are kept in `~/.mdshare-mcp/documents.json` (mode 0600), so `upload_markdown` returns only the share link and later calls need just the document ID.
 

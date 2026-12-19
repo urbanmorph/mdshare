@@ -1,6 +1,6 @@
 // Open tasks and roles from the npm package (piece 4): room_task, set_roles and send_message's result_for.
-// Only with MDSHARE_ROOM_FEATURES=tasks until the release that turns them on; unset, the tools and replies
-// are exactly today's.
+// On by default since 1.9.0; with MDSHARE_ROOM_FEATURES set and empty, the tools and replies are exactly
+// 1.8.8's.
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp } from "node:fs/promises";
@@ -33,8 +33,8 @@ afterEach(() => {
   delete process.env.MDSHARE_ROOM_FEATURES;
 });
 
-test("off: the tool list and instructions are exactly today's; room_task is unknown and result_for isn't sent", async () => {
-  delete process.env.MDSHARE_ROOM_FEATURES;
+test("off: the tool list and instructions are exactly 1.8.8's; room_task is unknown and result_for isn't sent", async () => {
+  process.env.MDSHARE_ROOM_FEATURES = ""; // set and empty: every switch off, as in 1.8.8
   assert.equal(toolsFor(), TOOLS);
   assert.equal(serverInstructions(), SERVER_INSTRUCTIONS);
   await assert.rejects(handleTool("room_task", { room: LINK, action: "post", text: "x" }), /Unknown tool: room_task/);

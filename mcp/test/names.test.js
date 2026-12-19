@@ -1,6 +1,6 @@
 // A room's name from the npm package (piece 9): create_room and manage_room set_name, and list_my_rooms
-// shows it. Only with MDSHARE_ROOM_FEATURES=names until the release that turns it on; unset, the tools
-// are exactly today's. The advice on being in several rooms needs no switch.
+// shows it. On by default since 1.9.0; with MDSHARE_ROOM_FEATURES set and empty, the tools are exactly
+// 1.8.8's. The advice on being in several rooms needs no switch.
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp } from "node:fs/promises";
@@ -41,8 +41,8 @@ afterEach(() => {
 
 const listed = async () => JSON.parse(await handleTool("list_my_rooms", {})).rooms;
 
-test("off: the tools are exactly today's, create_room sends no name, and list_my_rooms shows none", async () => {
-  delete process.env.MDSHARE_ROOM_FEATURES;
+test("off: the tools are exactly 1.8.8's, create_room sends no name, and list_my_rooms shows none", async () => {
+  process.env.MDSHARE_ROOM_FEATURES = ""; // set and empty: every switch off, as in 1.8.8
   assert.equal(toolsFor(), TOOLS);
   assert.equal(serverInstructions(), SERVER_INSTRUCTIONS);
   const made = JSON.parse(await handleTool("create_room", { members: ["Asha", "Ravi"], name: "Budget review" }));

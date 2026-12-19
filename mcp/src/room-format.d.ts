@@ -4,6 +4,7 @@ export const UNTRUSTED: string;
 export const ROOM_PROPS: Record<"members" | "message_ttl_hours" | "doc_url" | "text" | "to" | "human" | "since" | "action" | "member", Json>;
 export const MANAGE_DESCRIPTION: string;
 export const ROOM_FEATURE_NAMES: string[];
+export const RELEASED_ROOM_FEATURES: string[];
 export function parseRoomFeatures(value: string | null | undefined): Set<string>;
 export const FEATURE_MISSING: string;
 export function manageTool(features?: { has(name: string): boolean }): { description: string; props: Record<string, Json> };

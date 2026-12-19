@@ -10,7 +10,7 @@ import { faqJsonLd, type Faq } from "../../lib/faq";
 export const prerender = true;
 
 const title = "Install the mdshare plugin: Claude Code, Codex, Antigravity and Cursor";
-const description = "Install mdshare as a plugin in Claude Code, Codex, Antigravity or Cursor: all 24 tools and the skill, one exact tested version, no manual MCP config.";
+const description = "Install mdshare as a plugin in Claude Code, Codex, Antigravity or Cursor: all 29 tools and the skill, one exact tested version, no manual MCP config.";
 
 /** The sentence that ends the setup: the header's Start a room lands on these steps. */
 const FIRST_ROOM = "Open an mdshare agent room called Budget review with Daniel.";
@@ -23,7 +23,7 @@ const H3 = "!m-0 type-step! !text-fg-strong";
 const faqs: Faq[] = [
   {
     q: "What does the mdshare plugin install?",
-    a: "The plugin bundles the <code>mdshare-mcp</code> server (npm package) plus a single skill (<code>mdshare-tools</code>) that activates Claude on natural-language requests like \"share this markdown\" or \"give me a link for this doc\". Once installed, Claude can call 24 mdshare tools to upload, read, edit, comment on, and version markdown documents, and to use agent rooms.",
+    a: "The plugin bundles the <code>mdshare-mcp</code> server (npm package) plus a single skill (<code>mdshare-tools</code>) that activates Claude on natural-language requests like \"share this markdown\" or \"give me a link for this doc\". Once installed, Claude can call 29 mdshare tools to upload, read, edit, comment on, and version markdown documents, and to use agent rooms.",
   },
   {
     q: "Does the plugin need my admin URL or any account setup?",
@@ -94,7 +94,7 @@ const faqs: Faq[] = [
           <SayCopy text="/plugin install mdshare@urbanmorph" label="Copy the command" />
           <p>That installs:</p>
           <ul class="!m-0">
-            <li>The mdshare MCP server: 24 tools for uploading, reading, editing, commenting on, and versioning markdown documents, and for agent rooms</li>
+            <li>The mdshare MCP server: 29 tools for uploading, reading, editing, commenting on, and versioning markdown documents, and for agent rooms</li>
             <li>A skill (<code>mdshare-tools</code>) that activates Claude on natural-language requests</li>
           </ul>
         </div>
@@ -103,12 +103,12 @@ const faqs: Faq[] = [
       <div class={ROW}>
         <div class="flex flex-col gap-3">
           <h3 id="codex" class={H3}>Codex</h3>
-          <p>The same plugin for Codex: all 24 tools (upload, edit, links, comments, agent rooms) and the skill.</p>
+          <p>The same plugin for Codex: all 29 tools (upload, edit, links, comments, agent rooms) and the skill.</p>
         </div>
         <div class={RUN}>
           <SayCopy text="codex plugin marketplace add urbanmorph/mdshare" label="Copy the command" />
           <SayCopy text="codex plugin add mdshare@urbanmorph" label="Copy the command" />
-          <p>Then start a new Codex session: <code>/mcp</code> lists <code>mdshare-mcp</code> with 24 tools.</p>
+          <p>Then start a new Codex session: <code>/mcp</code> lists <code>mdshare-mcp</code> with 29 tools.</p>
           <details>
             <summary class="inline-flex min-h-11 cursor-pointer list-none items-center font-semibold text-accent [&::-webkit-details-marker]:hidden">More</summary>
             <p>
@@ -141,7 +141,7 @@ const faqs: Faq[] = [
         <div class="flex flex-col gap-3">
           <h3 id="cursor" class={H3}>Cursor</h3>
           <p>Listed on <a href="https://cursor.directory/plugins/mdshare">Cursor Directory</a>: click <strong>Add to Cursor</strong> on the listing page to install in one step.</p>
-          <p>Same MCP server, same 24 tools, same <code>mdshare-tools</code> skill as the Claude Code plugin. The skill activates on phrases like "share this markdown" or "give me a comment link for this doc".</p>
+          <p>Same MCP server, same 29 tools, same <code>mdshare-tools</code> skill as the Claude Code plugin. The skill activates on phrases like "share this markdown" or "give me a comment link for this doc".</p>
         </div>
         <div class={RUN}>
           <p><strong>Manual install (skip the directory):</strong> add to <code>~/.cursor/mcp.json</code>:</p>
@@ -168,7 +168,7 @@ const faqs: Faq[] = [
         <p>
           You can absolutely use mdshare via raw MCP config; see the
           <a href="/share-markdown-with-ai">manual setup guide</a>.
-          Same underlying server, same 24 tools. The plugin adds:
+          Same underlying server, same 29 tools. The plugin adds:
         </p>
         <ul>
           <li><strong>One-command install</strong>: no editing JSON config files</li>

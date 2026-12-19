@@ -25,7 +25,8 @@ for (const c of fixture.cases) {
       return new Response(JSON.stringify(c.api), { status: 200 });
     };
     setMcpClient(c.client ?? "");
-    if (c.features) process.env.MDSHARE_ROOM_FEATURES = c.features;
+    // the same switches as the hosted server runs the case with (lib/hosted-mcp.test.ts): none unless named
+    process.env.MDSHARE_ROOM_FEATURES = c.features ?? "";
     let out;
     try {
       out = JSON.parse(await handleTool(c.tool, { room: link, ...c.args }));

@@ -14,7 +14,7 @@ const PICKER = read("components/ui/app-picker.tsx");
 
 test("search: the title, description, canonical and FAQ markup stay as they were", () => {
   assert.match(PAGE, /const title = "Install the mdshare plugin: Claude Code, Codex, Antigravity and Cursor";/);
-  assert.match(PAGE, /const description = "Install mdshare as a plugin in Claude Code, Codex, Antigravity or Cursor: all 24 tools and the skill, one exact tested version, no manual MCP config\.";/);
+  assert.match(PAGE, /const description = "Install mdshare as a plugin in Claude Code, Codex, Antigravity or Cursor: all 29 tools and the skill, one exact tested version, no manual MCP config\.";/);
   assert.match(PAGE, /canonical="https:\/\/mdshare\.live\/install-mdshare-plugin"/);
   assert.match(PAGE, /set:html=\{JSON\.stringify\(faqJsonLd\(faqs\)\)\}/);
   assert.match(PAGE, /<FaqSection faqs=\{faqs\} \/>/);
@@ -54,7 +54,7 @@ test("the plugin guide keeps its anchors, every command and its notes", () => {
   ]) assert.match(PAGE, new RegExp(`<SayCopy text="${cmd.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}"`), cmd);
   assert.match(PAGE, /<pre><code>\{LOCAL_SERVER_CONFIG\}<\/code><\/pre>/);
   for (const note of [
-    "That installs:", "24 tools for uploading, reading, editing", "activates Claude on natural-language requests",
+    "That installs:", "29 tools for uploading, reading, editing", "activates Claude on natural-language requests",
     "codex plugin marketplace upgrade", "keep only one of the two", "codex mcp remove mdshare", "codex mcp add mdshare --url",
     "git -C mdshare pull", "allow network", "Cursor Directory", "Add to Cursor", "~/.cursor/mcp.json", "makes npx check for a newer version",
     "share this markdown with me", "send this doc to my designer for feedback", "publish these notes as a link", "give me an edit link for this doc",
