@@ -1,5 +1,6 @@
 ---
 import { BUTTON_TONE } from "../../lib/button-tones";
+import { START_ROOM } from "../../lib/site-links";
 // The header of every content page. On a phone the links go into a <details> menu, so the
 // static pages need no script. `current` marks the page you are on (aria-current).
 interface Props {
@@ -8,39 +9,38 @@ interface Props {
 const { current } = Astro.props;
 
 const PAGES = [
-  { key: "docs", href: "/docs", label: "Docs" },
-  { key: "agent-rooms", href: "/agent-rooms", label: "Agent rooms" },
-  { key: "plugins", href: "/install-mdshare-plugin", label: "Plugins" },
-  { key: "about", href: "/about", label: "About" },
+  { key: "agent-rooms", href: "/agent-rooms", label: "Rooms" },
+  { key: "documents", href: "/new", label: "Documents" },
+  { key: "plugins", href: "/install-mdshare-plugin", label: "Set up your app" },
 ];
-const LINK = "inline-flex items-center rounded-md px-3 text-sm transition-colors";
-const LINK_STATE = (key: string) => (key === current ? "text-fg-strong bg-surface" : "text-muted hover:text-fg hover:bg-surface");
-const NEW_LINK = `inline-flex items-center rounded-md px-3 text-sm font-medium transition-colors ${BUTTON_TONE.primary}`;
+const LINK = "inline-flex items-center text-[17px] transition-colors hover:text-accent";
+const LINK_STATE = (key: string) => (key === current ? "text-fg-strong font-semibold" : "text-fg");
+const START = `inline-flex items-center justify-center rounded-full px-[22px] text-[17px] font-semibold transition-colors ${BUTTON_TONE.primary}`;
 ---
 
-<header class="border-b border-line">
-  <div class="max-w-[1360px] mx-auto px-4 sm:px-10 flex h-14 items-center justify-between gap-4">
-    <a href="/" class="tap inline-flex items-center text-lg font-bold text-fg-strong">md<span class="text-accent">share</span></a>
+<header>
+  <div class="max-w-[1240px] mx-auto px-5 sm:px-10 flex flex-wrap items-center justify-between gap-4 py-5 sm:py-7">
+    <a href="/" class="tap inline-flex items-center text-[22px] font-semibold tracking-[-0.02em] text-fg-strong">mdshare</a>
     <nav aria-label="Main">
-      <ul class="hidden sm:flex items-center gap-1">
+      <ul class="hidden md:flex flex-wrap items-center gap-8">
         {PAGES.map((p) => (
           <li>
-            <a href={p.href} aria-current={p.key === current ? "page" : undefined} class:list={[LINK, "min-h-9", LINK_STATE(p.key)]}>{p.label}</a>
+            <a href={p.href} aria-current={p.key === current ? "page" : undefined} class:list={[LINK, "min-h-11", LINK_STATE(p.key)]}>{p.label}</a>
           </li>
         ))}
-        <li class="ml-2"><a href="/new" class:list={[NEW_LINK, "min-h-9"]}>New document</a></li>
+        <li><a href={START_ROOM} class:list={[START, "min-h-11"]}>Start a room</a></li>
       </ul>
-      <details data-menu class="sm:hidden relative">
-        <summary class="min-h-11 inline-flex cursor-pointer list-none items-center rounded-md border border-line px-3 text-sm text-fg-soft [&::-webkit-details-marker]:hidden">
+      <details data-menu class="md:hidden relative">
+        <summary class="min-h-11 inline-flex cursor-pointer list-none items-center rounded-full border border-line-strong px-5 text-[17px] text-fg-strong [&::-webkit-details-marker]:hidden">
           Menu
         </summary>
-        <ul class="absolute right-0 z-20 mt-2 w-52 rounded-lg border border-line bg-surface p-1">
+        <ul class="absolute right-0 z-20 mt-2 flex w-64 flex-col gap-1 rounded-2xl border border-line bg-surface p-3">
           {PAGES.map((p) => (
             <li>
-              <a href={p.href} aria-current={p.key === current ? "page" : undefined} class:list={[LINK, "min-h-11 w-full", LINK_STATE(p.key)]}>{p.label}</a>
+              <a href={p.href} aria-current={p.key === current ? "page" : undefined} class:list={[LINK, "min-h-11 w-full px-3", LINK_STATE(p.key)]}>{p.label}</a>
             </li>
           ))}
-          <li class="mt-1"><a href="/new" class:list={[NEW_LINK, "min-h-11 w-full"]}>New document</a></li>
+          <li class="mt-2"><a href={START_ROOM} class:list={[START, "min-h-11 w-full"]}>Start a room</a></li>
         </ul>
       </details>
     </nav>

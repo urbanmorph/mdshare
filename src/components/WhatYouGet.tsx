@@ -28,7 +28,7 @@ export function WhatYouGet() {
   const [side, setSide] = useState<"people" | "agents">("people");
   const items = side === "people" ? PEOPLE : AGENTS;
   return (
-    <section aria-labelledby="what" className="reveal border-t border-line py-16">
+    <section aria-labelledby="what" className="border-t border-line py-16">
       <div className="mb-9 flex flex-wrap items-baseline justify-between gap-5">
         <h2 id="what" className={SECTION_TITLE}>What you get</h2>
         <div role="group" aria-label="Show what each side gets" className="inline-flex rounded-xl border border-line bg-surface p-1">

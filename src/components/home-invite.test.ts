@@ -99,7 +99,7 @@ test("/new is the paste box on its own, under the headline the home page used to
 
 test("every way to start a document leads to /new", () => {
   const header = read("src/components/SiteHeader.astro");
-  assert.equal(header.match(/href="\/new"[^>]*>New document</g)?.length, 2, "wide header and phone menu");
+  assert.match(header, /href: "\/new", label: "Documents"/, "the header's Documents link");
   assert.match(INDEX, /<LinkButton href="\/new">Paste or drop a file<\/LinkButton>/);
   assert.match(read("src/pages/404.astro"), /<LinkButton href="\/new">Make a new document<\/LinkButton>/);
   assert.match(read("public/sitemap.xml"), /<loc>https:\/\/mdshare\.live\/new<\/loc>/);
@@ -128,17 +128,9 @@ test("the preview image and the sample prompts tell the home page's story", () =
   }
 });
 
-test("the sections under the example come into view as you scroll: CSS only, never for reduced motion", () => {
-  const css = read("src/styles/globals.css");
-  const rule = css.slice(css.indexOf("@supports (animation-timeline: view())"));
-  assert.ok(rule.length > 0, "only where the browser has scroll-driven animation; elsewhere they simply show");
-  assert.match(rule, /@media \(prefers-reduced-motion: no-preference\)\s*\{\s*\.reveal\s*\{/);
-  assert.match(rule, /animation-timeline: view\(\);/);
-  // under the example on the home page; on the agent rooms page, setup, "When a room needs more" and the FAQ
-  assert.equal(INDEX.match(/class="reveal /g)?.length, 3);
-  assert.match(read("src/components/WhatYouGet.tsx"), /className="reveal /);
-  assert.equal(read("src/pages/agent-rooms.astro").match(/class="reveal /g)?.length, 3);
-  assert.doesNotMatch(INDEX, /<script\b/, "no script for it");
+test("nothing on the site moves as you scroll: the scroll reveal is gone", () => {
+  assert.doesNotMatch(read("src/styles/globals.css"), /animation-timeline|\.reveal\b/);
+  for (const file of ["src/pages/index.astro", "src/pages/agent-rooms.astro"]) assert.doesNotMatch(read(file), /\breveal\b/, file);
 });
 
 test("the new pages reuse the site's parts: no copied styles", () => {

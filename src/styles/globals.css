@@ -61,6 +61,49 @@
   }
 }
 
+/* The type scale of the site's own pages (not documents). Sizes grow with the screen: a phone gets
+   the first value, a wide screen the last. Body text never goes under 17 px. */
+@utility type-display {
+  /* the page's one h1: 44 px on a phone, 84 px on a wide screen */
+  font-size: clamp(2.75rem, 1.6rem + 4.4vw, 5.25rem);
+  line-height: 1.03;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+@utility type-display-sm {
+  /* the h1 of a page that is mostly steps or text: up to 72 px, 64 on a document's invite */
+  font-size: clamp(2.5rem, 1.5rem + 3.6vw, 4.5rem);
+  line-height: 1.05;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+@utility type-title {
+  /* a section's h2: 46 px on a wide screen */
+  font-size: clamp(2rem, 1.4rem + 1.9vw, 2.875rem);
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+@utility type-lead {
+  /* the sentence under an h1: 23 px on a wide screen */
+  font-size: clamp(1.1875rem, 1rem + 0.6vw, 1.4375rem);
+  line-height: 1.5;
+}
+@utility type-body {
+  /* running text: 19 px on a wide screen */
+  font-size: clamp(1.0625rem, 0.95rem + 0.35vw, 1.1875rem);
+  line-height: 1.55;
+}
+@utility type-step {
+  /* a step's or an item's own heading: 23 px on a wide screen */
+  font-size: clamp(1.25rem, 1.05rem + 0.6vw, 1.4375rem);
+  line-height: 1.25;
+  font-weight: 600;
+}
+
 @theme inline {
   --font-sans: "Geist", "Noto Sans", "Noto Naskh Arabic", "Noto Sans Hebrew", "Noto Sans SC", "Noto Sans JP", "Noto Sans KR", "Noto Sans Devanagari", "Noto Sans Thai", system-ui, sans-serif;
   --font-mono: "Geist Mono";
@@ -203,8 +246,7 @@
   --color-caution: #CA8A04;
 }
 
-/* Headings in the site's own pages are monospace. Not in documents: most are in other scripts. */
-:is(h1, h2, h3):not(.doc-prose *) { font-family: var(--font-mono), var(--font-sans); letter-spacing: -0.01em; }
+/* Headings in the site's own pages are Geist, like the text; the type-* utilities set their sizes. */
 
 body {
   background: var(--color-canvas);
@@ -476,20 +518,4 @@ select:focus-visible {
 @keyframes room-in {
   from { transform: translateY(6px); }
   to { transform: none; }
-}
-
-/* Sections that come into view as you scroll (the home page under its example; agent rooms setup and
-   FAQ). CSS only: browsers without scroll-driven animation, and reduced motion, show them as they are. */
-@keyframes reveal {
-  from { opacity: 0; transform: translateY(28px); }
-  to { opacity: 1; transform: none; }
-}
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .reveal {
-      animation: reveal linear both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 60%;
-    }
-  }
 }
