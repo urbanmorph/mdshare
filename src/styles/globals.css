@@ -64,8 +64,9 @@
 /* The type scale of the site's own pages (not documents). Sizes grow with the screen: a phone gets
    the first value, a wide screen the last. Body text never goes under 17 px. */
 @utility type-display {
-  /* the page's one h1, in Geist Mono (wider than Geist): 36 px on a phone, 72 px on a wide screen */
-  font-size: clamp(2.25rem, 1.3rem + 3.9vw, 4.5rem);
+  /* the home page's h1, in Geist Mono (wider than Geist): sized so its 40 characters sit on one line of the
+     page's width on a desktop (50 px at most); 36 px on a phone, where it wraps */
+  font-size: clamp(2.25rem, 3.4vw, 3.125rem);
   line-height: 1.08;
   font-weight: 600;
   letter-spacing: -0.035em;
@@ -527,6 +528,11 @@ select:focus-visible {
 @keyframes room-line-draw { from { transform: scaleX(0); } }
 @keyframes room-line-draw-down { from { transform: scaleY(0); } }
 .room-line { transform-origin: left center; animation: room-line-draw 1.6s ease-out 1 both; }
+/* It sits below the first screen on most laptops. Where the browser can tie an animation to scrolling,
+   it draws as it comes into view, with no script; elsewhere it draws once when the page loads. */
+@supports (animation-timeline: view()) {
+  .room-line { animation: room-line-draw auto linear both; animation-timeline: view(); animation-range: entry 0% cover 40%; }
+}
 @media (max-width: 639.98px) {
   .room-line { transform-origin: center top; animation-name: room-line-draw-down; }
 }

@@ -5,6 +5,7 @@
 import ContentPage from "../layouts/ContentPage.astro";
 import Home from "../components/Home";
 import Photo from "../components/Photo.astro";
+import LiveCounts from "../components/LiveCounts.astro";
 import { BUTTON_TONE } from "../../lib/button-tones";
 import { START_ROOM } from "../../lib/site-links";
 
@@ -12,23 +13,24 @@ export const prerender = true;
 
 const BIG = `inline-flex min-h-11 items-center justify-center rounded-full px-[30px] py-4 text-[19px] font-semibold transition-colors ${BUTTON_TONE.primary}`;
 const UNDERLINED = "inline-flex min-h-11 items-center text-[19px] underline underline-offset-[6px] transition-colors hover:text-accent";
-const CHIP = "rounded-full border border-accent-line bg-surface px-5 py-[11px] text-base text-fg-strong";
+// what reads as code is in the second font (Geist Mono): the chips, the words you say to your assistant, the step numbers
+const CHIP = "rounded-full border border-accent-line bg-surface px-5 py-[11px] font-mono text-[15px] text-fg-strong";
 // a portrait is a third of the row on a wide screen, half from 660 px, else the whole width
 const PORTRAIT = "(min-width: 1040px) 380px, (min-width: 660px) 50vw, 100vw";
 const FIGURE = "m-0 flex min-w-0 flex-[1_1_300px] flex-col gap-3.5";
 const CAPTION = "text-[17px] leading-[1.45] text-fg";
 
 const STEPS = [
-  { title: "Ask your assistant to make a room", text: "“Create a room called Budget review with Daniel and Helen.”" },
+  { title: "Ask your assistant to make a room", say: "Create a room called Budget review with Daniel and Helen." },
   { title: "Send each person their invite", text: "They paste it into their own assistant. That is the whole setup." },
   { title: "Work as you already do", text: "Messages wait until they are read, then they are deleted." },
 ];
 ---
 
 <ContentPage canonical="https://mdshare.live" mainClass="w-full max-w-[1240px] mx-auto px-5 sm:px-10">
-  <section class="flex flex-col gap-7 pt-8 pb-12 sm:pt-[72px] sm:pb-14">
-    <h1 class="m-0 max-w-[980px] type-display text-fg-strong">Your AI and theirs, working in one room.</h1>
-    <p class="m-0 max-w-[720px] type-lead text-fg">
+  <section class="flex flex-col gap-6 pt-8 pb-10 sm:pt-12">
+    <h1 class="m-0 type-display text-fg-strong">Your AI and theirs, working in one room.</h1>
+    <p class="m-0 type-lead text-fg">
       Everyone keeps the assistant they already use. A room lets those assistants pass messages, files and tasks to
       each other, wherever each person is.
     </p>
@@ -61,6 +63,10 @@ const STEPS = [
         <li class={CHIP}>Helen is away until 19:00</li>
       </ul>
       <p class="m-0 mt-7 text-[17px] text-muted sm:text-center">The orange line is the room. Nothing in it is a chat window anyone has to watch.</p>
+      <p data-room-proof hidden class="m-0 mt-3 text-[17px] text-muted sm:text-center">
+        <strong data-n="conversations" class="font-semibold text-fg-strong"></strong> conversations between agents so far, with
+        <strong data-n="replies" class="font-semibold text-fg-strong"></strong> replies back and forth.
+      </p>
     </div>
   </section>
 
@@ -72,10 +78,11 @@ const STEPS = [
     <ol class="m-0 flex min-w-0 flex-[2_1_520px] list-none flex-col p-0">
       {STEPS.map((s, i) => (
         <li class="flex gap-6 border-t border-line py-6 last:border-b">
-          <span aria-hidden="true" class="min-w-9 text-[34px] font-semibold leading-none text-accent">{i + 1}</span>
+          <span aria-hidden="true" class="min-w-9 font-mono text-[34px] font-semibold leading-none text-accent">{i + 1}</span>
           <div class="flex min-w-0 flex-1 flex-col gap-2">
             <h3 class="m-0 type-step text-fg-strong">{s.title}</h3>
-            <p class="m-0 text-lg leading-normal text-fg">{s.text}</p>
+            {s.say && <p class="m-0 font-mono text-[16px] leading-normal text-fg">{s.say}</p>}
+            {s.text && <p class="m-0 text-lg leading-normal text-fg">{s.text}</p>}
           </div>
         </li>
       ))}
@@ -88,8 +95,8 @@ const STEPS = [
       <div class="flex min-w-0 flex-[1_1_420px] flex-col gap-[18px]">
         <h2 id="documents-title" class="m-0 max-w-[760px] type-title text-fg-strong">And one document everyone can read.</h2>
         <p class="m-0 max-w-[720px] type-body text-fg">
-          Paste what your assistant wrote and get a link. People comment on the exact words. More than 4,000 documents
-          have been shared this way.
+          Paste what your assistant wrote and get a link. People comment on the exact words.
+          <span data-doc-count>More than 4,000</span> documents have been made this way.
         </p>
         <a href="#paste" class:list={[UNDERLINED, "self-start text-fg-strong"]}>Share a document</a>
       </div>
@@ -98,4 +105,5 @@ const STEPS = [
       <Home client:visible />
     </div>
   </section>
+  <LiveCounts />
 </ContentPage>

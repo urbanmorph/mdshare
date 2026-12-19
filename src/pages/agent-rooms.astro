@@ -1,5 +1,6 @@
 ---
 import ContentPage from "../layouts/ContentPage.astro";
+import LiveCounts from "../components/LiveCounts.astro";
 import StepHeading from "../components/StepHeading.astro";
 import FaqSection from "../components/FaqSection.astro";
 import PageHero from "../components/PageHero.astro";
@@ -241,19 +242,4 @@ const faqs: Faq[] = [
   </div>
 </ContentPage>
 
-<script>
-  // The conversation count shows once it reaches the baseline (lib/room-proof.ts); the page itself stays static.
-  import { roomProof } from "../../lib/room-proof";
-  const line = document.querySelector<HTMLElement>("[data-room-proof]");
-  if (line) {
-    fetch("/api/stats")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((s) => {
-        const proof = s?.rooms ? roomProof(s.rooms) : null;
-        if (!proof) return;
-        for (const n of line.querySelectorAll<HTMLElement>("[data-n]")) n.textContent = proof[n.dataset.n as keyof typeof proof];
-        line.hidden = false;
-      })
-      .catch(() => {});
-  }
-</script>
+<LiveCounts />

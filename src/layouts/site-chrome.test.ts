@@ -95,7 +95,7 @@ test("pages share one width and the new type scale", () => {
   const css = read("src/styles/globals.css");
   for (const name of ["type-display", "type-title", "type-lead", "type-body"]) assert.match(css, new RegExp(`@utility ${name} \\{`), name);
   // the h1 is Geist Mono, which is wider than Geist: up to 72 px on a desktop; never under 16 px body text
-  assert.match(css, /@utility type-display \{[^}]*font-size: clamp\([^,]+, [^,]+, 4\.5rem\)/);
+  assert.match(css, /@utility type-display \{[^}]*font-size: clamp\([^,]+, [^,]+, 3\.125rem\)/);
   assert.match(css, /@utility type-body \{[^}]*font-size: clamp\(1\.0625rem/);
   for (const file of [HEADER, FOOTER, LAYOUT]) assert.match(read(file), /max-w-\[1240px\]/, file);
 });

@@ -63,8 +63,11 @@ test("the room line: drawn once, CSS only, never under reduced motion; its three
   assert.match(INDEX, /<div class="room-line[^"]*" aria-hidden="true"/);
   assert.equal(INDEX.match(/class=\{CHIP\}/g)?.length, 3);
   const css = read("src/styles/globals.css");
-  assert.match(css, /\.room-line \{[^}]*animation: room-line-draw 1\.6s ease-out 1 both;/);
+  assert.match(css, /\.room-line \{[^}]*animation: room-line-draw 1\.6s ease-out 1 both;/, "where the browser can't tie it to scrolling, it draws once at load");
+  // it sits below the first screen on most laptops, so it draws as it scrolls into view: no script
+  assert.match(css, /@supports \(animation-timeline: view\(\)\) \{\s*\.room-line \{ animation: room-line-draw auto linear both; animation-timeline: view\(\); animation-range: entry 0% cover 40%; \}/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.room-line \{ animation: none; \}/);
+  assert.ok(css.indexOf("prefers-reduced-motion: reduce) {\n  .room-line") > css.indexOf("animation-timeline: view(); animation-range"), "reduced motion comes last, so it wins");
   // the only animations: this line, and the demo's arrivals lower on the agent rooms page
   assert.deepEqual([...css.matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]).sort(), ["room-in", "room-line-draw", "room-line-draw-down"]);
 });
@@ -155,8 +158,11 @@ test("the preview image and the sample prompts tell the home page's story", () =
   }
 });
 
-test("nothing on the site moves as you scroll: the scroll reveal is gone", () => {
-  assert.doesNotMatch(read("src/styles/globals.css"), /animation-timeline|\.reveal\b/);
+test("no content moves as you scroll: the scroll reveal is gone, and only the room's line is drawn by scrolling", () => {
+  const css = read("src/styles/globals.css");
+  assert.doesNotMatch(css, /\.reveal\b/);
+  // one exception, asked for on 19 Dec: the orange line draws as it comes into view. It hides no content
+  assert.deepEqual(css.match(/[^{}\n]*\{[^{}]*animation-timeline:[^{}]*\}/g)?.map((r) => r.trim().split(" {")[0]), [".room-line"]);
   for (const file of ["src/pages/index.astro", "src/pages/agent-rooms.astro"]) assert.doesNotMatch(read(file), /\breveal\b/, file);
 });
 
@@ -173,4 +179,31 @@ test("the new pages reuse the site's parts: no copied styles", () => {
     assert.match(src, /BUTTON_TONE\./);
     assert.doesNotMatch(src, /bg-accent-fill px-|"bg-accent-fill font-semibold/, "button colours come from BUTTON_TONE");
   }
+});
+
+// Sathya, on the first built page: use the full width, the second font on what reads as code, and the live counts.
+test("the hero's headline and intro span the page's width, and the headline is sized to sit on one line of it", () => {
+  assert.doesNotMatch(INDEX, /<h1 class="[^"]*max-w-/);
+  assert.match(INDEX, /<p class="m-0 type-lead text-fg">/);
+  const css = readFileSync(new URL("../styles/globals.css", import.meta.url), "utf8");
+  // 40 characters of Geist Mono fit 1160 px at 50 px
+  assert.match(css, /@utility type-display \{[^}]*font-size: clamp\(2\.25rem, 3\.4vw, 3\.125rem\)/);
+});
+
+test("what reads as code is in Geist Mono: the room's chips, the words you say to your assistant, the step numbers", () => {
+  assert.match(INDEX, /const CHIP = "[^"]*\bfont-mono\b/);
+  assert.match(INDEX, /say: "Create a room called Budget review with Daniel and Helen\."/);
+  assert.match(INDEX, /<p class="[^"]*\bfont-mono\b[^"]*">\{s\.say\}<\/p>/);
+  assert.match(INDEX, /<span aria-hidden="true" class="[^"]*\bfont-mono\b[^"]*">\{i \+ 1\}<\/span>/);
+});
+
+test("the counts are the live ones: documents made, and conversations between agents once past the baseline", () => {
+  assert.match(INDEX, /<span data-doc-count>More than 4,000<\/span> documents/, "a true number shows until the live one arrives");
+  assert.match(INDEX, /<p[^>]*data-room-proof[^>]*hidden/, "hidden in the HTML, so a site under the baseline never shows it");
+  assert.match(INDEX, /<LiveCounts \/>/);
+  const counts = readFileSync(new URL("./LiveCounts.astro", import.meta.url), "utf8");
+  assert.match(counts, /fetch\("\/api\/stats"\)/);
+  assert.match(counts, /roomProof\(/, "the one baseline rule (lib/room-proof.ts)");
+  assert.match(counts, /compactCount\(/);
+  assert.match(readFileSync(new URL("../pages/agent-rooms.astro", import.meta.url), "utf8"), /<LiveCounts \/>/, "the rooms page uses the same script");
 });

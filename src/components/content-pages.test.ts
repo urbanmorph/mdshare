@@ -179,8 +179,8 @@ test("no em dashes anywhere a reader sees: pages, components, titles, llms.txt, 
 test("agent rooms page: the conversation count stays hidden until the stats say it has reached the baseline", () => {
   const page = read("src/pages/agent-rooms.astro");
   assert.match(page, /<p[^>]*data-room-proof[^>]*hidden/, "hidden in the HTML, so a page under the baseline never shows it");
-  assert.match(page, /roomProof\(/, "the page uses the one baseline rule (lib/room-proof.ts)");
-  assert.match(page, /fetch\("\/api\/stats"\)/);
+  assert.match(page, /<LiveCounts \/>/, "the shared script fills it, with the one baseline rule (lib/room-proof.ts)");
+  assert.match(read("src/components/LiveCounts.astro"), /fetch\("\/api\/stats"\)/);
 });
 
 test("home stats bar formats counts with the shared helper", () => {
