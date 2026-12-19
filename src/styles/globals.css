@@ -64,25 +64,25 @@
 /* The type scale of the site's own pages (not documents). Sizes grow with the screen: a phone gets
    the first value, a wide screen the last. Body text never goes under 17 px. */
 @utility type-display {
-  /* the page's one h1: 44 px on a phone, 84 px on a wide screen */
-  font-size: clamp(2.75rem, 1.6rem + 4.4vw, 5.25rem);
-  line-height: 1.03;
+  /* the page's one h1, in Geist Mono (wider than Geist): 36 px on a phone, 72 px on a wide screen */
+  font-size: clamp(2.25rem, 1.3rem + 3.9vw, 4.5rem);
+  line-height: 1.08;
   font-weight: 600;
   letter-spacing: -0.035em;
   text-wrap: balance;
 }
 @utility type-display-sm {
-  /* the h1 of a page that is mostly steps or text: up to 72 px, 64 on a document's invite */
-  font-size: clamp(2.5rem, 1.5rem + 3.6vw, 4.5rem);
-  line-height: 1.05;
+  /* the h1 of a page that is mostly steps or text: up to 60 px */
+  font-size: clamp(2.125rem, 1.3rem + 3.2vw, 3.75rem);
+  line-height: 1.1;
   font-weight: 600;
   letter-spacing: -0.035em;
   text-wrap: balance;
 }
 @utility type-title {
-  /* a section's h2: 46 px on a wide screen */
-  font-size: clamp(2rem, 1.4rem + 1.9vw, 2.875rem);
-  line-height: 1.1;
+  /* a section's h2: 40 px on a wide screen */
+  font-size: clamp(1.75rem, 1.3rem + 1.6vw, 2.5rem);
+  line-height: 1.15;
   font-weight: 600;
   letter-spacing: -0.025em;
   text-wrap: balance;
@@ -98,8 +98,8 @@
   line-height: 1.55;
 }
 @utility type-step {
-  /* a step's or an item's own heading: 23 px on a wide screen */
-  font-size: clamp(1.25rem, 1.05rem + 0.6vw, 1.4375rem);
+  /* a step's or an item's own heading: 21 px on a wide screen */
+  font-size: clamp(1.1875rem, 1.05rem + 0.45vw, 1.3125rem);
   line-height: 1.25;
   font-weight: 600;
 }
@@ -246,7 +246,9 @@
   --color-caution: #CA8A04;
 }
 
-/* Headings in the site's own pages are Geist, like the text; the type-* utilities set their sizes. */
+/* Headings in the site's own pages are monospace: the site's second font, for its technical feel. Not in
+   documents: most are in other scripts. The type-* utilities set their sizes. */
+:is(h1, h2, h3):not(.doc-prose *) { font-family: var(--font-mono), var(--font-sans); letter-spacing: -0.02em; }
 
 body {
   background: var(--color-canvas);

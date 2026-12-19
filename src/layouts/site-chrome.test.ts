@@ -64,9 +64,10 @@ test("the header links Rooms, Documents and Set up your app, marks the current o
   assert.match(read("src/pages/install-mdshare-plugin.astro"), /id="start"/, "the anchor exists");
 });
 
-test("the header is the new system: the plain wordmark, no border, a filled round button", () => {
+test("the header is the new system: the wordmark with its orange half, no border, a filled round button", () => {
   const src = read(HEADER);
-  assert.match(src, /<a href="\/" class="tap [^"]*text-\[22px\][^"]*">mdshare<\/a>/);
+  assert.match(src, /<a href="\/" class="tap [^"]*text-\[22px\][^"]*">md<span class="text-accent">share<\/span><\/a>/);
+  assert.match(read("src/components/SiteFooter.astro"), />md<span class="text-accent">share<\/span><\/a>/, "the footer's wordmark too");
   assert.doesNotMatch(src, /<header class="[^"]*border-b/);
   assert.match(src, /rounded-full/);
   assert.match(src, /BUTTON_TONE\.primary/);
@@ -93,8 +94,8 @@ test("the footer links privacy, GitHub and the pages that are not in the header"
 test("pages share one width and the new type scale", () => {
   const css = read("src/styles/globals.css");
   for (const name of ["type-display", "type-title", "type-lead", "type-body"]) assert.match(css, new RegExp(`@utility ${name} \\{`), name);
-  // h1 64 to 84 px on a desktop; never under 16 px body text
-  assert.match(css, /@utility type-display \{[^}]*font-size: clamp\([^,]+, [^,]+, 5\.25rem\)/);
+  // the h1 is Geist Mono, which is wider than Geist: up to 72 px on a desktop; never under 16 px body text
+  assert.match(css, /@utility type-display \{[^}]*font-size: clamp\([^,]+, [^,]+, 4\.5rem\)/);
   assert.match(css, /@utility type-body \{[^}]*font-size: clamp\(1\.0625rem/);
   for (const file of [HEADER, FOOTER, LAYOUT]) assert.match(read(file), /max-w-\[1240px\]/, file);
 });
@@ -126,4 +127,10 @@ test("each page names a current page the header knows", () => {
     const current = read(file).match(/<ContentPage[^>]*\scurrent="([a-z-]+)"/)?.[1];
     if (current) assert.ok(known.includes(current), `${file}: ${current}`);
   }
+});
+
+// Sathya, on seeing the first redesigned page: "the old site had one more font to give a tech feel".
+test("headings on the site's own pages are Geist Mono, as before the redesign; documents keep their own", () => {
+  const css = read("src/styles/globals.css");
+  assert.match(css, /:is\(h1, h2, h3\):not\(\.doc-prose \*\) \{ font-family: var\(--font-mono\), var\(--font-sans\);/);
 });
