@@ -41,13 +41,13 @@ export function DocumentHeader({
 }) {
   const here = presenceText(others);
   return (
-    <header className="flex items-center justify-between px-3 sm:px-5 py-2.5 sm:py-3 border-b border-line bg-canvas gap-2">
+    <header className="flex items-center justify-between px-3 sm:px-6 py-2.5 sm:py-3.5 border-b border-line bg-canvas gap-2">
       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-        <a href="/" className="tap inline-flex items-center text-base font-bold text-fg-strong shrink-0">
+        <a href="/" className="tap inline-flex items-center text-[19px] font-semibold tracking-[-0.02em] text-fg-strong shrink-0">
           md<span className="text-accent">share</span>
         </a>
         <span className="text-ghost hidden sm:inline" aria-hidden="true">/</span>
-        <span className="min-w-0 text-sm text-fg-soft truncate">{title}</span>
+        <span className="min-w-0 text-[15px] text-fg truncate">{title}</span>
         {here && (
           <span className="hidden sm:flex items-center gap-1.5 text-[11px] text-fg-soft shrink-0" title={others.names.join(", ")}>
             <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-success animate-pulse" />
@@ -177,7 +177,7 @@ export function StatusBar({
   onDownload?: () => void;
 }) {
   return (
-    <div className="flex items-center justify-between px-3 sm:px-5 py-1.5 border-t border-line text-xs text-fg-soft bg-canvas gap-2">
+    <div className="flex items-center justify-between px-3 sm:px-6 py-2 border-t border-line text-[13px] text-fg-soft bg-canvas gap-2">
       <span className="flex items-center gap-3 shrink-0">
         <span className="flex items-center gap-1.5">
           <span className={`inline-block w-1.5 h-1.5 rounded-full ${TONE_DOT[statusTone(saveStatus)]}`} />
