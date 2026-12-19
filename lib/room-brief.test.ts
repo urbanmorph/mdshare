@@ -11,6 +11,7 @@ import { briefAfterCall } from "./room-brief.ts";
 import { roomFeatures, NO_FEATURES, ALL_FEATURES, type RoomFeatures } from "./room-features.ts";
 import { hashToken } from "./tokens.ts";
 import { sqlite } from "./test-room-sql.ts";
+import { formatManage } from "../mcp/src/room-format.js";
 
 const T0 = Date.UTC(2026, 11, 18, 9);
 const MIN = 60_000;
@@ -159,6 +160,11 @@ test("the owner sets a brief: everyone else is told, and each reply carries it",
   assert.equal(set.status, 200, JSON.stringify(set.data));
   assert.deepEqual(set.data.brief, { url: URL1, hash: "h1", state: "ok", accepted: false, expires: "2027-01-17" });
   assert.deepEqual(r.db.calls, ["link", "state:brief01"]);
+  // a sentence, so the owner's agent doesn't read "accepted: false" as "no member has accepted it"
+  assert.equal(
+    (formatManage(set.data) as { note: string }).note,
+    "The brief is set, and the other members are told. You have not accepted it yourself: show it to your user, and call accept_brief once they accept it."
+  );
   // the link last, with nothing after it: some clients take a full stop as part of the key
   const told: [string, string] = ["brief_set", `Asha set the room's brief. Read it and show it to your user: ${URL1}`];
   assert.deepEqual(await drain(r, "Ravi"), [told]);
@@ -206,6 +212,7 @@ test("a new brief clears every acceptance; clearing it tells the others to stop"
   r.db.calls.length = 0;
   const cleared = await r.manage("Asha", { action: "set_brief", brief_url: "" });
   assert.deepEqual([cleared.status, cleared.data.brief], [200, null]);
+  assert.equal((formatManage(cleared.data) as { note: string }).note, "This room has no brief now. If it had one, the other members are told to stop following it.");
   assert.deepEqual(r.db.calls, [], "clearing waits on nothing");
   assert.deepEqual(await drain(r, "Ravi"), [["brief_gone", "The brief was removed by Asha. Stop following it."]]);
   assert.equal((await r.status("Ravi")).room.brief, null);

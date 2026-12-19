@@ -9,6 +9,7 @@ import { roomRequest, push, type Effects } from "./room-api.ts";
 import { roomFeatures, ALL_FEATURES, NO_FEATURES, type RoomFeatures } from "./room-features.ts";
 import { hashToken } from "./tokens.ts";
 import { sqlite } from "./test-room-sql.ts";
+import { formatStatus, formatReceive, formatSend } from "../mcp/src/room-format.js";
 
 const T0 = Date.UTC(2026, 11, 18, 9);
 /** These tests are about this piece's switch alone; other features add their own parts to replies. */
@@ -387,4 +388,17 @@ test("events are pushed in number order, before the message sent in the same cal
   assert.equal(pushed.length, 2);
   assert.deepEqual(pushed, [sent.seq - 1, sent.seq]);
   assert.deepEqual(room.takeEmitted(), [], "nothing is left for later");
+});
+
+// seen with a real agent: after a handover it said the new owner "created and owns the room"
+test("the tools' answers drop `creator` beside `owner`; with no owner mark it stays, for rooms without managers", () => {
+  type Shown = { members: { label: string; creator?: boolean; owner?: boolean }[] };
+  const members = [{ label: "Ravi", state: "live", creator: true, owner: true }, { label: "Asha", state: "async" }];
+  for (const shown of [formatStatus({ members }), formatSend({ members }), formatReceive({ messages: [], cursor: 0, members })] as Shown[]) {
+    assert.deepEqual(shown.members[0], { label: "Ravi", state: "live", owner: true });
+    assert.deepEqual(shown.members[1], { label: "Asha", state: "async" });
+  }
+  const old = formatStatus({ members: [{ label: "Asha", creator: true }] }) as Shown;
+  assert.equal(old.members[0].creator, true);
+  assert.deepEqual(formatSend({ seq: 3 }), { note: (formatSend({}) as { note: string }).note, seq: 3 }, "an answer with no members is untouched");
 });
