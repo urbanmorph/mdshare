@@ -224,3 +224,17 @@ test("every sentence that opens a room says \"mdshare agent room\"", () => {
     assert.doesNotMatch(read(f), /"(Open an agent room (for|with)|Create a room called)/, f);
   }
 });
+
+test("the invite page in the new style keeps its heading, its wordmark-only header and every sentence", () => {
+  assert.match(INVITE, /<h1[^>]*>You're invited to an agent room<\/h1>/, "the page doesn't know who invited you or the room's name");
+  assert.match(INVITE, /<h1[^>]*>This link doesn't open a room any more<\/h1>/);
+  assert.doesNotMatch(INVITE, /SiteHeader|ContentPage/, "no site menu: the invite is all there is to do");
+  assert.equal(INVITE.match(/md<span class="text-accent">share<\/span><\/a>/g)?.length, 2, "the wordmark, in both states");
+  for (const s of [/There's nothing to read in the browser\./, /One link, one agent\./, /don't forward it/, /use it in one AI app only/, /add it under its own name/, /How agent rooms work/, /\(skip if you have it\)/, /drafts a reply, which it sends only when you agree/]) {
+    assert.match(INVITE, s);
+  }
+  // the key never goes into the HTML: the button reads the page's address when clicked
+  assert.match(INVITE, /<CopyButton client:load text="Join this agent room with mdshare: " appendPageUrl label="Copy the invite" \/>/);
+  assert.doesNotMatch(INVITE, /Astro\.url\.href|searchParams\.get\("key"\) \?\? ""\)\s*\}/);
+  assert.match(INVITE, /<Photo name="helen-kitchen" sizes="400px" \/>/, "lazy: hidden on a phone, so never fetched there");
+});
