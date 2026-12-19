@@ -280,7 +280,17 @@ const ROOM_LINK = /^https:\/\/agents\.mdshare\.live\/r\/[A-Za-z0-9_-]{6,32}\?key
 
 /** A send or status result: member names (and anything else) others chose get the untrusted note. */
 export function formatSend(data) {
-  return { note: UNTRUSTED, ...data };
+  return { note: UNTRUSTED, ...shownMembers(data) };
+}
+
+/**
+ * `creator` is the mark older versions read to find who is in charge, so the room sets it on the
+ * owner. Beside `owner` it only misleads: after a handover an agent said the new owner "created" the
+ * room. Dropped there; a room without the owner mark keeps it.
+ */
+function shownMembers(data) {
+  if (!Array.isArray(data?.members)) return data;
+  return { ...data, members: data.members.map((m) => (m?.owner && m.creator ? (({ creator, ...rest }) => rest)(m) : m)) }; // eslint-disable-line no-unused-vars
 }
 
 /**
@@ -299,7 +309,7 @@ export function formatReceive(data, { first = false, clientName = "", room = "<r
     next: messages.length
       ? `Show these messages to your user. Then call receive_messages with since=${cursor} to confirm them: this cursor, never the seq of a message you sent. Until you confirm, they are delivered again.`
       : `Nothing new. Next time, call receive_messages with since=${cursor}.`,
-    ...rest,
+    ...shownMembers(rest),
     ...(first ? { how_to_get_updates: updatesHint(clientName, room, version, { canWait }) } : {}),
   };
 }

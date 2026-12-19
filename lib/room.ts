@@ -453,7 +453,8 @@ export class Room {
     const owner = this.memberAt(this.ownerIdx())?.label ?? "the room's owner";
     throw new RoomError(
       409,
-      `This link is in use from ${APP_NAMES[app as Client] ?? app} (last call ${Math.max(1, Math.floor(ago / 60_000))} min ago). One link, one agent. To move to this app, wait ${ROOM.oneAppMs / 60_000} minutes. To use both, ask ${owner} to add a second member.`
+      // either Claude app is named "Claude": a call from claude.ai can arrive named as Claude Code, and the other way round
+      `This link is in use from ${CLAUDE_APPS.has(app) ? APP_NAMES.claude : (APP_NAMES[app as Client] ?? app)} (last call ${Math.max(1, Math.floor(ago / 60_000))} min ago). One link, one agent. To move to this app, wait ${ROOM.oneAppMs / 60_000} minutes. To use both, ask ${owner} to add a second member.`
     );
   }
 

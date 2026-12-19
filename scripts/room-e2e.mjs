@@ -246,7 +246,7 @@ if (eleventh.status === 201) {
   await step("one app per link: a second app within 10 minutes is refused, and the first keeps working", async () => {
     const other = await room("status", ravi, { client: "codex" });
     assert.equal(other.status, 409, JSON.stringify(other.data));
-    assert.match(other.data.error, /^This link is in use from Claude Code \(last call 1 min ago\)\. One link, one agent\./);
+    assert.match(other.data.error, /^This link is in use from Claude \(last call 1 min ago\)\. One link, one agent\./);
     assert.match(other.data.error, /ask Asha to add a second member\.$/);
     assert.equal((await room("status", ravi, { client: "claude-code" })).status, 200);
     assert.equal((await room("status", ravi)).status, 200, "an unnamed app is never refused");
