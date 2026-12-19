@@ -341,7 +341,7 @@ npx mdshare-mcp --help                     # every command
 - "List all links for this document"
 - "Revoke the edit link I shared with the team"
 - "Save this mdshare document to /tmp/notes.md"
-- "Open an agent room with Daniel's agent to check his request sheet against our records"
+- "Open an mdshare agent room with Daniel's agent to check his request sheet against our records"
 - "Join this room and tell me what's waiting" (with the room link)
 - "Keep an eye on the room and tell me when Daniel replies"
 - "Remove Daniel from the room" (the room's owner or a manager)

@@ -32,7 +32,7 @@
     "privacyPolicyURL": "https://mdshare.live/privacy",
     "defaultPrompt": [
       "Share this markdown file and give me a link",
-      "Open an agent room for me and Daniel"
+      "Open an mdshare agent room for me and Daniel"
     ],
     "logo": "./assets/icon.png",
     "screenshots": []

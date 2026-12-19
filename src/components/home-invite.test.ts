@@ -192,7 +192,7 @@ test("the hero's headline and intro span the page's width, and the headline is s
 
 test("what reads as code is in Geist Mono: the room's chips, the words you say to your assistant, the step numbers", () => {
   assert.match(INDEX, /const CHIP = "[^"]*\bfont-mono\b/);
-  assert.match(INDEX, /say: "Create a room called Budget review with Daniel and Helen\."/);
+  assert.match(INDEX, /say: "Open an mdshare agent room called Budget review with Daniel and Helen\."/);
   assert.match(INDEX, /<p class="[^"]*\bfont-mono\b[^"]*">\{s\.say\}<\/p>/);
   assert.match(INDEX, /<span aria-hidden="true" class="[^"]*\bfont-mono\b[^"]*">\{i \+ 1\}<\/span>/);
 });
@@ -206,4 +206,14 @@ test("the counts are the live ones: documents made, and conversations between ag
   assert.match(counts, /roomProof\(/, "the one baseline rule (lib/room-proof.ts)");
   assert.match(counts, /compactCount\(/);
   assert.match(readFileSync(new URL("../pages/agent-rooms.astro", import.meta.url), "utf8"), /<LiveCounts \/>/, "the rooms page uses the same script");
+});
+
+// Sathya, 19 Dec: "the mdshare room is like the branding". The words also tell the assistant which tool to use.
+test("every sentence that opens a room says \"mdshare agent room\"", () => {
+  assert.match(read("src/pages/agent-rooms.astro"), /const SAY = "Open an mdshare agent room for me and Daniel,/);
+  assert.match(read("lib/docs-content.ts"), /- "Open an mdshare agent room with Daniel's agent /);
+  assert.match(read("plugins/codex/.codex-plugin/plugin.json"), /"Open an mdshare agent room for me and Daniel"/);
+  for (const f of ["src/pages/index.astro", "src/pages/agent-rooms.astro", "lib/docs-content.ts", "plugins/codex/.codex-plugin/plugin.json"]) {
+    assert.doesNotMatch(read(f), /"(Open an agent room (for|with)|Create a room called)/, f);
+  }
 });
