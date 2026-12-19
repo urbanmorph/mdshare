@@ -308,6 +308,16 @@ Install the [Codex plugin](https://mdshare.live/install-mdshare-plugin#codex), o
 codex mcp add mdshare -- npx -y mdshare-mcp@latest
 \`\`\`
 
+#### Devin CLI
+
+Add the hosted server, with nothing to install:
+
+\`\`\`bash
+devin mcp add mdshare https://mdshare.live/mcp
+\`\`\`
+
+Devin saves a server for the folder you are in; put \`-s user\` after \`add\` to have it in every folder. To upload and edit documents and send files in rooms, add the package in its place: \`devin mcp add mdshare -- npx -y mdshare-mcp@latest\`.
+
 #### Gemini CLI, Cursor and Windsurf
 
 Add the same \`mcpServers\` entry to the client's config file:

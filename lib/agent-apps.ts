@@ -70,4 +70,10 @@ export const AGENT_APPS: AgentApp[] = [
     where: "Add this to .vscode/mcp.json (or Command Palette › MCP: Add Server › HTTP):",
     snippet: config("servers", `"type": "http", "url": "${MCP_URL}"`),
   },
+  {
+    id: "devin",
+    label: "Devin CLI",
+    where: "Run this in a terminal. It adds mdshare for the folder you are in; put -s user after add to have it in every folder:",
+    snippet: `devin mcp add mdshare ${MCP_URL}`,
+  },
 ];

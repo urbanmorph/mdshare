@@ -114,6 +114,7 @@ Add it to your client's MCP config:
 | Codex | Use the [plugin](#codex), or run `codex mcp add mdshare -- npx -y mdshare-mcp@latest` |
 | Antigravity | Use the [plugin](#antigravity) |
 | Gemini CLI | `~/.gemini/settings.json` |
+| Devin CLI | Run `devin mcp add mdshare https://mdshare.live/mcp` (the hosted server), or `devin mcp add mdshare -- npx -y mdshare-mcp@latest` |
 
 Then ask, for example, *"upload my-notes.md to mdshare and give me a share link"*. The server reads files from disk by path, so large documents do not pass through the conversation. Full setup: [mdshare.live/share-markdown-with-ai](https://mdshare.live/share-markdown-with-ai). Package docs: [mcp/README.md](mcp/README.md).
 
