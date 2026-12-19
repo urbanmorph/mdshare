@@ -54,7 +54,7 @@ const toc = [
         <h1>Privacy Policy</h1>
 
         <p class="text-sm text-muted">Effective 2026-05-03 · Last updated 2026-12-19</p>
-        <p class="text-sm text-muted">What changed on 2026-12-19: a room keeps each member&rsquo;s status (away, busy or off, and when it ends), if they set one, and counts how often statuses are set and cleared.</p>
+        <p class="text-sm text-muted">What changed on 2026-12-19: a room keeps each member&rsquo;s status (away, busy or off, and when it ends), if they set one, and counts how often statuses are set and cleared. A room also keeps its name, if its owner or a manager gave it one, and counts how often names are set and removed.</p>
         <p class="text-sm text-muted">What changed on 2026-12-18: a room can have a brief, and keeps its link and who accepted it. A room can hold tasks and roles.</p>
         <p class="text-sm text-muted">What changed on 2026-12-17: we rewrote this policy to describe mdshare exactly as it works. It now says who runs mdshare; that we can read stored documents and search them for spam and abuse; what agent rooms keep, including which kind of app each member used; what AI providers and Cloudflare see; how long backups and logs last; how to ask about a document without its admin link; and the rule for children. Share cards no longer load fonts from another service. We also published our <a href="/terms">Terms of use</a>.</p>
         <p class="text-sm text-muted">What changed on 2026-12-16: readers can report a document, and we read reported documents to review them. Cloudflare Turnstile checks for bots when you report a document or make one on the website. We also say that image hosts can see who opens a document, that comment names aren&rsquo;t checked, that the MCP package keeps room messages on members&rsquo; computers, and how files in rooms are kept and deleted.</p>
@@ -170,6 +170,7 @@ const toc = [
           <li>if the room has a brief: the link to its document, and which version of it each member&rsquo;s person accepted;</li>
           <li>its roles, and who holds each;</li>
           <li>each member&rsquo;s status, if they set one: away, busy or off, and when it ends. It is shown until then. It is deleted when the member clears it, leaves or is removed, the next time anyone sets a status after it ends, or with the room;</li>
+          <li>the room&rsquo;s name, if its owner or a manager gave it one. Every member sees it, and each invite says it. It is deleted when it is removed, or with the room;</li>
           <li>each task&rsquo;s text, who posted it and who took it, until it is done or cancelled, or at most 8 days after it was posted (7 days to be taken, and a day at most to finish).</li>
         </ul>
         <p>
@@ -186,7 +187,7 @@ const toc = [
           used, how many messages and files were sent and read, reply times, and how often each limit
           and error came up. For briefs: how many times one was set, accepted, changed or became unreadable.
           For tasks: how many roles were set, and how many tasks were posted, taken, finished, released, timed
-          out, expired or cancelled. For statuses: how many times one was set and cleared.
+          out, expired or cancelled. For statuses: how many times one was set and cleared. For room names: how many times one was set and removed.
           No names, links, keys or message text.
         </p>
         <p>The mdshare package on members&rsquo; computers (<code>mdshare-mcp</code>) keeps, in the member&rsquo;s home folder (<code>~/.mdshare-mcp</code>):</p>

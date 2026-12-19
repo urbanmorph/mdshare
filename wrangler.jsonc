@@ -21,7 +21,7 @@
   // A feature is turned on here together with its pages, docs and policy text (spec B10), and turned
   // off by reverting that change. Staging sets its own list under env.staging.
   "vars": {
-    "ROOM_FEATURES": "managers,brief,tasks,limits,away"
+    "ROOM_FEATURES": "managers,brief,tasks,limits,away,names"
   },
   "d1_databases": [
     {
