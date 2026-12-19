@@ -85,8 +85,8 @@ export async function roomRequest(room: Room, roomId: string, request: Request, 
   const action = url.pathname.slice(1);
   try {
     if (action === "create" && request.method === "POST") {
-      const b = (await request.json()) as { room_id: string; ttl_ms: number; doc_url?: string | null; members: { label: string; key_hash: string }[] };
-      room.create(b.room_id, b.members.map((m) => ({ label: m.label, keyHash: m.key_hash })), b.ttl_ms, now, b.doc_url ?? null);
+      const b = (await request.json()) as { room_id: string; ttl_ms: number; doc_url?: string | null; name?: string | null; members: { label: string; key_hash: string }[] };
+      room.create(b.room_id, b.members.map((m) => ({ label: m.label, keyHash: m.key_hash })), b.ttl_ms, now, b.doc_url ?? null, b.name ?? null);
       return json({ status: "created" }, 201);
     }
     // The invite page (src/pages/r/[id].astro): does this link open this room? Only yes or no. It
@@ -395,6 +395,7 @@ function manageActions(room: Room): string {
     ...(room.features.has("recording") ? ["start_recording", "stop_recording", "delete_recording"] : []),
     ...(room.features.has("brief") ? ["set_brief"] : []),
     ...(room.features.has("tasks") ? ["set_roles"] : []),
+    ...(room.features.has("names") ? ["set_name"] : []),
   ]);
 }
 
@@ -447,6 +448,11 @@ async function manage(room: Room, me: Member, b: Record<string, unknown>, now: n
     push(room, effects);
     return json(done);
   }
+  if (room.features.has("names") && b.action === "set_name") {
+    const done = room.setName(me, b.name, b.human === true, now);
+    push(room, effects);
+    return json(done);
+  }
   switch (b.action) {
     case "add_member": {
       if (typeof b.key !== "string" || !b.key.startsWith("mbr_")) return json({ error: "Missing key" }, 500);
@@ -456,7 +462,7 @@ async function manage(room: Room, me: Member, b: Record<string, unknown>, now: n
       const added = room.addMember(me, String(b.label ?? ""), keyHash, now);
       push(room, effects);
       const link = roomUrl(room.roomId(), b.key);
-      return json({ added: added.label, url: link, invite: roomInvite(added.label, me.label, link, room.doc(), room.messageTtlHours(), room.recordingNow()) }, 201);
+      return json({ added: added.label, url: link, invite: roomInvite(added.label, me.label, link, room.doc(), room.messageTtlHours(), room.recordingNow(), room.name()) }, 201);
     }
     case "remove_member": {
       const gone = room.removeMember(me, String(b.label ?? ""), now);

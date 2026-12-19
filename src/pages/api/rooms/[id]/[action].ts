@@ -127,6 +127,7 @@ function manageBody(text: string): string {
     doc_url: b.doc_url,
     brief_url: b.brief_url,
     roles: b.roles,
+    name: b.name,
     human: b.human,
     ...(b.action === "add_member" ? { key: generateMemberKey() } : {}),
   });

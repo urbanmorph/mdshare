@@ -45,7 +45,7 @@ export const POST: APIRoute = async ({ request }) => {
   try {
     created = await roomStub(roomId).fetch("https://room/create", {
       method: "POST",
-      body: JSON.stringify({ room_id: roomId, ttl_ms: parsed.ttlMs, doc_url: parsed.docUrl, members }),
+      body: JSON.stringify({ room_id: roomId, ttl_ms: parsed.ttlMs, doc_url: parsed.docUrl, name: parsed.name ?? null, members }),
     });
   } catch (err) {
     if (isSessionGone(err)) return roomRestarting();
@@ -59,11 +59,13 @@ export const POST: APIRoute = async ({ request }) => {
   return Response.json(
     {
       room_id: roomId,
+      // the room's name, when it was given one (the `names` switch)
+      ...(parsed.name ? { name: parsed.name } : {}),
       message_ttl_hours: parsed.ttlMs / 3_600_000,
       doc_url: parsed.docUrl,
       members: parsed.labels.map((label, i) => {
         const url = roomUrl(roomId, keys[i]);
-        return i === 0 ? { label, url, you: true } : { label, url, invite: roomInvite(label, host, url, parsed.docUrl, parsed.ttlMs / 3_600_000) };
+        return i === 0 ? { label, url, you: true } : { label, url, invite: roomInvite(label, host, url, parsed.docUrl, parsed.ttlMs / 3_600_000, false, parsed.name ?? null) };
       }),
       note: "The first link is yours: keep it. Send every other member their own link or invite. A link lets anyone read and send as that member, so share each one only with its member.",
     },
