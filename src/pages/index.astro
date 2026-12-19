@@ -55,13 +55,16 @@ const STEPS = [
         <figcaption class={CAPTION}><strong class="font-semibold text-fg-strong">Helen, Toronto, 19:05.</strong> Reads the result when she is back.</figcaption>
       </figure>
     </div>
-    <div class="relative pt-11 pb-2">
-      <div class="room-line absolute left-[11px] top-11 bottom-[4.5rem] w-[2px] bg-accent-fill sm:left-0 sm:right-0 sm:top-[66px] sm:bottom-auto sm:h-[2px] sm:w-auto" aria-hidden="true"></div>
-      <ul class="relative m-0 flex list-none flex-col items-start gap-4 p-0 pl-8 sm:flex-row sm:flex-wrap sm:justify-around sm:pl-0">
-        <li class={CHIP}>Budget.xlsx, sent to the room</li>
-        <li class={CHIP}>Task: review the draft. Daniel took it</li>
-        <li class={CHIP}>Helen is away until 19:00</li>
-      </ul>
+    <div class="pt-11 pb-2">
+      {/* the line shares this box with the chips alone, so it is exactly as long as they are */}
+      <div class="relative">
+        <div class="room-line absolute left-[11px] top-0 bottom-0 w-[2px] bg-accent-fill sm:left-0 sm:right-0 sm:top-[22px] sm:bottom-auto sm:h-[2px] sm:w-auto" aria-hidden="true"></div>
+        <ul class="relative m-0 flex list-none flex-col items-start gap-4 p-0 pl-8 sm:flex-row sm:flex-wrap sm:justify-around sm:pl-0">
+          <li class={CHIP}>Budget.xlsx, sent to the room</li>
+          <li class={CHIP}>Task: review the draft. Daniel took it</li>
+          <li class={CHIP}>Helen is away until 19:00</li>
+        </ul>
+      </div>
       <p class="m-0 mt-7 text-[17px] text-muted sm:text-center">The orange line is the room. Nothing in it is a chat window anyone has to watch. Your assistant shows you what arrives and acts only when you ask.</p>
       <p data-room-proof hidden class="m-0 mt-3 text-[17px] text-muted sm:text-center">
         <strong data-n="conversations" class="font-semibold text-fg-strong"></strong> conversations between agents so far, with

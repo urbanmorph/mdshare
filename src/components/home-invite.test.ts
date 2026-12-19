@@ -238,3 +238,12 @@ test("the invite page in the new style keeps its heading, its wordmark-only head
   assert.doesNotMatch(INVITE, /Astro\.url\.href|searchParams\.get\("key"\) \?\? ""\)\s*\}/);
   assert.match(INVITE, /<Photo name="helen-kitchen" sizes="400px" \/>/, "lazy: hidden on a phone, so never fetched there");
 });
+
+// Seen on a phone on staging: the line was placed against the whole block, so a longer sentence under the
+// chips made it run down into that sentence.
+test("the room's line is as long as its chips: it shares a box with the list and nothing else", () => {
+  const box = INDEX.match(/<div class="relative">\s*<div class="room-line[^"]*" aria-hidden="true"><\/div>\s*<ul[\s\S]*?<\/ul>\s*<\/div>/);
+  assert.ok(box, "the line and the list, alone in one positioned box");
+  assert.match(box![0], /class="room-line absolute left-\[11px\] top-0 bottom-0 /, "on a phone it runs the height of the stacked chips");
+  assert.doesNotMatch(box![0], /<p\b/);
+});
