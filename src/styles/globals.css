@@ -519,3 +519,15 @@ select:focus-visible {
   from { transform: translateY(6px); }
   to { transform: none; }
 }
+
+/* The orange line under the three portraits on the home page: the picture of a room. The site's one
+   animation: it draws once, left to right (top to bottom on a phone, where it runs down the side). */
+@keyframes room-line-draw { from { transform: scaleX(0); } }
+@keyframes room-line-draw-down { from { transform: scaleY(0); } }
+.room-line { transform-origin: left center; animation: room-line-draw 1.6s ease-out 1 both; }
+@media (max-width: 639.98px) {
+  .room-line { transform-origin: center top; animation-name: room-line-draw-down; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .room-line { animation: none; }
+}

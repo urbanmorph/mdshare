@@ -29,10 +29,9 @@ test("each search page's title says what people search for, and ends with | mdsh
   }
 });
 
-test("the home page says no account or login, and links to the page for AI apps", () => {
-  const index = read("src/pages/index.astro");
-  assert.match(index, /No\s+account or login for either\./);
-  assert.match(index, /href="\/share-markdown-with-ai"/);
+test("the home page says there is no account, and every page links the page for AI apps", () => {
+  assert.match(read("src/pages/index.astro"), /No account/);
+  assert.match(read("src/components/SiteFooter.astro"), /href: "\/share-markdown-with-ai"/);
   // the title that holds #1 for "markdown share no login" stays
   assert.match(read("src/layouts/Layout.astro"), /title = "mdshare \| Share markdown with AI, free"/);
 });

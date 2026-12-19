@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -19,34 +19,62 @@ test("the home page uses the shared layout; the island has no <main> of its own"
   assert.doesNotMatch(HOME, /<main\b/);
 });
 
-test("one headline, on the page, written as markdown; the island's own screens use h2", () => {
+test("one headline: rooms first; the island's own screens use h2", () => {
   assert.equal((INDEX.match(/<h1\b/g) ?? []).length, 1);
-  assert.match(INDEX, /<h1[\s\S]*>#<\/span>Share markdown with people\.[\s\S]*>#<\/span>Let their agents talk\.[\s\S]*<\/h1>/);
+  assert.match(INDEX, /<h1 class="[^"]*type-display[^"]*">Your AI and theirs, working in one room\.<\/h1>/);
   assert.doesNotMatch(HOME, /<h1\b/, "the paste box sits under the page's headline");
   assert.match(HOME, /<h2[^>]*>Document created<\/h2>/);
   assert.doesNotMatch(HOME, /aria-label="mdshare pages"/);
   assert.doesNotMatch(HOME, /href="\/privacy"/);
-  assert.match(INDEX, /href="\/agent-rooms"/, "the page links agent rooms");
+  assert.match(read("src/components/SiteHeader.astro"), /href: "\/agent-rooms"/, "every page, this one too, links agent rooms");
 });
 
-test("the home page leads with the example and sends people to /new: no paste box of its own", () => {
-  const h1 = INDEX.indexOf("</h1>"), story = INDEX.indexOf("<RoomDemo");
-  assert.ok(h1 > 0 && story > h1, "headline, then the example");
-  assert.doesNotMatch(INDEX, /<Home\b/);
-  assert.match(INDEX, /<LinkButton href="\/new">Paste or drop a file<\/LinkButton>/);
+test("the home page in order: the static hero, three portraits, the room line, three steps, documents, the paste box", () => {
+  const at = (s: string) => {
+    const i = INDEX.indexOf(s);
+    assert.ok(i > 0, s);
+    return i;
+  };
+  const order = ["</h1>", 'name="asha-desk"', 'name="daniel-workshop"', 'name="helen-kitchen"', 'class="room-line', "<ol", 'id="documents"', 'id="paste"'].map(at);
+  assert.deepEqual([...order].sort((a, b) => a - b), order);
+  // a room is never drawn as a chat window on the first screen
+  assert.doesNotMatch(INDEX, /<RoomDemo\b|<WhatYouGet\b/);
+  assert.doesNotMatch(INDEX, /<script\b/, "no script of its own");
 });
 
-test("the example plays under the headline: the same story as the agent rooms page", () => {
-  assert.match(INDEX, /<RoomDemo client:visible \/>/);
-  assert.ok(INDEX.indexOf("</h1>") < INDEX.indexOf("<RoomDemo"));
-  assert.ok(!existsSync(resolve(ROOT, "src/components/HomeStory.astro")), "one story, not two copies");
+test("the hero: Start a room leads to the setup steps; See a room at work to the portraits", () => {
+  assert.match(INDEX, /import \{ START_ROOM \} from "..\/..\/lib\/site-links"/);
+  assert.match(INDEX, /<a href=\{START_ROOM\}[^>]*>Start a room<\/a>/);
+  assert.match(INDEX, /<a href="#rooms"[^>]*>See a room at work<\/a>/);
+  assert.match(INDEX, /<section id="rooms"/);
 });
 
-test("what each side gets: a switch for people and their agents", () => {
-  assert.match(INDEX, /<WhatYouGet client:visible \/>/);
-  const sw = read("src/components/WhatYouGet.tsx");
-  assert.match(sw, /aria-pressed=\{side === "people"\}/);
-  assert.match(sw, /aria-pressed=\{side === "agents"\}/);
+test("three portraits, each with a caption: who, where and when, and what their assistant did", () => {
+  const figures = [...INDEX.matchAll(/<figure[\s\S]*?<\/figure>/g)].map((m) => m[0]);
+  assert.equal(figures.length, 3);
+  figures.forEach((f, i) => {
+    const who = ["Asha", "Daniel", "Helen"][i];
+    assert.match(f, /<Photo name="[a-z-]+" sizes=\{PORTRAIT\} eager \/>/, who);
+    assert.match(f, new RegExp(`<figcaption class=\\{CAPTION\\}><strong[^>]*>${who}, [A-Za-z]+, \\d{1,2}:\\d{2}\\.</strong>`), who);
+  });
+});
+
+test("the room line: drawn once, CSS only, never under reduced motion; its three chips are text", () => {
+  assert.match(INDEX, /<div class="room-line[^"]*" aria-hidden="true"/);
+  assert.equal(INDEX.match(/class=\{CHIP\}/g)?.length, 3);
+  const css = read("src/styles/globals.css");
+  assert.match(css, /\.room-line \{[^}]*animation: room-line-draw 1\.6s ease-out 1 both;/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.room-line \{ animation: none; \}/);
+  // the only animations: this line, and the demo's arrivals lower on the agent rooms page
+  assert.deepEqual([...css.matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]).sort(), ["room-in", "room-line-draw", "room-line-draw-down"]);
+});
+
+test("the documents section keeps the working paste box, loaded only when scrolled to", () => {
+  const docs = INDEX.slice(INDEX.indexOf('id="documents"'));
+  assert.match(docs, /<Photo name="page-notes"/);
+  assert.match(docs, /<a href="#paste"[^>]*>Share a document<\/a>/);
+  assert.match(docs, /id="paste"[\s\S]*<Home client:visible \/>/);
+  assert.equal(INDEX.match(/<Home\b/g)?.length, 1);
 });
 
 test("the links that left the home page are in the footer", () => {
@@ -100,7 +128,6 @@ test("/new is the paste box on its own, under the headline the home page used to
 test("every way to start a document leads to /new", () => {
   const header = read("src/components/SiteHeader.astro");
   assert.match(header, /href: "\/new", label: "Documents"/, "the header's Documents link");
-  assert.match(INDEX, /<LinkButton href="\/new">Paste or drop a file<\/LinkButton>/);
   assert.match(read("src/pages/404.astro"), /<LinkButton href="\/new">Make a new document<\/LinkButton>/);
   assert.match(read("public/sitemap.xml"), /<loc>https:\/\/mdshare\.live\/new<\/loc>/);
 });
@@ -134,18 +161,15 @@ test("nothing on the site moves as you scroll: the scroll reveal is gone", () =>
 });
 
 test("the new pages reuse the site's parts: no copied styles", () => {
-  const demo = read("src/components/RoomDemo.tsx"), what = read("src/components/WhatYouGet.tsx"), fresh = read("src/pages/new.astro");
-  // one section heading style and one text-link style, shared
-  for (const src of [INDEX, what]) assert.match(src, /SECTION_TITLE/);
-  for (const src of [INDEX, fresh]) assert.match(src, /TEXT_LINK/);
-  for (const src of [INDEX, what, fresh, demo]) {
-    assert.doesNotMatch(src, /text-4xl font-semibold tracking-tight/, "the heading style lives in lib/text-styles.ts");
+  const demo = read("src/components/RoomDemo.tsx"), fresh = read("src/pages/new.astro");
+  assert.match(fresh, /TEXT_LINK/);
+  for (const src of [INDEX, fresh, demo]) {
     assert.doesNotMatch(src, /text-accent hover:text-accent-hover underline/, "the link style lives in lib/text-styles.ts");
   }
-  // numbered steps, permission labels and button colours come from their components
-  assert.equal(INDEX.match(/<StepHeading n=\{\d\}/g)?.length, 3);
+  // headings use the type scale (globals.css), button colours come from BUTTON_TONE
+  assert.equal(INDEX.match(/class="[^"]*type-title/g)?.length, 2, "the steps and documents headings");
   assert.match(demo, /<PermissionBadge permission="comment"/);
-  for (const src of [demo, what]) {
+  for (const src of [demo, INDEX]) {
     assert.match(src, /BUTTON_TONE\./);
     assert.doesNotMatch(src, /bg-accent-fill px-|"bg-accent-fill font-semibold/, "button colours come from BUTTON_TONE");
   }

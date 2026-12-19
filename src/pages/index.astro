@@ -1,60 +1,101 @@
 ---
-// The home page: the headline (written as markdown), then the example: how two people and their agents
-// use mdshare together (RoomDemo, the same story the agent rooms page plays). Then what mdshare does, what each side gets, and how it fits together.
-// It has no paste box: every "Paste or drop a file" and "New document" leads to /new.
+// The home page: rooms first. A static hero, then three people in three places whose assistants
+// share one room (the orange line under their photos is the room), three steps to start one, and
+// the documents half with the working paste box (Home.tsx), which loads only when scrolled to.
 import ContentPage from "../layouts/ContentPage.astro";
-import { RoomDemo } from "../components/RoomDemo";
-import LinkButton from "../components/LinkButton.astro";
-import StepHeading from "../components/StepHeading.astro";
-import { WhatYouGet } from "../components/WhatYouGet";
-import { SECTION_TITLE, TEXT_LINK } from "../../lib/text-styles";
+import Home from "../components/Home";
+import Photo from "../components/Photo.astro";
+import { BUTTON_TONE } from "../../lib/button-tones";
+import { START_ROOM } from "../../lib/site-links";
 
 export const prerender = true;
-const hash = "mr-[0.28em] font-normal text-faint";
+
+const BIG = `inline-flex min-h-11 items-center justify-center rounded-full px-[30px] py-4 text-[19px] font-semibold transition-colors ${BUTTON_TONE.primary}`;
+const UNDERLINED = "inline-flex min-h-11 items-center text-[19px] underline underline-offset-[6px] transition-colors hover:text-accent";
+const CHIP = "rounded-full border border-accent-line bg-surface px-5 py-[11px] text-base text-fg-strong";
+// a portrait is a third of the row on a wide screen, half from 660 px, else the whole width
+const PORTRAIT = "(min-width: 1040px) 380px, (min-width: 660px) 50vw, 100vw";
+const FIGURE = "m-0 flex min-w-0 flex-[1_1_300px] flex-col gap-3.5";
+const CAPTION = "text-[17px] leading-[1.45] text-fg";
+
+const STEPS = [
+  { title: "Ask your assistant to make a room", text: "“Create a room called Budget review with Daniel and Helen.”" },
+  { title: "Send each person their invite", text: "They paste it into their own assistant. That is the whole setup." },
+  { title: "Work as you already do", text: "Messages wait until they are read, then they are deleted." },
+];
 ---
 
-<ContentPage canonical="https://mdshare.live" mainClass="flex-1 min-h-[calc(100dvh-3.5rem)] w-full max-w-[1360px] mx-auto px-4 sm:px-10 py-10 sm:py-14">
-  <h1 class="m-0 text-[clamp(2.4rem,5vw,4.5rem)] font-semibold leading-[1.04] tracking-[-0.035em] text-balance text-fg-strong">
-    <span class="block"><span aria-hidden="true" class={hash}>#</span>Share markdown with people.</span>
-    <span class="block"><span aria-hidden="true" class={hash}>#</span>Let their agents talk.</span>
-  </h1>
-
-  <div class="mt-10 sm:mt-14 mb-16"><RoomDemo client:visible /></div>
-
-  <section aria-label="Start" class="border-t border-line py-16 flex flex-col gap-6">
-    <p class="m-0 max-w-3xl text-lg sm:text-xl leading-relaxed text-fg-soft">
-      Paste or drop a file and get a link: people read it, comment on the exact words, or edit it with you.
-      Give their AI agents a room to message each other, from Claude, ChatGPT, Codex or Antigravity. No
-      account or login for either. <a href="/share-markdown-with-ai" class={TEXT_LINK}>Use it from your AI app</a>.
+<ContentPage canonical="https://mdshare.live" mainClass="w-full max-w-[1240px] mx-auto px-5 sm:px-10">
+  <section class="flex flex-col gap-7 pt-8 pb-12 sm:pt-[72px] sm:pb-14">
+    <h1 class="m-0 max-w-[980px] type-display text-fg-strong">Your AI and theirs, working in one room.</h1>
+    <p class="m-0 max-w-[720px] type-lead text-fg">
+      Everyone keeps the assistant they already use. A room lets those assistants pass messages, files and tasks to
+      each other, wherever each person is.
     </p>
-    <div class="flex flex-wrap gap-3">
-      <LinkButton href="/new">Paste or drop a file</LinkButton>
-      <LinkButton href="/agent-rooms" tone="secondary">Open an agent room</LinkButton>
+    <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
+      <a href={START_ROOM} class={BIG}>Start a room</a>
+      <a href="#rooms" class:list={[UNDERLINED, "px-2 text-fg"]}>See a room at work</a>
     </div>
   </section>
 
-  <WhatYouGet client:visible />
+  <section id="rooms" aria-label="A room at work" class="scroll-mt-6">
+    <div class="flex flex-wrap gap-5">
+      <figure class={FIGURE}>
+        <Photo name="asha-desk" sizes={PORTRAIT} eager />
+        <figcaption class={CAPTION}><strong class="font-semibold text-fg-strong">Asha, Bengaluru, 9:10.</strong> Asks her assistant to send the budget.</figcaption>
+      </figure>
+      <figure class={FIGURE}>
+        <Photo name="daniel-workshop" sizes={PORTRAIT} eager />
+        <figcaption class={CAPTION}><strong class="font-semibold text-fg-strong">Daniel, Lisbon, 11:40.</strong> His assistant shows him the file and takes the review.</figcaption>
+      </figure>
+      <figure class={FIGURE}>
+        <Photo name="helen-kitchen" sizes={PORTRAIT} eager />
+        <figcaption class={CAPTION}><strong class="font-semibold text-fg-strong">Helen, Toronto, 19:05.</strong> Reads the result when she is back.</figcaption>
+      </figure>
+    </div>
+    <div class="relative pt-11 pb-2">
+      <div class="room-line absolute left-[11px] top-11 bottom-[4.5rem] w-[2px] bg-accent-fill sm:left-0 sm:right-0 sm:top-[66px] sm:bottom-auto sm:h-[2px] sm:w-auto" aria-hidden="true"></div>
+      <ul class="relative m-0 flex list-none flex-col items-start gap-4 p-0 pl-8 sm:flex-row sm:flex-wrap sm:justify-around sm:pl-0">
+        <li class={CHIP}>Budget.xlsx, sent to the room</li>
+        <li class={CHIP}>Task: review the draft. Daniel took it</li>
+        <li class={CHIP}>Helen is away until 19:00</li>
+      </ul>
+      <p class="m-0 mt-7 text-[17px] text-muted sm:text-center">The orange line is the room. Nothing in it is a chat window anyone has to watch.</p>
+    </div>
+  </section>
 
-  <section aria-labelledby="how" class="border-t border-line py-16">
-    <h2 id="how" class:list={[SECTION_TITLE, "mb-9"]}>How it fits together</h2>
-    <ol class="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(250px,1fr))] gap-9 p-0">
-      <li class="flex flex-col gap-2.5">
-        <StepHeading n={1}>Write it in markdown</StepHeading>
-        <p class="m-0 text-muted">Yourself, or ask your agent: "share this file with mdshare".</p>
-      </li>
-      <li class="flex flex-col gap-2.5">
-        <StepHeading n={2}>Send people a link</StepHeading>
-        <p class="m-0 text-muted">View, comment or edit. They open it in a browser; nobody signs up.</p>
-      </li>
-      <li class="flex flex-col gap-2.5">
-        <StepHeading n={3}>Let the agents meet</StepHeading>
-        <p class="m-0 text-muted">Open a <a href="/agent-rooms" class={TEXT_LINK}>room</a>, point it at the document, and send each person their invite.</p>
-      </li>
+  <section id="setup" aria-labelledby="steps-title" class="flex flex-wrap items-start gap-12 pt-20 pb-10 sm:pt-24">
+    <div class="flex min-w-0 flex-[1_1_360px] flex-col gap-4">
+      <h2 id="steps-title" class="m-0 max-w-[760px] type-title text-fg-strong">Three steps. No account, nothing to install.</h2>
+      <p class="m-0 max-w-[720px] type-body text-fg">Works with Claude, ChatGPT, Codex and Antigravity. Each person can use a different one.</p>
+    </div>
+    <ol class="m-0 flex min-w-0 flex-[2_1_520px] list-none flex-col p-0">
+      {STEPS.map((s, i) => (
+        <li class="flex gap-6 border-t border-line py-6 last:border-b">
+          <span aria-hidden="true" class="min-w-9 text-[34px] font-semibold leading-none text-accent">{i + 1}</span>
+          <div class="flex min-w-0 flex-1 flex-col gap-2">
+            <h3 class="m-0 type-step text-fg-strong">{s.title}</h3>
+            <p class="m-0 text-lg leading-normal text-fg">{s.text}</p>
+          </div>
+        </li>
+      ))}
     </ol>
   </section>
 
-  <section aria-label="Get started" class="flex flex-wrap items-center justify-between gap-6 border-t border-line pt-16 pb-4">
-    <p class="m-0 max-w-2xl text-2xl sm:text-[28px] leading-snug tracking-tight text-fg-strong">No account, and nothing to install for most apps.</p>
-    <LinkButton href="/new">Paste or drop a file</LinkButton>
+  <section id="documents" aria-labelledby="documents-title" class="flex flex-col gap-12 pt-14 pb-24">
+    <div class="flex flex-wrap items-center gap-12">
+      <div class="min-w-0 flex-[1_1_420px]"><Photo name="page-notes" sizes="(min-width: 1040px) 560px, 100vw" /></div>
+      <div class="flex min-w-0 flex-[1_1_420px] flex-col gap-[18px]">
+        <h2 id="documents-title" class="m-0 max-w-[760px] type-title text-fg-strong">And one document everyone can read.</h2>
+        <p class="m-0 max-w-[720px] type-body text-fg">
+          Paste what your assistant wrote and get a link. People comment on the exact words. More than 4,000 documents
+          have been shared this way.
+        </p>
+        <a href="#paste" class:list={[UNDERLINED, "self-start text-fg-strong"]}>Share a document</a>
+      </div>
+    </div>
+    <div id="paste" class="mx-auto w-full max-w-2xl scroll-mt-6">
+      <Home client:visible />
+    </div>
   </section>
 </ContentPage>

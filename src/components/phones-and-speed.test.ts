@@ -77,10 +77,6 @@ test("files whose names change with their content are cached for a year; fonts a
   assert.match(headers, /\n\/fonts\/\*\n\s+Cache-Control: public, max-age=2592000/);
 });
 
-test("the home footer starts below the screen, so the recent list can't push it", () => {
-  assert.match(read("src/pages/index.astro"), /mainClass="[^"]*min-h-\[calc\(100dvh-3\.5rem\)\]/);
-});
-
 test("the subsets' unicode-range in the CSS is the one the subset script uses", () => {
   const script = read("scripts/brand/subset-fonts.sh");
   const latin = script.match(/LATIN="([^"]+)"/)![1].split(",");
