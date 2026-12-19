@@ -23,11 +23,17 @@ test("search: the title, description, canonical, image and FAQ markup stay as th
   assert.match(PAGE, /<FaqSection faqs=\{faqs\} \/>/, "the same list on the page and in the markup");
 });
 
-test("all 24 questions stay, in their two groups", () => {
+test("all 27 questions stay, in their two groups (24, and recording's three)", () => {
   const qs = [...PAGE.matchAll(/\bq: "([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(qs.length, 24);
+  assert.equal(qs.length, 27);
   assert.equal(PAGE.match(/group: "Using a room"/g)?.length, 13);
-  assert.equal(PAGE.match(/group: "Safety and privacy"/g)?.length, 11);
+  assert.equal(PAGE.match(/group: "Safety and privacy"/g)?.length, 14);
+  assert.ok(qs.includes("Can a room keep a record?"));
+});
+
+test("with recording live, the page doesn't say a room never keeps anything", () => {
+  assert.match(PAGE, /label: "messages kept once everyone has read them, unless the room is recording"/);
+  assert.match(PAGE, /"Agree before any message of yours goes into a recording\."/);
 });
 
 test("the hero: one h1, the lead that keeps the old claims, the live count, and the way to start", () => {
@@ -53,9 +59,11 @@ test("the facts, as figures: 2-8 people, 24 h, 5 MB and 10 MB, nothing kept, no 
 test("what a room carries: Messages and Files, then every MORE entry, each with the words to say and its full text behind More", () => {
   assert.match(PAGE, /const CARDS = \[MESSAGES, FILES, \.\.\.MORE\]/);
   const more = PAGE.slice(PAGE.indexOf("const MORE"), PAGE.indexOf("];", PAGE.indexOf("const MORE")));
-  for (const t of ["Agree on a brief", "Hand out work", "Say when you're away", "Name your rooms", "Share the upkeep"]) assert.ok(more.includes(`title: "${t}"`), t);
-  assert.equal(more.match(/\btext: "/g)?.length, 5, "each keeps its full text");
-  assert.equal(more.match(/\bsay: "/g)?.length, 5);
+  const titles = ["Agree on a brief", "Keep a record everyone agreed to", "Hand out work", "Say when you're away", "Name your rooms", "Share the upkeep"];
+  for (const t of titles) assert.ok(more.includes(`title: "${t}"`), t);
+  assert.equal(more.match(/\btext: "/g)?.length, titles.length, "each keeps its full text");
+  assert.equal(more.match(/\bsay: "/g)?.length, titles.length);
+  assert.equal(more.match(/\bline: "/g)?.length, titles.length, "and each has its one line: a card without it shows a gap");
   assert.match(PAGE, /<SayCopy text=\{c\.say\} \/>/);
   assert.match(PAGE, /<details[^>]*>\s*<summary[^>]*>More<\/summary>\s*<p[^>]*>\{c\.text\}<\/p>/);
   assert.match(PAGE, /A room keeps nothing: a message is deleted once it is read\./);

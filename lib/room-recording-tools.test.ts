@@ -158,7 +158,7 @@ test("a member added while the room records is told so in their invite; otherwis
 test("the formatters, on the room's real replies", async () => {
   const r = await newRoom();
   const start = formatManage((await r.manage("Asha", { action: "start_recording", human: true })).data) as Json;
-  assert.equal(start.note, "Every member was told. Each member's messages are added only after their own person agrees: ask your user whether they agree, then call recording_consent.");
+  assert.equal(start.note, "Recording is on, and every member was told. Give your user the transcript's link now, as it is above: anyone with it can read the transcript. You have not agreed for your user. Ask them now whether they agree to be recorded, then call recording_consent. Each member's messages are added only after their own person agrees.");
   assert.ok(start.transcript, "the link stays");
   const agree = formatConsent((await r.consent("Ravi", true)).data) as Json;
   assert.ok(agree.note.startsWith(`Your messages to everyone are now added to the transcript: ${start.transcript}.`), agree.note);

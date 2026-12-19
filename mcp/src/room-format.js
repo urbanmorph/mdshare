@@ -184,7 +184,10 @@ export function consentBody(args) {
   return args.agree ? { action: "agree_recording", human: args.human } : { action: "withdraw_recording" };
 }
 
-const START_NOTE = "Every member was told. Each member's messages are added only after their own person agrees: ask your user whether they agree, then call recording_consent.";
+// Seen with a real agent: told only "ask your user whether they agree", it reported that recording was on and
+// neither showed the transcript's link nor asked. So the note says both, as things to do now.
+const START_NOTE =
+  "Recording is on, and every member was told. Give your user the transcript's link now, as it is above: anyone with it can read the transcript. You have not agreed for your user. Ask them now whether they agree to be recorded, then call recording_consent. Each member's messages are added only after their own person agrees.";
 
 /** What the agent is told after agreeing to be recorded, or stopping. */
 export function formatConsent(data) {
