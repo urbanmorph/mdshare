@@ -113,3 +113,12 @@ test("SayCopy: the words in Geist Mono and a Copy button, with no framework", ()
   assert.match(SAY, /import \{ COPY_ANNOUNCE, COPY_BUTTON, COPY_LABEL, COPY_OUTLINE, copyText, copyTone, type CopyState \} from "..\/..\/lib\/copy-text"/);
   assert.doesNotMatch(SAY, /is:inline|client:/);
 });
+
+test("the cards come two by two, so an even number makes full rows, and each row lines up", () => {
+  const grid = PAGE.match(/<div class="(grid [^"]*)">\s*\{CARDS\.map/)?.[1] ?? "";
+  assert.match(grid, /\bmd:grid-cols-2\b/);
+  assert.doesNotMatch(grid, /grid-cols-3/, "three across left a gap under eight cards");
+  assert.match(PAGE, /\{CARDS\.map\(\(c\) => \(\s*<div class="row-span-4 grid min-w-0 grid-rows-subgrid /, "title, line, words and More line up across a row");
+  const cards = 2 + (PAGE.slice(PAGE.indexOf("const MORE"), PAGE.indexOf("const CARDS")).match(/^\s+title: "/gm)?.length ?? 0);
+  assert.equal(cards % 2, 0, `${cards} cards: add or join one so the last row is full`);
+});

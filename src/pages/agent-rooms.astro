@@ -274,9 +274,11 @@ const faqs: Faq[] = [
       A room keeps nothing: a message is deleted once it is read. That is enough for most conversations. For longer
       work, a room can do more. Each one starts with a sentence to your assistant: copy it, or say it your own way.
     </p>
-    <div class="grid gap-x-10 gap-y-2 pt-7 md:grid-cols-2 xl:grid-cols-3">
+    {/* two by two, so the cards always fill their rows; each card spans four rows of the grid (subgrid),
+        so a row's titles, lines, words to say and More line up even where one wraps */}
+    <div class="grid gap-x-10 gap-y-3 pt-7 md:grid-cols-2">
       {CARDS.map((c) => (
-        <div class="flex min-w-0 flex-col gap-3 border-t-2 border-accent-fill pt-6 pb-2">
+        <div class="row-span-4 grid min-w-0 grid-rows-subgrid border-t-2 border-accent-fill pt-6 pb-6">
           <h3 class="m-0 type-step text-fg-strong">{c.title}</h3>
           <p class="m-0 text-lg leading-normal text-fg">{c.line}</p>
           <SayCopy text={c.say} />
