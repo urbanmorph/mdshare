@@ -558,3 +558,15 @@ test("a room opened before per-room summaries is not counted; a new room is", ()
   assert.equal(old.counted(), false);
   assert.equal(room().counted(), true);
 });
+
+// Devin CLI was counted as "other": 1,455 of the first rooms' calls. Its documented user agent on HTTP
+// requests is "Devin-CLI/<version> (<ide>)", and the ide can name another app.
+test("clientOf: Devin has its own name, whatever editor its user agent adds", () => {
+  assert.equal(clientOf("Devin-CLI/1.4.2 (vscode)"), "devin");
+  assert.equal(clientOf("Devin-CLI/1.4.2 (cursor)"), "devin");
+  assert.equal(clientOf("Devin-CLI/1.4.2 (windsurf)"), "devin");
+  assert.equal(clientOf("mdshare-mcp/1.9.0 (devin-cli)"), "devin", "through the npm package, by the name the app gives");
+  assert.equal(clientOf("mdshare-mcp/1.9.0 (windsurf)"), "windsurf", "Windsurf itself keeps its own name");
+  assert.ok((CLIENTS as readonly string[]).includes("devin"));
+  assert.ok((ROOM_STATS as readonly string[]).includes("room_calls_devin"));
+});
