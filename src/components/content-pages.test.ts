@@ -49,9 +49,9 @@ test("the FAQ is one component, the same on every page: questions that each open
   assert.doesNotMatch(faq, /columns-2/, "CSS columns would move questions between columns as answers open");
   // it fills the width: groups, or else the two halves of the list, side by side from 1024 px
   assert.match(faq, /const columns = grouped \? groups : faqs\.length > 3 \? \[/);
-  assert.match(faq, /wide && "grid gap-x-14 gap-y-8 lg:grid-cols-2"/);
+  assert.match(faq, /wide && "grid gap-x-14 gap-y-10 lg:grid-cols-2"/);
   // one look: no option that renders it another way
-  assert.match(faq, /<details class="group py-1">/);
+  assert.match(faq, /<details class="group">/);
   assert.doesNotMatch(faq, /collapsible/);
   for (const p of ["agent-rooms", "compare", "install-mdshare-plugin", "share-markdown-with-ai", "convert-and-share-markdown"]) {
     const s = read(`src/pages/${p}.astro`);

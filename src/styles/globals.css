@@ -516,13 +516,6 @@ select:focus-visible {
   height: 0;
 }
 
-/* A line or message arriving in the agent rooms demo (src/components/RoomDemo.tsx). */
-/* slides only: a fade would show text at low contrast while it runs */
-@keyframes room-in {
-  from { transform: translateY(6px); }
-  to { transform: none; }
-}
-
 /* The orange line under the three portraits on the home page: the picture of a room. The site's one
    animation: it draws once, left to right (top to bottom on a phone, where it runs down the side). */
 @keyframes room-line-draw { from { transform: scaleX(0); } }

@@ -68,8 +68,8 @@ test("the room line: drawn once, CSS only, never under reduced motion; its three
   assert.match(css, /@supports \(animation-timeline: view\(\)\) \{\s*\.room-line \{ animation: room-line-draw auto linear both; animation-timeline: view\(\); animation-range: entry 0% cover 40%; \}/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.room-line \{ animation: none; \}/);
   assert.ok(css.indexOf("prefers-reduced-motion: reduce) {\n  .room-line") > css.indexOf("animation-timeline: view(); animation-range"), "reduced motion comes last, so it wins");
-  // the only animations: this line, and the demo's arrivals lower on the agent rooms page
-  assert.deepEqual([...css.matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]).sort(), ["room-in", "room-line-draw", "room-line-draw-down"]);
+  // the site's only animation
+  assert.deepEqual([...css.matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]).sort(), ["room-line-draw", "room-line-draw-down"]);
 });
 
 test("the home page keeps the claims the old one made: your assistant asks first, link permissions, live edits, rooms point at documents", () => {
@@ -177,18 +177,15 @@ test("no content moves as you scroll: the scroll reveal is gone, and only the ro
 });
 
 test("the new pages reuse the site's parts: no copied styles", () => {
-  const demo = read("src/components/RoomDemo.tsx"), fresh = read("src/pages/new.astro");
+  const fresh = read("src/pages/new.astro");
   assert.match(fresh, /TEXT_LINK/);
-  for (const src of [INDEX, fresh, demo]) {
+  for (const src of [INDEX, fresh]) {
     assert.doesNotMatch(src, /text-accent hover:text-accent-hover underline/, "the link style lives in lib/text-styles.ts");
   }
   // headings use the type scale (globals.css), button colours come from BUTTON_TONE
   assert.equal(INDEX.match(/class="[^"]*type-title/g)?.length, 2, "the steps and documents headings");
-  assert.match(demo, /<PermissionBadge permission="comment"/);
-  for (const src of [demo, INDEX]) {
-    assert.match(src, /BUTTON_TONE\./);
-    assert.doesNotMatch(src, /bg-accent-fill px-|"bg-accent-fill font-semibold/, "button colours come from BUTTON_TONE");
-  }
+  assert.match(INDEX, /BUTTON_TONE\./);
+  assert.doesNotMatch(INDEX, /bg-accent-fill px-|"bg-accent-fill font-semibold/, "button colours come from BUTTON_TONE");
 });
 
 // Sathya, on the first built page: use the full width, the second font on what reads as code, and the live counts.
