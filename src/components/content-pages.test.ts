@@ -75,7 +75,7 @@ test("lists on content pages have bullets and read like the paragraphs around th
 test("the chosen app shows as selected, not as an orange action button", () => {
   const src = read("components/ui/app-picker.tsx");
   assert.doesNotMatch(src, /\? "bg-accent-fill border-accent-fill text-on-accent"/);
-  assert.match(src, /\? "border-accent-line bg-accent-tint text-fg-strong"/);
+  assert.match(src, /\? "border-accent-line bg-accent-tint"/);
 });
 
 test("badges are at least 11 px", () => {
