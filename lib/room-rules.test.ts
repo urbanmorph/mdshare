@@ -175,6 +175,8 @@ test("a room call stays within its SQL statement budget with every feature in us
   room.setStatus(b, "busy", null, 120, true, T0);
   room.setStatus(room.member("h2")!, "away", null, 60 * 24, true, T0);
   room.setStatus(room.member("h3")!, "off", null, 2, true, T0 - 3 * 60_000);
+  // the room's name (piece 9): read with the brief and the roles, so it costs no statement of its own
+  room.setName(a, "Budget review", true, T0);
   room.status(b, T0); // B has checked in
   const cost = (f: () => unknown) => ((n = 0), f(), n);
   const counts = {

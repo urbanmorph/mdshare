@@ -822,6 +822,32 @@
         "doc_url": null,
         "summary": "Ravi was last seen 20 min ago. Messages wait 24 h. Ravi is busy until 15:00 UTC."
       }
+    },
+    {
+      "tool": "manage_room",
+      "features": "names",
+      "args": {
+        "action": "set_name",
+        "name": "Budget review",
+        "human": true
+      },
+      "request": {
+        "method": "POST",
+        "action": "manage",
+        "since": null,
+        "body": {
+          "action": "set_name",
+          "name": "Budget review",
+          "human": true
+        }
+      },
+      "api": {
+        "name": "Budget review"
+      },
+      "result": {
+        "name": "Budget review",
+        "note": "This is the room's name now. The other members are told, and room_status shows it."
+      }
     }
   ]
 }
