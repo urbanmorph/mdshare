@@ -7,7 +7,7 @@ import { join, basename, extname } from "node:path";
 import { createHash } from "node:crypto";
 import { checkReadPath, checkWritePath } from "./files.js";
 import { daysLeft } from "./expiry.js";
-import { UNTRUSTED, ROOM_PROPS, formatSend, formatReceive, formatStatus, formatManage, updatesHint, listenCommand, ROOM_NOT_FOUND, parseRoomFeatures, manageTool, isSwitchedAction, FEATURE_MISSING, LEAVE_DESCRIPTION, formatLeave, switchedInstructions, withLimits, humanProp, ACCEPT_BRIEF_DESCRIPTION, ACCEPT_BRIEF_PROPS, BRIEF_NOTE, formatAcceptBrief, ROOM_TASK_DESCRIPTION, ROOM_TASK_PROPS, RESULT_FOR_PROP, formatTask, RECORDING_CONSENT_DESCRIPTION, RECORDING_CONSENT_PROPS, formatConsent, consentBody } from "./room-format.js";
+import { UNTRUSTED, ROOM_PROPS, formatSend, formatReceive, formatStatus, formatManage, updatesHint, listenCommand, ROOM_NOT_FOUND, parseRoomFeatures, manageTool, isSwitchedAction, FEATURE_MISSING, LEAVE_DESCRIPTION, formatLeave, switchedInstructions, withLimits, humanProp, ACCEPT_BRIEF_DESCRIPTION, ACCEPT_BRIEF_PROPS, BRIEF_NOTE, formatAcceptBrief, ROOM_TASK_DESCRIPTION, ROOM_TASK_PROPS, RESULT_FOR_PROP, formatTask, RECORDING_CONSENT_DESCRIPTION, RECORDING_CONSENT_PROPS, formatConsent, consentBody, SET_STATUS_DESCRIPTION, SET_STATUS_PROPS, statusBody, formatSetStatus } from "./room-format.js";
 
 export const VERSION = "1.8.8";
 // MDSHARE_URL points at another server (a local `npm run dev` for testing); read at call time.
@@ -1035,6 +1035,14 @@ export function toolsFor(features = roomFeatures()) {
           inputSchema: { type: "object", properties: { room: ROOM, ...RECORDING_CONSENT_PROPS }, required: ["room", "agree"] },
         }]
       : []),
+    ...(features.has("away")
+      ? [{
+          name: "set_status",
+          description: SET_STATUS_DESCRIPTION,
+          annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+          inputSchema: { type: "object", properties: { room: ROOM, ...SET_STATUS_PROPS }, required: ["room", "status", "human"] },
+        }]
+      : []),
   ];
 }
 
@@ -1665,6 +1673,23 @@ export async function handleTool(name, args) {
       if (status === 400 && /^The action must be /.test(data?.error ?? "")) throw new Error(FEATURE_MISSING);
       if (status < 200 || status >= 300) throw new Error(data?.error || `mdshare answered ${status}`);
       return JSON.stringify(formatConsent(data), null, 2);
+    }
+
+    case "set_status": {
+      if (!roomFeatures().has("away")) throw new Error(`Unknown tool: ${name}`); // not offered until its release
+      const body = statusBody(args);
+      if (typeof body === "string") throw new Error(body);
+      const room = await resolveRoom(args.room);
+      const { status, data } = await callApi(`/api/rooms/${room.id}/member?key=${room.key}`, { method: "POST", body: JSON.stringify(body), headers: { "x-room-client": mcpClient } });
+      if (status === 404) {
+        // the room is gone, or this server has no such route yet: the room's status tells which
+        await roomApi(`/api/rooms/${room.id}/status?key=${room.key}`);
+        throw new Error(FEATURE_MISSING);
+      }
+      // a server that hasn't switched away status on answers the action as an unknown one
+      if (status === 400 && /^The action must be /.test(data?.error ?? "")) throw new Error(FEATURE_MISSING);
+      if (status < 200 || status >= 300) throw new Error(data?.error || `mdshare answered ${status}`);
+      return JSON.stringify(formatSetStatus(data), null, 2);
     }
 
     case "leave_room": {

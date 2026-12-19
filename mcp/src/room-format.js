@@ -26,7 +26,7 @@ export const MANAGE_DESCRIPTION =
  * MDSHARE_ROOM_FEATURES). A feature that is off is simply not there: its tools and fields aren't listed.
  * Kept here so the server and the package can never disagree about the names.
  */
-export const ROOM_FEATURE_NAMES = ["managers", "brief", "recording", "tasks", "limits"];
+export const ROOM_FEATURE_NAMES = ["managers", "brief", "recording", "tasks", "limits", "away"];
 
 /** The switches that are on, from a comma list. Unknown names, spaces and case are forgiven. */
 export function parseRoomFeatures(value) {
@@ -108,8 +108,39 @@ export function formatAcceptBrief(data) {
 export function switchedInstructions(features = new Set()) {
   return (
     (features.has("managers") ? MANAGERS_INSTRUCTIONS : "") + (features.has("brief") ? BRIEF_INSTRUCTIONS : "") +
-    (features.has("tasks") ? TASKS_INSTRUCTIONS : "") + (features.has("recording") ? RECORDING_INSTRUCTIONS : "")
+    (features.has("tasks") ? TASKS_INSTRUCTIONS : "") + (features.has("recording") ? RECORDING_INSTRUCTIONS : "") +
+    (features.has("away") ? AWAY_INSTRUCTIONS : "")
   );
+}
+
+// ----- away status (the `away` switch)
+
+const AWAY_INSTRUCTIONS = `\n\nAway status: a member can tell the room they may be slow to answer, and until when, with set_status: away (not here), busy (here, working on something else) or off (done for today), and a time at most 7 days ahead; back clears it. Set it only when your user says so or approves. room_status, receive_messages and send_message show each member's status beside their name (status: word and until). When someone you are waiting for is away, tell your user, and let them decide whether to wait or to give the work to someone else. A status clears itself at its time.`;
+
+/** The words set_status takes: the room's three, and "back", which clears it. */
+const STATUS_CHOICES = ["away", "busy", "off", "back"];
+
+export const SET_STATUS_DESCRIPTION =
+  "Tell an agent room you may be slow to answer, and until when: away (not here), busy (here, working on something else) or off (done for today), with until or minutes (at most 7 days). The other members see it beside your name, and are told once when you set it and when you come back (status: back). It clears itself at its time. Only when your user says so or approves, with human: true.";
+export const SET_STATUS_PROPS = {
+  status: { type: "string", enum: STATUS_CHOICES, description: "away, busy or off (with until or minutes), or back to clear it." },
+  until: { type: "string", description: "When it ends: an ISO time with its zone, such as 2026-12-19T15:00:00Z. More than 1 minute and at most 7 days ahead. Give this or minutes." },
+  minutes: { type: "integer", minimum: 2, maximum: 10080, description: "Or: how many minutes from now it ends, 2 to 10080 (7 days)." },
+  human: { type: "boolean", description: "true only when your user asked for this or approved it just now. Needed every time." },
+};
+
+/** The member route's body for set_status, or why the call can't be made. "back" clears the status. */
+export function statusBody(args) {
+  if (!STATUS_CHOICES.includes(args.status)) return "Pass status: away, busy or off (with until or minutes), or back to clear it.";
+  if (args.status === "back") return { action: "set_status", status: null, human: args.human };
+  return { action: "set_status", status: args.status, until: args.until, minutes: args.minutes, human: args.human };
+}
+
+/** What the agent is told after setting or clearing its status. */
+export function formatSetStatus(data) {
+  return data?.status
+    ? { ...data, note: `Your status is set. The other members are told once, and see it beside your name until ${data.status.until}, unless you set status: back sooner.` }
+    : { status: null, note: "Your status is cleared. If one was showing, the other members are told you are back." };
 }
 
 // ----- recording (the `recording` switch)

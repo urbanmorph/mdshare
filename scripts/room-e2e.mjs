@@ -331,4 +331,44 @@ if (!("tasks" in ((await room("status", tRavi)).data.room ?? {}))) {
 }
 await room("manage", asha, { body: { action: "close_room" } });
 
+// ----- away status (the `away` switch; local and staging have it on)
+
+const awayRoom = await call("/api/rooms", { body: { members: ["Asha", "Ravi"], message_ttl_hours: 1 } });
+assert.equal(awayRoom.status, 201, JSON.stringify(awayRoom.data));
+id = awayRoom.data.room_id;
+[asha, ravi] = awayRoom.data.members.map((m) => keyOf(m.url));
+await room("status", asha);
+// with the switch off the action is unknown: the member route answers 400 "The action must be ...", or 404 without it
+const busy = await room("member", ravi, { body: { action: "set_status", status: "busy", minutes: 90, human: true } });
+if (busy.status === 404 || (busy.status === 400 && /^The action must be /.test(busy.data?.error ?? ""))) {
+  console.log("skipped: the away switch is off on this server (set ROOM_FEATURES)");
+} else {
+  await step("away status: a member says busy for 90 minutes; the others are told once, and see it in status and in a send's summary", async () => {
+    assert.equal(busy.status, 200, JSON.stringify(busy.data));
+    assert.equal(busy.data.status.word, "busy");
+    const got = await room("receive", asha);
+    assert.deepEqual(got.data.messages.map((m) => [m.from, m.event]), [["room", "member_status"]]);
+    assert.match(got.data.messages[0].text, /^Ravi is busy until .+ UTC\.$/);
+    await room("receive", asha, { query: `&since=${got.data.cursor}` });
+    const st = await room("status", asha);
+    assert.equal(st.data.members.find((m) => m.label === "Ravi").status.until, busy.data.status.until);
+    assert.match(st.data.summary, /Ravi is busy until .+ UTC/);
+    const sent = await room("send", asha, { body: { text: "no rush", human: true } });
+    assert.equal(sent.status, 201, JSON.stringify(sent.data));
+    assert.match(sent.data.summary, /Ravi.*busy until .+ UTC/);
+  });
+
+  await step("away status: a time past 7 days is refused; back clears it, and the others hear the member is back", async () => {
+    const far = await room("member", ravi, { body: { action: "set_status", status: "off", minutes: 7 * 24 * 60 + 1, human: true } });
+    assert.equal(far.status, 400, JSON.stringify(far.data));
+    assert.match(far.data.error, /at most 7 days ahead/);
+    const back = await room("member", ravi, { body: { action: "set_status", status: null, human: true } });
+    assert.equal(back.status, 200, JSON.stringify(back.data));
+    const got = await room("receive", asha);
+    assert.deepEqual(got.data.messages.filter((m) => m.event).map((m) => m.text), ["Ravi is back."]);
+    assert.equal("status" in (await room("status", asha)).data.members.find((m) => m.label === "Ravi"), false);
+  });
+}
+await room("manage", asha, { body: { action: "close_room" } });
+
 console.log(`\n${steps} steps passed against ${BASE}`);

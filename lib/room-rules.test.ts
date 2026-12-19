@@ -171,6 +171,10 @@ test("a room call stays within its SQL statement budget with every feature in us
   room.postTask(a, "for anyone", null, 60, true, T0);
   room.postTask(a, "another", null, 60, true, T0);
   room.claimTask(b, 1, true, T0);
+  // away status (piece 7): three members said they may be slow; one of them has passed
+  room.setStatus(b, "busy", null, 120, true, T0);
+  room.setStatus(room.member("h2")!, "away", null, 60 * 24, true, T0);
+  room.setStatus(room.member("h3")!, "off", null, 2, true, T0 - 3 * 60_000);
   room.status(b, T0); // B has checked in
   const cost = (f: () => unknown) => ((n = 0), f(), n);
   const counts = {
