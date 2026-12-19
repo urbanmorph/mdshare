@@ -9,6 +9,7 @@ import { roomRequest, type Effects } from "./room-api.ts";
 import { roomFeatures, NO_FEATURES, ALL_FEATURES, type RoomFeatures } from "./room-features.ts";
 import { hashToken } from "./tokens.ts";
 import { sqlite } from "./test-room-sql.ts";
+import { formatManage } from "../mcp/src/room-format.js";
 
 const T0 = Date.UTC(2026, 11, 18, 9);
 const MIN = 60_000;
@@ -491,11 +492,27 @@ test("replies: roles, and tasks as counts on receive and as a list on status; th
   await r.post("Asha", "for a reviewer", { role: "reviewer" });
   await r.post("Ravi", "Ravi's own");
   const meera = (await r.call("receive", "Meera")).data;
-  assert.deepEqual(meera.room.tasks, { open: 2, yours: null }, "#1 and #3: Meera doesn't hold reviewer");
+  // open: every task nobody holds; for_you: the ones this member may take
+  assert.deepEqual(meera.room.tasks, { open: 3, for_you: 2, yours: null }, "#1 and #3: Meera doesn't hold reviewer");
   assert.match(meera.summary, / Open tasks you can take: 2 \(room_status lists them\)\./);
+  // seen with real agents: a poster who can take none read "open: 0" as "no task is open"
+  const dev = (await r.call("receive", "Dev")).data;
+  assert.deepEqual(dev.room.tasks, { open: 3, for_you: 2, yours: null });
+  const r2 = await newRoom();
+  await r2.roles("Asha", { reviewer: ["Ravi"] });
+  await r2.post("Asha", "for a reviewer", { role: "reviewer" });
+  const poster = (await r2.call("receive", "Asha")).data;
+  assert.deepEqual(poster.room.tasks, { open: 1, for_you: 0, yours: null });
+  assert.match(poster.summary, / Open tasks: 1, none that you can take \(room_status lists them\)\./);
+  // the answer to set_roles says who was told, and that the list replaced the earlier one
+  const set = await r2.roles("Asha", { reviewer: ["Ravi"], tester: ["Meera"] });
+  assert.equal(
+    (formatManage(set.data) as { note: string }).note,
+    "These are the room's roles now: they replace any earlier ones. The other members are told."
+  );
   await r.claim("Ravi", 2, T0 + MIN);
   const ravi = (await r.call("receive", "Ravi", undefined, T0 + 2 * MIN)).data;
-  assert.deepEqual(ravi.room.tasks, { open: 1, yours: 2 });
+  assert.deepEqual(ravi.room.tasks, { open: 2, for_you: 1, yours: 2 }, "#1 and his own #3 are open; he may take #1");
   assert.match(ravi.summary, / You hold task #2 until 10:01 UTC: send its result with result_for, or release it\./);
   const st = await r.status("Dev", T0 + 2 * MIN);
   assert.deepEqual(st.room.roles, { reviewer: ["Ravi"] });
