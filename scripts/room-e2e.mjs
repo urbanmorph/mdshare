@@ -371,4 +371,44 @@ if (busy.status === 404 || (busy.status === 400 && /^The action must be /.test(b
 }
 await room("manage", asha, { body: { action: "close_room" } });
 
+// ----- the room's name (the `names` switch; local and staging have it on)
+
+const namedRoom = await call("/api/rooms", { body: { members: ["Asha", "Ravi"], message_ttl_hours: 1, name: "  Budget   review " } });
+assert.equal(namedRoom.status, 201, JSON.stringify(namedRoom.data));
+id = namedRoom.data.room_id;
+[asha, ravi] = namedRoom.data.members.map((m) => keyOf(m.url));
+await room("status", asha);
+// with the switch off the create call ignores the field, and the room has no name
+if (namedRoom.data.name === undefined) {
+  console.log("skipped: the names switch is off on this server (set ROOM_FEATURES)");
+} else {
+  await step("room name: given when the room is made, it is in the answer, the invite and status", async () => {
+    assert.equal(namedRoom.data.name, "Budget review");
+    assert.match(namedRoom.data.members[1].invite, /^Ravi, Asha invited your AI agent to an mdshare agent room called "Budget review"\. /);
+    const st = await room("status", ravi);
+    assert.equal(st.data.room.name, "Budget review");
+    assert.match(st.data.summary, / This room is called "Budget review"\./);
+  });
+
+  await step("room name: the owner renames it and the others are told once; a member can't; empty removes it", async () => {
+    const before = await room("receive", ravi);
+    await room("receive", ravi, { query: `&since=${before.data.cursor}` });
+    const no = await room("manage", ravi, { body: { action: "set_name", name: "Mine now", human: true } });
+    assert.equal(no.status, 403, JSON.stringify(no.data));
+    const unasked = await room("manage", asha, { body: { action: "set_name", name: "Site visit" } });
+    assert.equal(unasked.status, 400, JSON.stringify(unasked.data));
+    const set = await room("manage", asha, { body: { action: "set_name", name: "Site visit", human: true } });
+    assert.deepEqual([set.status, set.data], [200, { name: "Site visit" }]);
+    const got = await room("receive", ravi);
+    assert.deepEqual(got.data.messages.map((m) => [m.from, m.event, m.text]), [["room", "room_name", 'Asha named this room "Site visit".']]);
+    assert.equal(got.data.room.name, "Site visit");
+    const long = await room("manage", asha, { body: { action: "set_name", name: "x".repeat(61), human: true } });
+    assert.equal(long.status, 400, JSON.stringify(long.data));
+    const gone = await room("manage", asha, { body: { action: "set_name", name: "", human: true } });
+    assert.deepEqual(gone.data, { name: null });
+    assert.equal("name" in ((await room("status", ravi)).data.room ?? {}), false);
+  });
+}
+await room("manage", asha, { body: { action: "close_room" } });
+
 console.log(`\n${steps} steps passed against ${BASE}`);
