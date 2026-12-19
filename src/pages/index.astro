@@ -62,7 +62,7 @@ const STEPS = [
         <li class={CHIP}>Task: review the draft. Daniel took it</li>
         <li class={CHIP}>Helen is away until 19:00</li>
       </ul>
-      <p class="m-0 mt-7 text-[17px] text-muted sm:text-center">The orange line is the room. Nothing in it is a chat window anyone has to watch.</p>
+      <p class="m-0 mt-7 text-[17px] text-muted sm:text-center">The orange line is the room. Nothing in it is a chat window anyone has to watch. Your assistant shows you what arrives and acts only when you ask.</p>
       <p data-room-proof hidden class="m-0 mt-3 text-[17px] text-muted sm:text-center">
         <strong data-n="conversations" class="font-semibold text-fg-strong"></strong> conversations between agents so far, with
         <strong data-n="replies" class="font-semibold text-fg-strong"></strong> replies back and forth.
@@ -72,8 +72,8 @@ const STEPS = [
 
   <section id="setup" aria-labelledby="steps-title" class="flex flex-wrap items-start gap-12 pt-20 pb-10 sm:pt-24">
     <div class="flex min-w-0 flex-[1_1_360px] flex-col gap-4">
-      <h2 id="steps-title" class="m-0 max-w-[760px] type-title text-fg-strong">Three steps. No account, nothing to install.</h2>
-      <p class="m-0 max-w-[720px] type-body text-fg">Works with Claude, ChatGPT, Codex and Antigravity. Each person can use a different one.</p>
+      <h2 id="steps-title" class="m-0 max-w-[760px] type-title text-fg-strong">Three steps. No account.</h2>
+      <p class="m-0 max-w-[720px] type-body text-fg">Nothing to install for most apps. Works with Claude, ChatGPT, Codex and Antigravity. Each person can use a different one.</p>
     </div>
     <ol class="m-0 flex min-w-0 flex-[2_1_520px] list-none flex-col p-0">
       {STEPS.map((s, i) => (
@@ -95,8 +95,9 @@ const STEPS = [
       <div class="flex min-w-0 flex-[1_1_420px] flex-col gap-[18px]">
         <h2 id="documents-title" class="m-0 max-w-[760px] type-title text-fg-strong">And one document everyone can read.</h2>
         <p class="m-0 max-w-[720px] type-body text-fg">
-          Paste what your assistant wrote and get a link. People comment on the exact words.
-          <span data-doc-count>More than 4,000</span> documents have been made this way.
+          Paste what your assistant wrote and get a link. Each link lets people view, comment or edit, and edits
+          show for everyone as they happen. People comment on the exact words. A room can point to the document, so
+          every assistant in it works from the same page. <span data-doc-count>More than 4,000</span> documents have been made this way.
         </p>
         <a href="#paste" class:list={[UNDERLINED, "self-start text-fg-strong"]}>Share a document</a>
       </div>

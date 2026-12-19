@@ -59,12 +59,15 @@ test("the phone menu closes on Escape, on a tap outside, and after choosing a li
   assert.match(src, /<script is:inline>[\s\S]*e\.key === "Escape"[\s\S]*!menu\.contains\(e\.target\)[\s\S]*closest\("a"\)[\s\S]*<\/script>/);
 });
 
-test("fonts: Latin subsets, and only Geist is preloaded", () => {
+test("fonts: Latin subsets; Geist and, except on a document, Geist Mono are preloaded", () => {
   const fonts = readdirSync(resolve(ROOT, "public/fonts"));
   for (const f of ["Geist-Latin.woff2", "GeistMono-Latin.woff2"]) assert.ok(fonts.includes(f), f);
   const layout = read("src/layouts/Layout.astro");
   assert.match(layout, /rel="preload" href="\/fonts\/Geist-Latin\.woff2"/);
-  assert.equal(layout.match(/rel="preload"[^>]*as="font"/g)?.length, 1, "preload one font");
+  assert.equal(layout.match(/rel="preload"[^>]*as="font"/g)?.length, 2, "Geist, and Geist Mono for the headings");
+  // the site's headings are mono and the headline is the first thing read; a document's headings are not
+  assert.match(layout, /\{monoPreload && <link rel="preload" href="\/fonts\/GeistMono-Latin\.woff2" as="font" type="font\/woff2" crossorigin \/>\}/);
+  assert.match(read("src/pages/d/[id].astro"), /<Layout[^>]*\smonoPreload=\{false\}/);
   // the subset covers Latin; the full file stays for other scripts and loads only when a page needs it
   assert.match(CSS, /src: url\("\/fonts\/Geist-Latin\.woff2"\)[^}]*unicode-range: U\+0000-00FF/);
   assert.match(CSS, /src: url\("\/fonts\/Geist-Variable\.woff2"\)/);

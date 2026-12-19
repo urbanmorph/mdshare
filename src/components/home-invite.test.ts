@@ -72,6 +72,16 @@ test("the room line: drawn once, CSS only, never under reduced motion; its three
   assert.deepEqual([...css.matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]).sort(), ["room-in", "room-line-draw", "room-line-draw-down"]);
 });
 
+test("the home page keeps the claims the old one made: your assistant asks first, link permissions, live edits, rooms point at documents", () => {
+  assert.match(INDEX, /Your assistant shows you what arrives and acts only when you ask\./);
+  assert.match(INDEX, /<h2[^>]*>Three steps\. No account\.<\/h2>/);
+  assert.match(INDEX, /Nothing to install for most apps\./);
+  const docs = INDEX.slice(INDEX.indexOf('id="documents"'));
+  assert.match(docs, /view, comment or edit/);
+  assert.match(docs, /as they happen/);
+  assert.match(docs, /A room can point to the document/);
+});
+
 test("the documents section keeps the working paste box, loaded only when scrolled to", () => {
   const docs = INDEX.slice(INDEX.indexOf('id="documents"'));
   assert.match(docs, /<Photo name="page-notes"/);
