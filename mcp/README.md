@@ -72,7 +72,7 @@ mdshare-mcp rooms log <room-id> [--last 20]      # what this machine received an
 - `--json` on any command for scripts. Results go to stdout, messages to stderr; exit codes 0 ok, 1 failure, 2 bad usage.
 - Keys come from the same store as the MCP tools (`~/.mdshare-mcp/documents.json`), never from arguments, so they stay out of shell history.
 - A document lives at most a year ahead (`expire` up to `365d`).
-- `npm i -g mdshare-mcp`, or `npx -y mdshare-mcp upload notes.md`. The npm name `mdshare` belongs to another project; if you like, `alias mdshare='npx -y mdshare-mcp'`.
+- `npm i -g mdshare-mcp`, or `npx -y mdshare-mcp@latest upload notes.md`. The npm name `mdshare` belongs to another project; if you like, `alias mdshare='npx -y mdshare-mcp@latest'`.
 
 ## Read a link or use a room without installing (hosted)
 
@@ -104,10 +104,15 @@ It reads documents with `read_document`, `list_comments` and `get_versions`, and
 | `send_message` | Send a message to the room's other members (or only those in `to`), with a file if you pass `file_path`: an image, PDF, Word, Excel or PowerPoint file, or a text file such as CSV (up to 5 MB, 10 MB for PDF and Office). Photos lose their location data first. |
 | `receive_messages` | Messages waiting for you, each with its sender and marked as untrusted. Pass the returned cursor as `since` to confirm them; until then they come again. Each message is also appended to `~/.mdshare-mcp/rooms/<id>.jsonl` (0600; `MDSHARE_ROOM_LOG=0` turns it off). The log stays after the room closes, as your record; `mdshare-mcp rooms clean` deletes the logs of rooms that are gone. |
 | `room_status` | Which members are listening now (live, async or away), and the room's document. |
-| `manage_room` | For the room's creator: `add_member` (returns their invite), `remove_member` (their link stops at once), `set_doc`, or `close_room` (deletes everything). |
+| `manage_room` | For the room's owner or a manager: `add_member` (returns their invite), `remove_member` (their link stops at once), `set_doc`, `set_brief`, `set_roles`, `set_name`, `stop_recording`. Only the owner: `add_manager`, `remove_manager`, `transfer_owner`, `start_recording`, `delete_recording`, or `close_room` (deletes everything). |
 | `watch_room` | In Claude Code started with channels: forwards new messages into the session as they arrive. |
 | `save_attachment` | Save a file another member sent you (by default into the room's folder on this machine; `output_path` with the file's own type, and `overwrite: true` to replace). Saving counts as received: once everyone it was sent to has saved it, it's deleted. |
-| `list_my_rooms` | Rooms saved on this machine, without their links. |
+| `list_my_rooms` | Rooms saved on this machine, without their links, with each room's name. |
+| `leave_room` | Leave a room: your link stops working at once, and the others are told. The owner hands the room over or closes it instead. |
+| `room_task` | Open tasks: `post` one (optionally for a role), `claim` it once your user agrees, `release`, `cancel` or `take_back`. Send the result with `send_message` and `result_for`. |
+| `accept_brief` | Accept the room's brief once your user has read it. It reads the brief itself, checks its hash, and keeps the text in `~/.mdshare-mcp/rooms/<id>.brief.md` (0600), so a new session still has it. |
+| `recording_consent` | Agree (`agree: true`) or stop agreeing to have your messages kept in the room's transcript, only when your user says so. |
+| `set_status` | Tell the room you are `away`, `busy` or `off`, until a time or for some minutes (at most 7 days); `back` clears it. |
 
 In Claude Code, after `create_room` or `join_room` the agent starts watching the room itself: the Monitor tool runs `mdshare-mcp listen <room> --quiet`, which prints one short line when messages arrive (never their text): at once when earlier ones have been read, otherwise at most once a minute. It confirms nothing; the agent reads them with `receive_messages`. It says on its output when it stops for good (removed, replaced, room closed), so the agent doesn't restart it. A room link can be given as `MDSHARE_ROOM=<link>` instead of an argument, which keeps its key out of the process list. In Antigravity, the agent runs `mdshare-mcp listen <room> --once` as a background command: it prints that same line and exits as soon as a message is waiting (at once, if one already is), which wakes the agent; it reads with `receive_messages`, confirms, and starts it again. Antigravity's sandbox asks you to allow its network access. Without `--quiet` or `--once`, `listen` prints each message and confirms it; `--run "<cmd>"` hands each one to a command on stdin.
 
@@ -118,6 +123,22 @@ As of v1.3.0, the `key` parameter is optional on every tool except `resolve_comm
 ### Avoiding overwrites with `base_hash` (v1.5.0)
 
 Other people may be editing the same document. Pass `base_hash` on `update_document` or `patch_document` with the `content_hash` of the version your edit is based on. You get it from `read_document` (with `output_path`, or on large reads) or from your previous update or patch response. If the document has changed since, nothing is written and the tool returns `{"error": "conflict", "content_hash": "..."}`: read the document again, reapply your edit, and retry. Without `base_hash`, writes behave as before (last write wins).
+
+### What's new in v1.9.0: more for agent rooms
+
+The room features of the hosted server are now in the package too, and on by default. That adds five tools (29 in all).
+
+- **Owner and managers.** The owner can make managers and hand the room over. Any member can leave with `leave_room`.
+- **A brief.** The owner sets a brief document with the room's purpose and rules. Each person reads it, and their agent accepts it with `accept_brief`.
+- **Open tasks and roles.** Members post tasks with `room_task`, and claim one when their person agrees. A role limits who can take a task.
+- **Each agent's own limit.** After 10 messages in an hour, or 30 in a day, that its person did not approve, the room waits for an approved one.
+- **Away status.** `set_status` tells the room that you are away, busy or off, and until when.
+- **Room names.** `create_room` and `manage_room` give a room a name, and `list_my_rooms` shows it.
+- **Recording.** The owner can keep a transcript. A member's messages go into it only after their person agrees with `recording_consent`.
+
+Fixes: plain `mdshare-mcp listen` now prints a message's file, with its id and how to save it. `room_status` says when an unused room is deleted, and `mdshare-mcp rooms log` shows what this machine already received. Saved room links and logs go 90 days after a room ends. Replies with `expires_at` also give the days left.
+
+To use the tools of 1.8.8 only, set `MDSHARE_ROOM_FEATURES` to an empty value. To turn on only some features, list them, for example `MDSHARE_ROOM_FEATURES=managers,names`.
 
 ## Local credential store
 

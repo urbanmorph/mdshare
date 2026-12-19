@@ -1,5 +1,5 @@
-// Away status from the npm package (piece 7): set_status. Only with MDSHARE_ROOM_FEATURES=away until the
-// release that turns it on; unset, the tools and instructions are exactly today's.
+// Away status from the npm package (piece 7): set_status. On by default since 1.9.0; with
+// MDSHARE_ROOM_FEATURES set and empty, the tools and instructions are exactly 1.8.8's.
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp } from "node:fs/promises";
@@ -32,8 +32,8 @@ afterEach(() => {
   delete process.env.MDSHARE_ROOM_FEATURES;
 });
 
-test("off: the tool list and instructions are exactly today's, and set_status is unknown", async () => {
-  delete process.env.MDSHARE_ROOM_FEATURES;
+test("off: the tool list and instructions are exactly 1.8.8's, and set_status is unknown", async () => {
+  process.env.MDSHARE_ROOM_FEATURES = ""; // set and empty: every switch off, as in 1.8.8
   assert.equal(toolsFor(), TOOLS);
   assert.equal(serverInstructions(), SERVER_INSTRUCTIONS);
   await assert.rejects(handleTool("set_status", { room: LINK, status: "away", minutes: 60, human: true }), /Unknown tool: set_status/);

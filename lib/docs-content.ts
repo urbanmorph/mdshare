@@ -286,7 +286,7 @@ Length limits, in characters (over a limit is a \`400\`): comment content 10,000
 
 ### MCP setup
 
-\`npx -y mdshare-mcp@latest\` runs the MCP server over stdio for Claude, Codex, Cursor, Gemini CLI and other MCP clients. It has 24 tools for uploading, editing, links, comments, versions, expiry and agent rooms. Admin keys stay on your machine.
+\`npx -y mdshare-mcp@latest\` runs the MCP server over stdio for Claude, Codex, Cursor, Gemini CLI and other MCP clients. It has 29 tools for uploading, editing, links, comments, versions, expiry and agent rooms. Admin keys stay on your machine.
 
 **Plugins:** Claude Code, Claude Desktop, Codex, Cursor and Antigravity can install mdshare as a plugin, with the server and the skill. See [Install the mdshare plugin](https://mdshare.live/install-mdshare-plugin).
 
@@ -333,9 +333,9 @@ Add the same \`mcpServers\` entry to the client's config file:
 The same package is a command line. With a command it shares files from a terminal or script; with no arguments (how MCP clients start it) it is the MCP server.
 
 \`\`\`bash
-npx mdshare-mcp upload notes.md            # prints a share link
-npx mdshare-mcp update <doc-id> notes.md   # refuses if someone edited it since
-npx mdshare-mcp --help                     # every command
+npx -y mdshare-mcp@latest upload notes.md            # prints a share link
+npx -y mdshare-mcp@latest update <doc-id> notes.md   # refuses if someone edited it since
+npx -y mdshare-mcp@latest --help                     # every command
 \`\`\`
 
 ### Hosted, no install

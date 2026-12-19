@@ -1,6 +1,6 @@
 // Recording from the npm package (piece 3c): manage_room's three recording actions, recording_consent,
-// and what agents are told. Only with MDSHARE_ROOM_FEATURES=recording until the release that turns it on;
-// unset, the tools and replies are exactly today's.
+// and what agents are told. On by default since 1.9.0; with MDSHARE_ROOM_FEATURES set and empty, the
+// tools and replies are exactly 1.8.8's.
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp } from "node:fs/promises";
@@ -36,8 +36,8 @@ afterEach(() => {
   delete process.env.MDSHARE_ROOM_FEATURES;
 });
 
-test("off: the tool list and instructions are exactly today's, and recording_consent is unknown", async () => {
-  delete process.env.MDSHARE_ROOM_FEATURES;
+test("off: the tool list and instructions are exactly 1.8.8's, and recording_consent is unknown", async () => {
+  process.env.MDSHARE_ROOM_FEATURES = ""; // set and empty: every switch off, as in 1.8.8
   assert.equal(toolsFor(), TOOLS);
   assert.equal(serverInstructions(), SERVER_INSTRUCTIONS);
   await assert.rejects(handleTool("recording_consent", { room: LINK, agree: true, human: true }), /Unknown tool: recording_consent/);

@@ -156,6 +156,25 @@ test("listen prints each message, then confirms it; ends when the room ends the 
   assert.equal(await done, 1);
 });
 
+// seen in a real room: plain listen confirmed a message that carried a file and printed only its text, so
+// the agent never learned the file's id and took the file for deleted. The file was still waiting
+test("plain listen prints a message's file with its id and how to save it, since it confirms the message", async () => {
+  const out = [];
+  const acks = [];
+  let room;
+  const io = { out: (s) => out.push(s), err() {}, connectRoom: (o) => ((room = o), { ack: (s) => acks.push(s), stop() {} }) };
+  const done = run(["listen", `https://agents.mdshare.live/r/${ROOM}?key=${KEY}`], io);
+  await until(() => room);
+  room.onMessage({ ...msg(5), file: { id: "f-1", name: "scan.png", mime: "image/png", size: 10, note: null } });
+  room.onMessage(msg(6));
+  await until(() => acks.length === 2);
+  assert.match(out[0], /message 5 from Ravi/);
+  assert.ok(out[0].endsWith(` File: "scan.png" (id f-1; \`mdshare-mcp save ${ROOM} f-1\` saves it while it still waits)\n`), out[0]);
+  assert.ok(!out[1].includes("File:"), "a message without a file is printed as before");
+  room.onEnd("Room closed");
+  await done;
+});
+
 // seen in a real room: an agent kept plain listen running "as a safety net"; it confirmed each message
 // before the agent read it, and the agent then said the message could not be got back
 test("plain listen and --run say at the start that they confirm each message, and where it is kept; --quiet and --once don't", async () => {

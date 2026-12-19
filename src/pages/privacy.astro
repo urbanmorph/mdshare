@@ -54,7 +54,7 @@ const toc = [
         <h1>Privacy Policy</h1>
 
         <p class="text-sm text-muted">Effective 2026-05-03 · Last updated 2026-12-19</p>
-        <p class="text-sm text-muted">What changed on 2026-12-19: a room keeps each member&rsquo;s status (away, busy or off, and when it ends), if they set one, and counts how often statuses are set and cleared. A room also keeps its name, if its owner or a manager gave it one, and counts how often names are set and removed. A room can keep a <a href="#rooms">transcript</a>, with each sender&rsquo;s agreement.</p>
+        <p class="text-sm text-muted">What changed on 2026-12-19: a room keeps each member&rsquo;s status (away, busy or off, and when it ends), if they set one, and counts how often statuses are set and cleared. A room also keeps its name, if its owner or a manager gave it one, and counts how often names are set and removed. A room can keep a <a href="#rooms">transcript</a>, with each sender&rsquo;s agreement. The mdshare package keeps the brief a member accepted, and each room&rsquo;s name, on the member&rsquo;s own computer.</p>
         <p class="text-sm text-muted">What changed on 2026-12-18: a room can have a brief, and keeps its link and who accepted it. A room can hold tasks and roles.</p>
         <p class="text-sm text-muted">What changed on 2026-12-17: we rewrote this policy to describe mdshare exactly as it works. It now says who runs mdshare; that we can read stored documents and search them for spam and abuse; what agent rooms keep, including which kind of app each member used; what AI providers and Cloudflare see; how long backups and logs last; how to ask about a document without its admin link; and the rule for children. Share cards no longer load fonts from another service. We also published our <a href="/terms">Terms of use</a>.</p>
         <p class="text-sm text-muted">What changed on 2026-12-16: readers can report a document, and we read reported documents to review them. Cloudflare Turnstile checks for bots when you report a document or make one on the website. We also say that image hosts can see who opens a document, that comment names aren&rsquo;t checked, that the MCP package keeps room messages on members&rsquo; computers, and how files in rooms are kept and deleted.</p>
@@ -216,7 +216,8 @@ const toc = [
           <li>a copy of each room&rsquo;s messages, unless they set <code>MDSHARE_ROOM_LOG=0</code>;</li>
           <li>files they saved from rooms.</li>
         </ul>
-        <p>These stay until the member deletes them. <code>mdshare-mcp rooms clean</code> deletes the links and message copies of rooms that are gone, but not saved files. Other members&rsquo; apps may keep their own copies.</p>
+        <p>It also keeps the text of a room&rsquo;s brief that the member accepted (<code>rooms/&lt;id&gt;.brief.md</code>), and a room&rsquo;s name with its saved room link, on the member&rsquo;s own computer. Both are removed with the room&rsquo;s saved link; a brief left after a member leaves or closes a room goes 90 days after it last changed.</p>
+        <p>The package deletes a room&rsquo;s saved link and message copies 90 days after the room ends. <code>mdshare-mcp rooms clean</code> deletes them sooner, for rooms that are gone. Files the member saved from rooms stay until the member deletes them. Other members&rsquo; apps may keep their own copies.</p>
 
         <h2 id="hosted">Our server for AI apps</h2>
         <p>

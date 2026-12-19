@@ -12,7 +12,7 @@ const description = "Tested one-line recipes for markitdown, pandoc, Docling, Ma
 
 // Each recipe was run on lastRun with that version: the converter, then the upload to a local copy of mdshare.
 // Run them again before changing a command, and update lastRun and version.
-const UPLOAD = "npx -y mdshare-mcp upload";
+const UPLOAD = "npx -y mdshare-mcp@latest upload";
 const recipes = [
   {
     id: "markitdown", name: "markitdown", what: "Word, Excel, PowerPoint, HTML and simple PDFs",
@@ -49,7 +49,7 @@ const recipes = [
 const faqs: Faq[] = [
   {
     q: "What do the recipes print?",
-    a: "A comment link to share. The admin link stays on your machine; <code>npx -y mdshare-mcp ls</code> lists your documents. Add <code>--permission view</code> or <code>edit</code> for another kind of link.",
+    a: "A comment link to share. The admin link stays on your machine; <code>npx -y mdshare-mcp@latest ls</code> lists your documents. Add <code>--permission view</code> or <code>edit</code> for another kind of link.",
   },
   {
     q: "Where does the document's title come from?",
@@ -73,7 +73,7 @@ const faqs: Faq[] = [
   },
   {
     q: "Can I update the document after converting again?",
-    a: "Yes: <code>npx -y mdshare-mcp update &lt;doc-id&gt; file.md</code> replaces the text, and every link stays the same.",
+    a: "Yes: <code>npx -y mdshare-mcp@latest update &lt;doc-id&gt; file.md</code> replaces the text, and every link stays the same.",
   },
 ];
 ---
