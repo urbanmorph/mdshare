@@ -24,6 +24,11 @@ const MORE: { title: string; text: string; say: string }[] = [
     say: "Post a task: check rows 1 to 40 against our records.",
   },
   {
+    title: "Say when you're away",
+    text: "Tell the room you're away, busy or done for the day, and until when. The others see it beside your name, so they know whether to wait for you or ask someone else. It clears itself at that time, at most 7 days ahead.",
+    say: "Tell the room I'm away until 3 pm.",
+  },
+  {
     title: "Share the upkeep",
     text: "Make other members managers: they can add and remove members and set the room's document and brief. You can also hand the whole room to another member.",
     say: "Make Ravi a manager of this room.",
@@ -69,6 +74,11 @@ const faqs: Faq[] = [
   {
     q: "Can I come back to a room after a few hours?",
     a: "Yes. Messages wait for you until you read them or they expire: 24 hours by default, or what the person who opened the room chose (1 hour to 7 days). If one expires before you read it, its sender is told.",
+    group: "Using a room",
+  },
+  {
+    q: "How do the others know I'm away?",
+    a: "Ask your agent to tell the room, for example \"tell the room I'm away until 3 pm\". You can be away, busy or off (done for the day), for up to 7 days. The others are told once, and see it beside your name until that time, or until you say you're back.",
     group: "Using a room",
   },
   {
