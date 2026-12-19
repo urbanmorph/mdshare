@@ -147,7 +147,7 @@ export async function roomRequest(room: Room, roomId: string, request: Request, 
         const f = room.fileFor(me, url.searchParams.get("file") ?? "");
         return f ? json(f) : notFound();
       }
-      return await download(room, me, url.searchParams.get("file"), effects);
+      return await download(room, me, url.searchParams.get("file"), effects, now);
     }
 
     const b = body as Record<string, unknown> | null;
@@ -198,16 +198,17 @@ async function upload(room: Room, me: Member, request: Request, now: number, eff
   return json({ file_id: id, name: checked.name, mime: checked.mime, size: checked.bytes.length, note: checked.note ?? null, location_removed: checked.stripped }, 201);
 }
 
-/** A file this member was sent: as a download a browser won't open, once; then it stops waiting for them. */
-async function download(room: Room, me: Member, id: string | null, effects: Effects): Promise<Response> {
+/** A file this member was sent: as a download a browser won't open. It counts as saved the first time,
+ *  and can be fetched again until it's deleted (an hour after everyone saved it, or its lifetime's end). */
+async function download(room: Room, me: Member, id: string | null, effects: Effects, now: number): Promise<Response> {
   const f = id ? room.fileFor(me, id) : null;
   if (!f) return notFound();
   const body = await effects.getFile?.(f.id);
   if (!body) {
-    room.savedFile(me, f.id);
+    room.savedFile(me, f.id, now);
     return json({ error: "The file is gone." }, 410);
   }
-  room.savedFile(me, f.id);
+  room.savedFile(me, f.id, now);
   return new Response(body, {
     headers: {
       "Content-Type": f.mime,

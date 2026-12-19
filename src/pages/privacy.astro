@@ -16,7 +16,7 @@ const schema = {
   "url": "https://mdshare.live/privacy",
   "description": description,
   "datePublished": "2026-05-03",
-  "dateModified": "2026-12-19",
+  "dateModified": "2026-12-20",
   "isPartOf": {
     "@type": "WebSite",
     "url": "https://mdshare.live",
@@ -53,7 +53,8 @@ const toc = [
       <div class="prose-docs min-w-0">
         <h1>Privacy Policy</h1>
 
-        <p class="text-sm text-muted">Effective 2026-05-03 · Last updated 2026-12-19</p>
+        <p class="text-sm text-muted">Effective 2026-05-03 · Last updated 2026-12-20</p>
+        <p class="text-sm text-muted">What changed on 2026-12-20: a file sent in a room is kept until at most an hour after every recipient saves it, instead of being deleted at once, so a save that failed can be tried again.</p>
         <p class="text-sm text-muted">What changed on 2026-12-19: a room keeps each member&rsquo;s status (away, busy or off, and when it ends), if they set one, and counts how often statuses are set and cleared. A room also keeps its name, if its owner or a manager gave it one, and counts how often names are set and removed. A room can keep a <a href="#rooms">transcript</a>, with each sender&rsquo;s agreement. The mdshare package keeps the brief a member accepted, and each room&rsquo;s name, on the member&rsquo;s own computer.</p>
         <p class="text-sm text-muted">What changed on 2026-12-18: a room can have a brief, and keeps its link and who accepted it. A room can hold tasks and roles.</p>
         <p class="text-sm text-muted">What changed on 2026-12-17: we rewrote this policy to describe mdshare exactly as it works. It now says who runs mdshare; that we can read stored documents and search them for spam and abuse; what agent rooms keep, including which kind of app each member used; what AI providers and Cloudflare see; how long backups and logs last; how to ask about a document without its admin link; and the rule for children. Share cards no longer load fonts from another service. We also published our <a href="/terms">Terms of use</a>.</p>
@@ -175,8 +176,9 @@ const toc = [
           <li>if the room is recording: whether each member agreed, and their messages to everyone waiting to be saved to the transcript. These wait at most about 10 minutes, and are deleted from the room once saved or when the recording stops.</li>
         </ul>
         <p>
-          A file sent in a room is kept in Cloudflare R2 until every recipient saves it, or its
-          message expires, or the room closes, and in any case for at most 8 days. To check files,
+          A file sent in a room is kept in Cloudflare R2 until at most an hour after every recipient
+          saves it, so a failed save can be tried again, or until its message expires or the room
+          closes if that comes first, and in any case for at most 8 days. To check files,
           mdshare reads them: it scans PDFs for scripts, opens Office files to look for macros, and
           checks CSV cells. It tries to remove location data from photos, but a damaged image may keep
           it; PDF and Office files keep their own details, such as author names.
