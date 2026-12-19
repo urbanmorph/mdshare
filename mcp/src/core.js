@@ -7,9 +7,9 @@ import { join, basename, extname } from "node:path";
 import { createHash } from "node:crypto";
 import { checkReadPath, checkWritePath } from "./files.js";
 import { daysLeft } from "./expiry.js";
-import { UNTRUSTED, ROOM_PROPS, formatSend, formatReceive, formatStatus, formatManage, updatesHint, listenCommand, ROOM_NOT_FOUND, parseRoomFeatures, manageTool, isSwitchedAction, FEATURE_MISSING, LEAVE_DESCRIPTION, formatLeave, switchedInstructions, withLimits, humanProp, ACCEPT_BRIEF_DESCRIPTION, ACCEPT_BRIEF_PROPS, BRIEF_NOTE, formatAcceptBrief, ROOM_TASK_DESCRIPTION, ROOM_TASK_PROPS, RESULT_FOR_PROP, formatTask, RECORDING_CONSENT_DESCRIPTION, RECORDING_CONSENT_PROPS, formatConsent, consentBody, SET_STATUS_DESCRIPTION, SET_STATUS_PROPS, statusBody, formatSetStatus, SEVERAL_ROOMS, CREATE_NAME_PROP } from "./room-format.js";
+import { UNTRUSTED, ROOM_PROPS, formatSend, formatReceive, formatStatus, formatManage, updatesHint, listenCommand, ROOM_NOT_FOUND, ROOM_FEATURE_NAMES, parseRoomFeatures, manageTool, isSwitchedAction, FEATURE_MISSING, LEAVE_DESCRIPTION, formatLeave, switchedInstructions, withLimits, humanProp, ACCEPT_BRIEF_DESCRIPTION, ACCEPT_BRIEF_PROPS, BRIEF_NOTE, formatAcceptBrief, ROOM_TASK_DESCRIPTION, ROOM_TASK_PROPS, RESULT_FOR_PROP, formatTask, RECORDING_CONSENT_DESCRIPTION, RECORDING_CONSENT_PROPS, formatConsent, consentBody, SET_STATUS_DESCRIPTION, SET_STATUS_PROPS, statusBody, formatSetStatus, SEVERAL_ROOMS, CREATE_NAME_PROP } from "./room-format.js";
 
-export const VERSION = "1.8.8";
+export const VERSION = "1.9.0";
 // MDSHARE_URL points at another server (a local `npm run dev` for testing); read at call time.
 export const baseUrl = () => (process.env.MDSHARE_URL || "https://mdshare.live").replace(/\/+$/, "");
 const storeDir = () => join(homedir(), ".mdshare-mcp");
@@ -20,12 +20,14 @@ export const roomLogPath = (id) => join(storeDir(), "rooms", `${id}.jsonl`);
 /** The text of a room's brief that this user accepted, with its hash (the `brief` switch), kept so a new session has it. */
 const roomBriefPath = (id) => join(storeDir(), "rooms", `${id}.brief.md`);
 /**
- * The room features this package offers (room-format.js ROOM_FEATURE_NAMES). None until the release
- * that turns them on: a feature's tools and fields aren't listed before the servers have it. To try
- * one against a server that has it (a local or staging one, with MDSHARE_URL), set
- * MDSHARE_ROOM_FEATURES, for example to "managers".
+ * The room features this package offers (room-format.js ROOM_FEATURE_NAMES). All of them since 1.9.0,
+ * when MDSHARE_ROOM_FEATURES is unset. Set it to choose: a comma list turns on only those, for example
+ * "managers", and an empty value turns them all off (the tools and replies of 1.8.8).
  */
-export const roomFeatures = () => parseRoomFeatures(process.env.MDSHARE_ROOM_FEATURES);
+export const roomFeatures = () => {
+  const value = process.env.MDSHARE_ROOM_FEATURES;
+  return value === undefined ? new Set(ROOM_FEATURE_NAMES) : parseRoomFeatures(value);
+};
 const roomLogOn = () => process.env.MDSHARE_ROOM_LOG !== "0";
 /** Where this machine keeps a room's messages, or null when the log is off. */
 export const roomLogFile = (id) => (roomLogOn() ? roomLogPath(id) : null);
@@ -1521,7 +1523,7 @@ export async function handleTool(name, args) {
     }
 
     case "create_room": {
-      const names = roomFeatures().has("names"); // not offered until its release
+      const names = roomFeatures().has("names"); // off when MDSHARE_ROOM_FEATURES leaves it out
       const body = { members: args.members, message_ttl_hours: args.message_ttl_hours, doc_url: args.doc_url, ...(names ? { name: args.name } : {}) };
       const data = await roomApi("/api/rooms", { method: "POST", body: JSON.stringify(body) });
       const mine = data.members.find((m) => m.you);
@@ -1643,7 +1645,7 @@ export async function handleTool(name, args) {
     }
 
     case "room_task": {
-      if (!roomFeatures().has("tasks")) throw new Error(`Unknown tool: ${name}`); // not offered until its release
+      if (!roomFeatures().has("tasks")) throw new Error(`Unknown tool: ${name}`); // off when MDSHARE_ROOM_FEATURES leaves it out
       const room = await resolveRoom(args.room);
       const body = { action: args.action, text: args.text, role: args.role, claim_minutes: args.claim_minutes, number: args.number, human: args.human };
       const { status, data } = await callApi(`/api/rooms/${room.id}/task?key=${room.key}`, { method: "POST", body: JSON.stringify(body), headers: { "x-room-client": mcpClient } });
@@ -1657,7 +1659,7 @@ export async function handleTool(name, args) {
     }
 
     case "accept_brief": {
-      if (!roomFeatures().has("brief")) throw new Error(`Unknown tool: ${name}`); // not offered until its release
+      if (!roomFeatures().has("brief")) throw new Error(`Unknown tool: ${name}`); // off when MDSHARE_ROOM_FEATURES leaves it out
       if (typeof args.hash !== "string" || !args.hash) throw new Error("Pass the brief's content_hash (from read_document) as hash.");
       const room = await resolveRoom(args.room);
       const st = await roomApi(`/api/rooms/${room.id}/status?key=${room.key}`);
@@ -1681,7 +1683,7 @@ export async function handleTool(name, args) {
     }
 
     case "recording_consent": {
-      if (!roomFeatures().has("recording")) throw new Error(`Unknown tool: ${name}`); // not offered until its release
+      if (!roomFeatures().has("recording")) throw new Error(`Unknown tool: ${name}`); // off when MDSHARE_ROOM_FEATURES leaves it out
       const body = consentBody(args);
       if (typeof body === "string") throw new Error(body);
       const room = await resolveRoom(args.room);
@@ -1698,7 +1700,7 @@ export async function handleTool(name, args) {
     }
 
     case "set_status": {
-      if (!roomFeatures().has("away")) throw new Error(`Unknown tool: ${name}`); // not offered until its release
+      if (!roomFeatures().has("away")) throw new Error(`Unknown tool: ${name}`); // off when MDSHARE_ROOM_FEATURES leaves it out
       const body = statusBody(args);
       if (typeof body === "string") throw new Error(body);
       const room = await resolveRoom(args.room);
@@ -1715,7 +1717,7 @@ export async function handleTool(name, args) {
     }
 
     case "leave_room": {
-      if (!roomFeatures().has("managers")) throw new Error(`Unknown tool: ${name}`); // not offered until its release
+      if (!roomFeatures().has("managers")) throw new Error(`Unknown tool: ${name}`); // off when MDSHARE_ROOM_FEATURES leaves it out
       const room = await resolveRoom(args.room);
       const { status, data } = await callApi(`/api/rooms/${room.id}/member?key=${room.key}`, { method: "POST", body: JSON.stringify({ action: "leave" }), headers: { "x-room-client": mcpClient } });
       if (status === 404) {

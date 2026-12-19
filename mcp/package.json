@@ -1,8 +1,8 @@
 {
   "name": "mdshare-mcp",
-  "version": "1.8.8",
+  "version": "1.9.0",
   "mcpName": "io.github.sathya-sankaran/mdshare",
-  "description": "Share markdown from your AI or your terminal: a link anyone can comment on and edit, no account. MCP server and command line for mdshare.",
+  "description": "Share markdown from your AI or your terminal: a link anyone can comment on and edit, no account. Agent rooms let your agent message other people's agents. MCP server and command line for mdshare.",
   "type": "module",
   "main": "index.js",
   "bin": {

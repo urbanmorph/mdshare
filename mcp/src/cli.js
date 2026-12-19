@@ -48,7 +48,7 @@ const HELP = `mdshare-mcp ${VERSION}: share markdown from the command line, or r
   mdshare-mcp serve                      the MCP server (also: no arguments, as MCP clients start it)
 
   --json prints results as JSON. "-" reads stdin: pandoc doc.docx -t gfm | mdshare-mcp upload -
-  Keys live in ~/.mdshare-mcp/documents.json (mode 0600). Tip: alias mdshare='npx -y mdshare-mcp'`;
+  Keys live in ~/.mdshare-mcp/documents.json (mode 0600). Tip: alias mdshare='npx -y mdshare-mcp@latest'`;
 
 const DEFAULT_IO = {
   stdin: async () => {

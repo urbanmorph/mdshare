@@ -275,11 +275,48 @@ test("ROOM_NOT_FOUND is unchanged for agents; its reasons are shared with the in
   assert.ok(ROOM_NOT_FOUND.includes(ROOM_GONE_WHY));
 });
 
-// ----- room features this package doesn't offer until their release (MDSHARE_ROOM_FEATURES) -----
+// ----- room features (MDSHARE_ROOM_FEATURES): all on by default since 1.9.0 -----
 
-test("with no feature set, the tool list is as it was; with managers, manage_room grows and leave_room appears", async () => {
-  const { toolsFor } = await import("../src/core.js");
+test("unset, every room feature is on: its tools, its fields and its instructions", async () => {
+  const { toolsFor, serverInstructions, roomFeatures } = await import("../src/core.js");
+  const { ROOM_FEATURE_NAMES, switchedInstructions } = await import("../src/room-format.js");
+  const all = new Set(ROOM_FEATURE_NAMES);
   delete process.env.MDSHARE_ROOM_FEATURES;
+  assert.deepEqual([...roomFeatures()].sort(), [...ROOM_FEATURE_NAMES].sort());
+  const tools = toolsFor();
+  assert.deepEqual(tools, toolsFor(all));
+  const added = tools.map((t) => t.name).filter((n) => !TOOLS.some((t) => t.name === n));
+  assert.deepEqual(added.sort(), ["accept_brief", "leave_room", "recording_consent", "room_task", "set_status"]);
+  assert.equal(tools.length, TOOLS.length + 5);
+  const manage = tools.find((t) => t.name === "manage_room").inputSchema.properties;
+  for (const action of ["add_manager", "transfer_owner", "set_brief", "set_roles", "set_name", "start_recording"]) assert.ok(manage.action.enum.includes(action), action);
+  assert.ok(tools.find((t) => t.name === "send_message").inputSchema.properties.result_for, "send_message takes result_for");
+  assert.ok(tools.find((t) => t.name === "create_room").inputSchema.properties.name, "create_room takes a name");
+  const said = serverInstructions();
+  assert.equal(said, serverInstructions(all));
+  assert.notEqual(said, SERVER_INSTRUCTIONS);
+  assert.ok(said.endsWith(switchedInstructions(all)), "every feature's instructions are there");
+  assert.match(said, /After 10 messages in an hour, or 30 in a day/, "the limits rule, not the old one");
+});
+
+test("set, the variable chooses: empty turns every feature off, a list turns on only those", async () => {
+  const { toolsFor, serverInstructions, roomFeatures } = await import("../src/core.js");
+  try {
+    process.env.MDSHARE_ROOM_FEATURES = "";
+    assert.equal(roomFeatures().size, 0);
+    assert.equal(toolsFor(), TOOLS);
+    assert.equal(serverInstructions(), SERVER_INSTRUCTIONS);
+    process.env.MDSHARE_ROOM_FEATURES = "away, Brief";
+    assert.deepEqual([...roomFeatures()].sort(), ["away", "brief"]);
+    assert.equal(toolsFor().length, TOOLS.length + 2);
+  } finally {
+    delete process.env.MDSHARE_ROOM_FEATURES;
+  }
+});
+
+test("with every feature off, the tool list is as it was; with managers, manage_room grows and leave_room appears", async () => {
+  const { toolsFor } = await import("../src/core.js");
+  process.env.MDSHARE_ROOM_FEATURES = "";
   assert.equal(toolsFor(), TOOLS);
   process.env.MDSHARE_ROOM_FEATURES = "managers";
   try {
@@ -315,10 +352,15 @@ test("manage_room passes human; a server without the feature is named as such, n
   await assert.rejects(handleTool("manage_room", { room: ROOM, action: "add_manager", member: "Ravi" }), /Ask your user first/);
 });
 
-test("leave_room isn't a tool of this package until its feature is set", async () => {
-  await handleTool("join_room", { link: link() });
-  await assert.rejects(handleTool("leave_room", { room: ROOM }), /Unknown tool: leave_room/);
-  assert.ok(!calls.some((c) => c.path?.endsWith("/member")), "nothing was sent");
+test("with the managers feature off, leave_room isn't a tool of this package", async () => {
+  process.env.MDSHARE_ROOM_FEATURES = "";
+  try {
+    await handleTool("join_room", { link: link() });
+    await assert.rejects(handleTool("leave_room", { room: ROOM }), /Unknown tool: leave_room/);
+    assert.ok(!calls.some((c) => c.path?.endsWith("/member")), "nothing was sent");
+  } finally {
+    delete process.env.MDSHARE_ROOM_FEATURES;
+  }
 });
 
 test("leave_room: only this member's saved link is forgotten; a server without the route is told apart from a room that is gone", async () => {
@@ -375,7 +417,7 @@ test("with MDSHARE_ROOM_FEATURES=limits, the instructions and send_message's hum
   const OLD_PROP = "After 20 messages in a row that no person approved, the room refuses agent messages until one is.";
   const NEW_PROP = "After 10 messages in an hour, or 30 in a day, that your user did not approve, the room refuses your messages until one is approved.";
   assert.equal(SERVER_INSTRUCTIONS.split(OLD_RULE).length, 2, "the old sentence is there exactly once");
-  delete process.env.MDSHARE_ROOM_FEATURES;
+  process.env.MDSHARE_ROOM_FEATURES = "";
   assert.equal(toolsFor(), TOOLS);
   assert.equal(serverInstructions(), SERVER_INSTRUCTIONS);
   process.env.MDSHARE_ROOM_FEATURES = "limits";

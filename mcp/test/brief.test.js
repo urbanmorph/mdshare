@@ -1,6 +1,6 @@
 // The room's brief from the npm package (piece 2): accept_brief reads the brief itself, checks its hash,
 // tells the room, and keeps the accepted text on this machine (rooms/<id>.brief.md, 0600), so a new
-// session still has it. Only with MDSHARE_ROOM_FEATURES=brief until the release that turns it on.
+// session still has it. On by default since 1.9.0; MDSHARE_ROOM_FEATURES set and empty turns it off.
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -46,8 +46,8 @@ afterEach(() => {
 
 const briefFile = () => join(home, ".mdshare-mcp", "rooms", `${ROOM}.brief.md`);
 
-test("off: the tool list and instructions are exactly today's, and accept_brief is unknown", async () => {
-  delete process.env.MDSHARE_ROOM_FEATURES;
+test("off: the tool list and instructions are exactly 1.8.8's, and accept_brief is unknown", async () => {
+  process.env.MDSHARE_ROOM_FEATURES = ""; // set and empty: every switch off, as in 1.8.8
   assert.equal(toolsFor(), TOOLS);
   assert.equal(serverInstructions(), SERVER_INSTRUCTIONS);
   await assert.rejects(handleTool("accept_brief", { room: LINK, hash: HASH, human: true }), /Unknown tool: accept_brief/);
@@ -95,12 +95,12 @@ test("a first receive in a new session brings the accepted text back, only when 
   assert.equal(JSON.parse(await handleTool("receive_messages", { room: LINK })).brief_text, undefined, "the file holds another version");
 });
 
-test("a damaged brief file gives no text, and with the switch off a first receive is today's", async () => {
+test("a damaged brief file gives no text, and with the switch off a first receive is 1.8.8's", async () => {
   await mkdir(join(home, ".mdshare-mcp", "rooms"), { recursive: true });
   await writeFile(briefFile(), "not what we wrote");
   room.brief.accepted = true;
   assert.equal(JSON.parse(await handleTool("receive_messages", { room: LINK })).brief_text, undefined);
   await handleTool("accept_brief", { room: LINK, hash: HASH, human: true });
-  delete process.env.MDSHARE_ROOM_FEATURES;
+  process.env.MDSHARE_ROOM_FEATURES = "";
   assert.equal(JSON.parse(await handleTool("receive_messages", { room: LINK })).brief_text, undefined);
 });

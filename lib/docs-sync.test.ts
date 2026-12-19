@@ -5,14 +5,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { TOOLS, VERSION } from "../mcp/src/core.js";
+import { toolsFor, VERSION } from "../mcp/src/core.js";
+import { ROOM_FEATURE_NAMES } from "../mcp/src/room-format.js";
 import { DOCS_MARKDOWN, renderDocsHtml } from "./docs-content.ts";
 import { toolsFor as hostedToolsFor } from "./hosted-mcp.ts";
 import { roomFeatures } from "./room-features.ts";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const json = (p: string) => JSON.parse(read(p));
-const toolNames = (TOOLS as Array<{ name: string }>).map((t) => t.name).sort();
+// the package's tools as it starts by default: every room feature on since 1.9.0 (mcp/test/rooms.test.js checks the default)
+const toolNames = (toolsFor(new Set(ROOM_FEATURE_NAMES)) as Array<{ name: string }>).map((t) => t.name).sort();
 
 test("llms.txt lists every MCP tool", () => {
   const line = read("public/llms.txt").split("\n").find((l) => l.includes("MCP tools:")) ?? "";
@@ -181,7 +183,7 @@ test("the privacy page covers agent rooms and where they are stored", () => {
 });
 
 test("the docs cover expiry, conflicts, link ids, X-Author encoding and every error code", () => {
-  for (const re of [/\/api\/d\/:id\/expiry/, /90 days/, /mdshare\.live\/mcp/, /mdshare-mcp upload/, /X-Base-Hash/, /encodeURIComponent/, /"expires_at": "/, /`content_hash`, `permission`/, /Malformed JSON/i]) {
+  for (const re of [/\/api\/d\/:id\/expiry/, /90 days/, /mdshare\.live\/mcp/, /npx -y mdshare-mcp@latest upload/, /X-Base-Hash/, /encodeURIComponent/, /"expires_at": "/, /`content_hash`, `permission`/, /Malformed JSON/i]) {
     assert.match(DOCS_MARKDOWN, re);
   }
   const codes = [...DOCS_MARKDOWN.matchAll(/^\| `([45]\d\d)` \|/gm)].map((m) => m[1]);

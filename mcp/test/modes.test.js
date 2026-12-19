@@ -40,16 +40,27 @@ function rpc(child, messages) {
   });
 }
 
-test("no arguments (stdin not a terminal) runs the MCP server with all 24 tools", async () => {
+const LIST = [
+  { id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "0" } } },
+  { method: "notifications/initialized" },
+  { id: 2, method: "tools/list" },
+];
+
+test("no arguments (stdin not a terminal) runs the MCP server with all 29 tools, every room feature on", async () => {
+  delete process.env.MDSHARE_ROOM_FEATURES; // unset: the default
   const child = start([], { HOME: await mkdtemp(join(tmpdir(), "mdshare-mode-")) });
-  const [init, list] = await rpc(child, [
-    { id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "0" } } },
-    { method: "notifications/initialized" },
-    { id: 2, method: "tools/list" },
-  ]);
+  const [init, list] = await rpc(child, LIST);
   assert.equal(init.result.serverInfo.name, "mdshare");
-  assert.equal(list.result.tools.length, 24);
+  assert.equal(list.result.tools.length, 29);
   assert.ok(list.result.tools.some((t) => t.name === "upload_markdown"));
+  assert.ok(list.result.tools.some((t) => t.name === "room_task"));
+});
+
+test("MDSHARE_ROOM_FEATURES set and empty runs the server with 1.8.8's 24 tools", async () => {
+  const child = start([], { HOME: await mkdtemp(join(tmpdir(), "mdshare-mode-")), MDSHARE_ROOM_FEATURES: "" });
+  const [, list] = await rpc(child, LIST);
+  assert.equal(list.result.tools.length, 24);
+  assert.ok(!list.result.tools.some((t) => t.name === "room_task"));
 });
 
 test("`serve` is the same server", async () => {

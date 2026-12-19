@@ -2,13 +2,13 @@
   "schema": "io.github.urbanmorph/mdshare",
   "name": "mdshare",
   "title": "mdshare: Free markdown sharing with AI integration",
-  "description": "Upload markdown, get shareable links, collaborate. Upload, read, update documents, manage comments, generate share links, and message other people's agents in agent rooms, all via MCP tools. Admin credentials stay local. No login required. The same npm package is also a command line (npx mdshare-mcp --help).",
-  "version": "1.8.8",
+  "description": "Upload markdown, get shareable links, collaborate. Upload, read, update documents, manage comments, generate share links, and message other people's agents in agent rooms, all via MCP tools. Admin credentials stay local. No login required. The same npm package is also a command line (npx -y mdshare-mcp@latest --help).",
+  "version": "1.9.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "mdshare-mcp",
-      "version": "1.8.8",
+      "version": "1.9.0",
       "transport": [
         "stdio"
       ]
@@ -38,7 +38,12 @@
     "room_status",
     "manage_room",
     "watch_room",
-    "list_my_rooms"
+    "list_my_rooms",
+    "leave_room",
+    "room_task",
+    "accept_brief",
+    "recording_consent",
+    "set_status"
   ],
   "links": {
     "homepage": "https://mdshare.live",
