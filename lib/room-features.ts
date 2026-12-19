@@ -11,7 +11,7 @@
 // The names live in mcp/src/room-format.js, which the npm package ships, so the two can't disagree.
 import { ROOM_FEATURE_NAMES, parseRoomFeatures } from "../mcp/src/room-format.js";
 
-export type RoomFeature = "managers" | "brief" | "recording" | "tasks" | "limits";
+export type RoomFeature = "managers" | "brief" | "recording" | "tasks" | "limits" | "away" | "names";
 export type RoomFeatures = ReadonlySet<RoomFeature>;
 
 export const NO_FEATURES: RoomFeatures = new Set();

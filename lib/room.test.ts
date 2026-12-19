@@ -467,6 +467,21 @@ test("members show who created the room, and the summary says so", () => {
   assert.match(r.receive(ravi, 0, T0).summary, /^Sathya created this room/);
 });
 
+// asked in a real room: "when does this room expire?" Nothing said, so the agent guessed
+test("status says when the room ends if nobody uses it: a week after one message lifetime from now", () => {
+  const r = room(["Sathya", "Ravi"]); // T0 is 12 December 2026, 09:00 UTC; messages wait 24 h
+  const ravi = r.member("h1")!;
+  const st = r.status(ravi, T0);
+  assert.equal(st.unused_until, "2026-12-20T09:00:00.000Z", "now, plus 24 h, plus 7 days: this call is the latest use");
+  assert.match(st.summary, / This room stays while it is used\. If nobody uses it, it is deleted on 20 Dec\.$/);
+  // a longer message lifetime moves the date; so does a later call
+  const long = room(["Sathya", "Ravi"], 72 * H);
+  assert.equal(long.status(long.member("h1")!, T0 + 24 * H).unused_until, "2026-12-23T09:00:00.000Z");
+  // only status says it: a check for messages stays short
+  assert.equal("unused_until" in r.receive(ravi, 0, T0), false);
+  assert.doesNotMatch(r.receive(ravi, 0, T0).summary, /deleted on/);
+});
+
 test("a member added to an old room can be written to before they check in (not 'dormant')", () => {
   const r = room(["Sathya", "Ravi"], H);
   const host = r.member("h0")!;

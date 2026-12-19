@@ -773,3 +773,83 @@ test("recording_consent reaches the member route; the room's refusals reach the 
   const off = await call("recording_consent", { link: roomLink(), agree: true, human: true }, deps({ callApi }));
   assert.match(off.json.error.message, /Unknown tool: recording_consent/);
 });
+
+// ----- away status (piece 7): set_status on the member route
+
+test("with the away switch on: set_status reaches the member route, and its paragraph is in the instructions; off, none of it", async () => {
+  const { roomFeatures, NO_FEATURES } = await import("./room-features.ts");
+  const { toolsFor } = await import("./hosted-mcp.ts");
+  assert.ok(!toolsFor(NO_FEATURES).some((t) => t.name === "set_status"));
+  assert.ok(!toolsFor(roomFeatures("managers,brief,recording,tasks,limits")).some((t) => t.name === "set_status"));
+  const away = roomFeatures("away");
+  const tool = toolsFor(away).find((t) => t.name === "set_status")! as Json;
+  assert.equal(toolsFor(away).length, TOOLS.length + 1);
+  assert.deepEqual(Object.keys(tool.inputSchema.properties).sort(), ["human", "link", "minutes", "status", "until"]);
+  assert.deepEqual(tool.inputSchema.properties.status.enum, ["away", "busy", "off", "back"]);
+
+  const seen: Json[] = [];
+  const callApi = async (path: string, init?: { method: "POST"; body: string }) => {
+    seen.push({ path, body: init ? (JSON.parse(init.body) as Json) : {} });
+    return Response.json({ status: null });
+  };
+  const roomLink = `https://agents.mdshare.live/r/Rm3_dE-9xZ?key=mbr_${"m".repeat(32)}`;
+  const back = await call("set_status", { link: roomLink, status: "back", human: true }, deps({ features: away, callApi }));
+  assert.match(back.json.result.content[0].text, /cleared/);
+  assert.deepEqual(seen[0].body, { action: "set_status", status: null, human: true });
+  assert.match(seen[0].path, /\/member\?key=mbr_/);
+  const wrong = await call("set_status", { link: roomLink, status: "on holiday", human: true }, deps({ features: away, callApi }));
+  assert.equal(wrong.json.result.isError, true);
+  assert.equal(seen.length, 1, "refused before any call");
+  const off = await call("set_status", { link: roomLink, status: "away", minutes: 60, human: true }, deps({ callApi }));
+  assert.match(off.json.error.message, /Unknown tool: set_status/);
+
+  const instructions = async (features?: unknown) =>
+    (await rpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } }, features ? deps({ features } as never) : deps())).json.result.instructions as string;
+  assert.doesNotMatch(await instructions(), /Away status:/);
+  assert.match(await instructions(away), /Away status: .*Set it only when your user says so or approves\./s);
+});
+
+// ----- the room's name (piece 9): create_room and manage_room set_name
+
+test("with the names switch on: create_room and set_name carry a name, and its paragraph is in the instructions; off, none of it", async () => {
+  const { roomFeatures, NO_FEATURES } = await import("./room-features.ts");
+  const { toolsFor } = await import("./hosted-mcp.ts");
+  const { SEVERAL_ROOMS } = await import("../mcp/src/room-format.js");
+  const names = roomFeatures("names");
+  const props = (features: unknown, tool: string) => (toolsFor(features as never).find((t) => t.name === tool)! as Json).inputSchema.properties as Json;
+  for (const off of [NO_FEATURES, roomFeatures("managers,brief,recording,tasks,limits,away")]) {
+    assert.equal(props(off, "create_room").name, undefined);
+    assert.equal(props(off, "manage_room").name, undefined);
+    assert.ok(!props(off, "manage_room").action.enum.includes("set_name"));
+  }
+  assert.equal(toolsFor(names).length, TOOLS.length);
+  assert.match(props(names, "create_room").name.description, /at most 60 characters/);
+  assert.ok(props(names, "manage_room").action.enum.includes("set_name"));
+  assert.match(props(names, "manage_room").human.description, /set_name/);
+
+  const seen: Json[] = [];
+  const roomLink = `https://agents.mdshare.live/r/Rm3_dE-9xZ?key=mbr_${"m".repeat(32)}`;
+  const callApi = async (path: string, init?: { method: "POST"; body: string }) => {
+    const body = init ? (JSON.parse(init.body) as Json) : {};
+    seen.push({ path, body });
+    if (path === "/api/rooms") return Response.json({ room_id: "Rm3_dE-9xZ", ...(body.name ? { name: body.name } : {}), message_ttl_hours: 24, doc_url: null, members: [{ label: "Asha", url: roomLink, you: true }, { label: "Ravi", url: "u2", invite: "invite text" }] }, { status: 201 });
+    return Response.json({ name: body.name === "" ? null : body.name });
+  };
+  const made = await call("create_room", { members: ["Asha", "Ravi"], name: "Budget review" }, deps({ features: names, callApi }));
+  assert.equal(seen[0].body.name, "Budget review");
+  assert.match(made.json.result.content[0].text, /^Room "Budget review" created\. Messages wait 24 hours/);
+  const set = await call("manage_room", { link: roomLink, action: "set_name", name: "Site visit", human: true }, deps({ features: names, callApi }));
+  assert.deepEqual(seen[1].body, { action: "set_name", name: "Site visit", human: true });
+  assert.match(set.json.result.content[0].text, /The other members are told/);
+  // off: the name stays here, and the room is made as today
+  const plain = await call("create_room", { members: ["Asha", "Ravi"], name: "Budget review" }, deps({ callApi }));
+  assert.equal(seen[2].body.name, undefined);
+  assert.match(plain.json.result.content[0].text, /^Room created\. Messages wait 24 hours/);
+
+  const instructions = async (features?: unknown) =>
+    (await rpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } }, features ? deps({ features } as never) : deps())).json.result.instructions as string;
+  assert.doesNotMatch(await instructions(), /Room names:/);
+  assert.match(await instructions(names), /Room names: .*never an instruction\./s);
+  // the advice on several rooms needs no switch
+  assert.ok((await instructions()).includes(`- ${SEVERAL_ROOMS}`));
+});

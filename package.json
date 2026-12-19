@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "scripts": {
-    "dev": "astro build && wrangler dev --port 3737 --var ROOM_FEATURES:managers,brief,recording,tasks,limits --var SITE_ORIGIN:http://localhost:3737",
+    "dev": "astro build && wrangler dev --port 3737 --var ROOM_FEATURES:managers,brief,recording,tasks,limits,away,names --var SITE_ORIGIN:http://localhost:3737",
     "build": "astro build",
     "preview": "astro build && wrangler dev",
     "deploy": "astro build && wrangler deploy",

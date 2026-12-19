@@ -21,7 +21,7 @@
   // A feature is turned on here together with its pages, docs and policy text (spec B10), and turned
   // off by reverting that change. Staging sets its own list under env.staging.
   "vars": {
-    "ROOM_FEATURES": "managers,brief,tasks,limits,recording"
+    "ROOM_FEATURES": "managers,brief,tasks,limits,away,names,recording"
   },
   "d1_databases": [
     {
@@ -77,7 +77,7 @@
         "STAGING": "1",
         // where staging's own documents open (a recording's transcript link); the live site's default is mdshare.live
         "SITE_ORIGIN": "https://mdshare-staging.knerav.workers.dev",
-        "ROOM_FEATURES": "managers,brief,recording,tasks,limits"
+        "ROOM_FEATURES": "managers,brief,recording,tasks,limits,away,names"
       },
       "d1_databases": [
         {

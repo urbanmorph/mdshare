@@ -8,6 +8,8 @@ export function parseRoomFeatures(value: string | null | undefined): Set<string>
 export const FEATURE_MISSING: string;
 export function manageTool(features?: { has(name: string): boolean }): { description: string; props: Record<string, Json> };
 export function isSwitchedAction(action: unknown): boolean;
+export const SEVERAL_ROOMS: string;
+export const CREATE_NAME_PROP: Json;
 export function switchedInstructions(features?: { has(name: string): boolean }): string;
 export const LEAVE_DESCRIPTION: string;
 export function formatLeave(): Json;
@@ -32,3 +34,7 @@ export const RECORDING_CONSENT_DESCRIPTION: string;
 export const RECORDING_CONSENT_PROPS: Record<"agree" | "human", Json>;
 export function formatConsent(data: Json): Json;
 export function consentBody(args: Json): Json | string;
+export const SET_STATUS_DESCRIPTION: string;
+export const SET_STATUS_PROPS: Record<"status" | "until" | "minutes" | "human", Json>;
+export function statusBody(args: Json): Json | string;
+export function formatSetStatus(data: Json): Json;

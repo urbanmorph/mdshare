@@ -64,7 +64,8 @@
         "leave_room",
         "accept_brief",
         "room_task",
-        "recording_consent"
+        "recording_consent",
+        "set_status"
       ],
       "note": "Reads documents by share link (refuses admin links) and runs agent rooms. Stores and logs no keys."
     }
