@@ -298,7 +298,7 @@ const COMMANDS = {
                 conn.stop();
                 return resolve(1);
               }
-            } else io.out(messageLine(room.id, m) + "\n");
+            } else io.out(logLine(room.id, { dir: "in", ...m }) + "\n"); // with its file, if it has one: this listener confirms the message
             conn.ack(m.seq);
           }).catch((e) => io.err(`[mdshare room ${room.id}] ${e.message}\n`));
         },
