@@ -11,16 +11,16 @@ interface Props {
   description?: string;
   canonical?: string;
   ogImage?: string;
-  /** The header link to mark: "docs", "agent-rooms", "plugins" or "about". */
+  /** The header link to mark: "agent-rooms", "documents" or "plugins". */
   current?: string;
-  /** "reading" (default): one column for text. "wide": the full width, up to 1360 px. */
+  /** "reading" (default): one column for text. "wide": the full width, up to 1240 px. */
   width?: "reading" | "wide";
   /** Classes for the main area, in place of the width's. */
   mainClass?: string;
 }
 const WIDTH = {
-  reading: "w-full max-w-3xl mx-auto px-4 sm:px-8 py-8 sm:py-12",
-  wide: "w-full max-w-[1360px] mx-auto px-4 sm:px-10 py-8 sm:py-12",
+  reading: "w-full max-w-3xl mx-auto px-5 sm:px-10 pt-10 pb-20 sm:pt-16 sm:pb-24",
+  wide: "w-full max-w-[1240px] mx-auto px-5 sm:px-10 pt-10 pb-20 sm:pt-16 sm:pb-24",
 };
 const { current, width = "reading", mainClass = WIDTH[width], ...page } = Astro.props;
 ---

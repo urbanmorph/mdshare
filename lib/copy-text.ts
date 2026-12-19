@@ -18,7 +18,12 @@ export const COPY_ANNOUNCE: Record<CopyState, string> = {
 
 /** The button's own colour (solid orange by default), then the one green once copied. */
 export const copyTone = (state: CopyState, idle: string = BUTTON_TONE.primary) =>
-  state === "copied" ? "bg-success-fill text-success-ink" : idle;
+  state === "copied" ? "border-success-fill bg-success-fill text-success-ink" : idle;
+
+/** The one Copy button on the site's pages (the app picker, the invite, code blocks, the words to say):
+ *  round and outlined. Each adds its height; copyTone(state, COPY_OUTLINE) gives its colours. */
+export const COPY_BUTTON = "inline-flex shrink-0 items-center justify-center rounded-full border px-4 text-[15px] font-semibold transition-colors";
+export const COPY_OUTLINE = "border-muted bg-transparent text-fg-strong hover:border-fg-strong";
 
 type Clipboard = { writeText(text: string): Promise<void> } | undefined;
 

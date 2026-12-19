@@ -17,20 +17,20 @@ const columns = grouped ? groups : faqs.length > 3 ? [{ title: "", faqs: faqs.sl
 const wide = columns.length > 1;
 ---
 
-<section aria-labelledby="faq" class:list={wide ? "mt-12" : "max-w-3xl"}>
-  <h2 id="faq" class="!mt-12">FAQ</h2>
-  <div class:list={wide && "grid gap-x-14 gap-y-8 lg:grid-cols-2"}>
+<section aria-labelledby="faq" class:list={wide ? "mt-16" : "max-w-3xl"}>
+  <h2 id="faq" class="!mt-16 !mb-7 type-title! !text-fg-strong">FAQ</h2>
+  <div class:list={wide && "grid gap-x-14 gap-y-10 lg:grid-cols-2"}>
     {columns.map((g) => (
       <div class="min-w-0">
-        {grouped && <h3 class="!mt-0 !mb-2 text-base font-semibold text-muted">{g.title}</h3>}
-        <div class="divide-y divide-line border-y border-line">
+        {grouped && <h3 class="!mt-0 !mb-1.5 font-mono text-[17px] font-semibold !text-accent">{g.title}</h3>}
+        <div class="divide-y divide-line border-b border-line">
           {g.faqs.map((f) => (
-            <details class="group py-1">
-              <summary class="flex cursor-pointer list-none items-center justify-between gap-4 rounded-md py-3 [&::-webkit-details-marker]:hidden">
-                <span class="text-base font-semibold text-fg-soft group-open:text-fg-strong">{f.q}</span>
-                <span aria-hidden="true" class="shrink-0 text-lg text-muted motion-safe:transition-transform group-open:rotate-45">+</span>
+            <details class="group">
+              <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 py-4 [&::-webkit-details-marker]:hidden">
+                <span class="text-lg font-medium leading-snug text-fg-strong">{f.q}</span>
+                <span aria-hidden="true" class="shrink-0 font-mono text-lg text-accent motion-safe:transition-transform group-open:rotate-45">+</span>
               </summary>
-              <p class="!mt-0 !mb-3" set:html={f.a} />
+              <p class="!mt-0 !mb-0 pb-5 !text-[17px] !leading-relaxed !text-fg" set:html={f.a} />
             </details>
           ))}
         </div>

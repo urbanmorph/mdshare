@@ -225,5 +225,5 @@ test("the agent rooms page is linked wherever guide pages are found", () => {
   assert.match(read("public/robots.txt"), /^Allow: \/agent-rooms$/m);
   assert.match(read("public/llms.txt"), /\(https:\/\/mdshare\.live\/agent-rooms\)/);
   assert.match(read("lib/docs-content.ts"), /https:\/\/mdshare\.live\/agent-rooms/);
-  assert.match(read("src/pages/index.astro"), /href="\/agent-rooms"/);
+  assert.match(read("src/components/SiteHeader.astro"), /href: "\/agent-rooms"/, "the header, on every page");
 });

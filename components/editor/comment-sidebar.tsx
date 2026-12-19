@@ -297,19 +297,19 @@ export function CommentSidebar({
                       }
                     }
                   }}
-                  className={`rounded-lg p-3 transition-colors ${
+                  className={`rounded-2xl border p-4 transition-colors ${
                     comment.anchor_text ? "cursor-pointer" : ""
                   } ${isResolved ? "opacity-60" : ""} ${
                     isActive
-                      ? "bg-accent-tint-strong/30 ring-1 ring-accent-line"
-                      : "bg-surface hover:bg-raised/80"
+                      ? "border-accent-line bg-accent-tint-strong/30 ring-1 ring-accent-line"
+                      : "border-line bg-surface hover:bg-raised/80"
                   }`}
                 >
                   <div className="flex items-center gap-2 mb-1">
-                    <span className="text-xs font-semibold text-fg-soft">
+                    <span className="text-sm font-semibold text-fg-strong">
                       {comment.author_name}
                     </span>
-                    <span className="text-[11px] text-muted">
+                    <span className="text-xs text-muted">
                       {timeAgo(comment.created_at, now)}
                     </span>
                     {isResolved && (
@@ -317,21 +317,21 @@ export function CommentSidebar({
                     )}
                   </div>
                   {comment.anchor_text && (
-                    <p className={`text-[11px] italic mb-1.5 border-l-2 pl-2 ${
+                    <p className={`text-[13px] italic mb-2 border-l-2 pl-2 ${
                       isActive ? "text-accent-hover border-accent" : "text-accent border-accent-line"
                     }`}>
                       &ldquo;{comment.anchor_text.slice(0, 80)}
                       {comment.anchor_text.length > 80 ? "..." : ""}&rdquo;
                     </p>
                   )}
-                  <p className="text-xs text-muted leading-relaxed">
+                  <p className="text-[15px] text-fg-strong leading-normal">
                     {comment.content}
                   </p>
                   <div className="flex gap-3 mt-2">
                     {canResolve && (
                       <button
                         onClick={(e) => { e.stopPropagation(); toggleResolve(comment.id, isResolved); }}
-                        className="tap inline-flex items-center text-[11px] text-muted hover:text-fg-soft transition-colors"
+                        className="tap inline-flex items-center text-[13px] font-semibold text-muted hover:text-fg-soft transition-colors"
                       >
                         {isResolved ? "Reopen" : "Resolve"}
                       </button>
@@ -339,7 +339,7 @@ export function CommentSidebar({
                     {canComment && !isResolved && (
                       <button
                         onClick={(e) => { e.stopPropagation(); setReplyingTo(replyingTo === comment.id ? null : comment.id); setReplyText(""); }}
-                        className="tap inline-flex items-center text-[11px] text-muted hover:text-fg-soft transition-colors"
+                        className="tap inline-flex items-center text-[13px] font-semibold text-accent hover:text-accent-hover transition-colors"
                       >
                         Reply
                       </button>

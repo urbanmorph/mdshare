@@ -1,0 +1,36 @@
+---
+// The exact words to give your assistant, or a command to run, in Geist Mono with a Copy button.
+// One small script wires every one on the page (no framework), like CodeCopy.astro.
+import { COPY_BUTTON, COPY_OUTLINE, copyTone } from "../../lib/copy-text";
+
+interface Props {
+  text: string;
+  /** What a screen reader hears for the button. */
+  label?: string;
+}
+const { text, label = "Copy" } = Astro.props;
+---
+
+<div class="flex items-center justify-between gap-2.5 rounded-xl bg-raised py-2 pl-4 pr-2">
+  <span class="min-w-0 whitespace-pre-wrap font-mono text-base leading-[1.45] text-fg-strong [overflow-wrap:anywhere]">{text}</span>
+  <button type="button" data-say-copy={text} aria-label={label} class={`${COPY_BUTTON} min-h-11 ${copyTone("idle", COPY_OUTLINE)}`}>Copy</button>
+  <span class="sr-only" aria-live="polite"></span>
+</div>
+
+<script>
+  import { COPY_ANNOUNCE, COPY_BUTTON, COPY_LABEL, COPY_OUTLINE, copyText, copyTone, type CopyState } from "../../lib/copy-text";
+
+  for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-say-copy]")) {
+    const live = button.nextElementSibling as HTMLElement;
+    const show = (state: CopyState) => {
+      button.textContent = COPY_LABEL[state];
+      button.className = `${COPY_BUTTON} min-h-11 ${copyTone(state, COPY_OUTLINE)}`;
+      live.textContent = COPY_ANNOUNCE[state];
+    };
+    button.addEventListener("click", async () => {
+      const state = await copyText(button.dataset.sayCopy ?? "");
+      show(state);
+      if (state === "copied") setTimeout(() => show("idle"), 2000);
+    });
+  }
+</script>

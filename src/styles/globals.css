@@ -61,6 +61,50 @@
   }
 }
 
+/* The type scale of the site's own pages (not documents). Sizes grow with the screen: a phone gets
+   the first value, a wide screen the last. Body text never goes under 17 px. */
+@utility type-display {
+  /* the home page's h1, in Geist Mono (wider than Geist): sized so its 40 characters sit on one line of the
+     page's width on a desktop (50 px at most); 36 px on a phone, where it wraps */
+  font-size: clamp(2.25rem, 3.4vw, 3.125rem);
+  line-height: 1.08;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+@utility type-display-sm {
+  /* the h1 of a page that is mostly steps or text: up to 60 px */
+  font-size: clamp(2.125rem, 1.3rem + 3.2vw, 3.75rem);
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+@utility type-title {
+  /* a section's h2: 40 px on a wide screen */
+  font-size: clamp(1.75rem, 1.3rem + 1.6vw, 2.5rem);
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+@utility type-lead {
+  /* the sentence under an h1: 23 px on a wide screen */
+  font-size: clamp(1.1875rem, 1rem + 0.6vw, 1.4375rem);
+  line-height: 1.5;
+}
+@utility type-body {
+  /* running text: 19 px on a wide screen */
+  font-size: clamp(1.0625rem, 0.95rem + 0.35vw, 1.1875rem);
+  line-height: 1.55;
+}
+@utility type-step {
+  /* a step's or an item's own heading: 21 px on a wide screen */
+  font-size: clamp(1.1875rem, 1.05rem + 0.45vw, 1.3125rem);
+  line-height: 1.25;
+  font-weight: 600;
+}
+
 @theme inline {
   --font-sans: "Geist", "Noto Sans", "Noto Naskh Arabic", "Noto Sans Hebrew", "Noto Sans SC", "Noto Sans JP", "Noto Sans KR", "Noto Sans Devanagari", "Noto Sans Thai", system-ui, sans-serif;
   --font-mono: "Geist Mono";
@@ -203,8 +247,9 @@
   --color-caution: #CA8A04;
 }
 
-/* Headings in the site's own pages are monospace. Not in documents: most are in other scripts. */
-:is(h1, h2, h3):not(.doc-prose *) { font-family: var(--font-mono), var(--font-sans); letter-spacing: -0.01em; }
+/* Headings in the site's own pages are monospace: the site's second font, for its technical feel. Not in
+   documents: most are in other scripts. The type-* utilities set their sizes. */
+:is(h1, h2, h3):not(.doc-prose *) { font-family: var(--font-mono), var(--font-sans); letter-spacing: -0.02em; }
 
 body {
   background: var(--color-canvas);
@@ -230,11 +275,12 @@ select:focus-visible {
 }
 
 /* Docs page prose */
-.prose-docs h1 { font-size: 2rem; font-weight: 700; color: var(--color-fg-strong); margin-bottom: 0.5rem; }
-.prose-docs h2 { font-size: 1.4rem; font-weight: 600; color: var(--color-fg); margin-top: 2rem; margin-bottom: 0.75rem; }
-.prose-docs h3 { font-size: 1.1rem; font-weight: 600; color: var(--color-fg-soft); margin-top: 1.5rem; margin-bottom: 0.5rem; }
-.prose-docs p { color: var(--color-muted); line-height: 1.7; margin-bottom: 0.75rem; }
-.prose-docs .lead { color: var(--color-fg); font-size: 1.05rem; }
+/* The text pages' scale: the h1 as type-display-sm, h2 and h3 as the steps', text at 17 px. */
+.prose-docs h1 { font-size: clamp(2.125rem, 1.3rem + 3.2vw, 3.75rem); line-height: 1.1; font-weight: 600; color: var(--color-fg-strong); margin-bottom: 1rem; text-wrap: balance; }
+.prose-docs h2 { font-size: clamp(1.5rem, 1.2rem + 0.9vw, 1.875rem); line-height: 1.2; font-weight: 600; color: var(--color-fg-strong); margin-top: 2.75rem; margin-bottom: 0.875rem; }
+.prose-docs h3 { font-size: 1.25rem; line-height: 1.3; font-weight: 600; color: var(--color-fg); margin-top: 1.75rem; margin-bottom: 0.5rem; }
+.prose-docs p { color: var(--color-muted); font-size: 1.0625rem; line-height: 1.7; margin-bottom: 0.875rem; }
+.prose-docs .lead { color: var(--color-fg); font-size: clamp(1.125rem, 1rem + 0.4vw, 1.3125rem); line-height: 1.55; }
 .prose-docs code { background: var(--color-raised); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.85em; color: var(--color-accent-hover); font-family: var(--font-mono), monospace; }
 .prose-docs pre { background: var(--color-surface); border: 1px solid var(--color-line); border-radius: 8px; padding: 1rem; margin: 0.75rem 0; overflow-x: auto; }
 .prose-docs pre code { background: none; padding: 0; color: var(--color-fg); font-size: 0.85rem; }
@@ -248,7 +294,7 @@ select:focus-visible {
 
 /* Lists on every .prose-docs page: bullets, and the same size and colour as the paragraphs.
    :where() keeps them at zero specificity, so a list's own classes still win. */
-:where(.prose-docs) :is(ul, ol) { padding-left: 1.25rem; margin-bottom: 0.75rem; color: var(--color-muted); line-height: 1.7; }
+:where(.prose-docs) :is(ul, ol) { padding-left: 1.25rem; margin-bottom: 0.875rem; color: var(--color-muted); font-size: 1.0625rem; line-height: 1.7; }
 :where(.prose-docs) ul { list-style: disc; }
 :where(.prose-docs) ol { list-style: decimal; }
 :where(.prose-docs) li { margin-bottom: 0.25rem; }
@@ -471,25 +517,19 @@ select:focus-visible {
   height: 0;
 }
 
-/* A line or message arriving in the agent rooms demo (src/components/RoomDemo.tsx). */
-/* slides only: a fade would show text at low contrast while it runs */
-@keyframes room-in {
-  from { transform: translateY(6px); }
-  to { transform: none; }
-}
-
-/* Sections that come into view as you scroll (the home page under its example; agent rooms setup and
-   FAQ). CSS only: browsers without scroll-driven animation, and reduced motion, show them as they are. */
-@keyframes reveal {
-  from { opacity: 0; transform: translateY(28px); }
-  to { opacity: 1; transform: none; }
-}
+/* The orange line under the three portraits on the home page: the picture of a room. The site's one
+   animation: it draws once, left to right (top to bottom on a phone, where it runs down the side). */
+@keyframes room-line-draw { from { transform: scaleX(0); } }
+@keyframes room-line-draw-down { from { transform: scaleY(0); } }
+.room-line { transform-origin: left center; animation: room-line-draw 1.6s ease-out 1 both; }
+/* It sits below the first screen on most laptops. Where the browser can tie an animation to scrolling,
+   it draws as it comes into view, with no script; elsewhere it draws once when the page loads. */
 @supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .reveal {
-      animation: reveal linear both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 60%;
-    }
-  }
+  .room-line { animation: room-line-draw auto linear both; animation-timeline: view(); animation-range: entry 0% cover 40%; }
+}
+@media (max-width: 639.98px) {
+  .room-line { transform-origin: center top; animation-name: room-line-draw-down; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .room-line { animation: none; }
 }

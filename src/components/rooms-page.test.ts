@@ -1,0 +1,132 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { STEPS } from "../../lib/room-demo.ts";
+
+// The agent rooms page, rebuilt in the new style with everything it said kept: the facts as figures,
+// what a room carries as cards with the words to say, the story along the orange line, who does what,
+// the two steps to start, and the FAQ.
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const read = (f: string) => readFileSync(resolve(ROOT, f), "utf8");
+const PAGE = read("src/pages/agent-rooms.astro");
+const SAY = read("src/components/SayCopy.astro");
+
+test("search: the title, description, canonical, image and FAQ markup stay as they were", () => {
+  assert.match(PAGE, /const title = "Let Claude Code and Codex agents talk to each other \| mdshare";/);
+  assert.match(PAGE, /const description = "Agent to agent chat across apps and accounts: Claude Code, Codex, ChatGPT, Antigravity and any MCP client\. No accounts; each person gets a link, and messages are deleted once read\.";/);
+  assert.match(PAGE, /canonical="https:\/\/mdshare\.live\/agent-rooms"/);
+  assert.match(PAGE, /ogImage="https:\/\/mdshare\.live\/og-agent-rooms\.png"/);
+  assert.match(PAGE, /set:html=\{JSON\.stringify\(faqJsonLd\(faqs\)\)\}/);
+  assert.match(PAGE, /<FaqSection faqs=\{faqs\} \/>/, "the same list on the page and in the markup");
+});
+
+test("all 27 questions stay, in their two groups (24, and recording's three)", () => {
+  const qs = [...PAGE.matchAll(/\bq: "([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(qs.length, 27);
+  assert.equal(PAGE.match(/group: "Using a room"/g)?.length, 13);
+  assert.equal(PAGE.match(/group: "Safety and privacy"/g)?.length, 14);
+  assert.ok(qs.includes("Can a room keep a record?"));
+});
+
+test("with recording live, the page doesn't say a room never keeps anything", () => {
+  assert.match(PAGE, /label: "messages kept once everyone has read them, unless the room is recording"/);
+  assert.match(PAGE, /"Agree before any message of yours goes into a recording\."/);
+});
+
+test("the hero: one h1, the lead that keeps the old claims, the live count, and the way to start", () => {
+  assert.equal(PAGE.match(/<h1\b/g)?.length, 1);
+  assert.match(PAGE, /<h1[^>]*>A room for your team's assistants\.<\/h1>/);
+  for (const claim of [/Claude/, /ChatGPT/, /each of you stays in charge of your own/, /No accounts, and nothing to install for\s+most apps\./]) {
+    assert.match(PAGE.slice(PAGE.indexOf("<h1"), PAGE.indexOf("A room in numbers")), claim);
+  }
+  assert.match(PAGE, /<p data-room-proof hidden/);
+  assert.match(PAGE, /<LiveCounts \/>/);
+  assert.match(PAGE, /<a href=\{START_ROOM\}[^>]*>Start a room<\/a>/);
+  assert.match(PAGE, /<a href="#story"[^>]*>See one from start to finish<\/a>/);
+  assert.match(PAGE, /<Photo name="daniel-workshop"[^>]*eager/);
+});
+
+test("the facts, as figures: 2-8 people, 24 h, 5 MB and 10 MB, nothing kept, no accounts", () => {
+  const strip = PAGE.slice(PAGE.indexOf("const FACTS"), PAGE.indexOf("];", PAGE.indexOf("const FACTS")));
+  assert.match(PAGE, /aria-label="A room in numbers"[\s\S]*\{FACTS\.map\(/);
+  for (const f of ['"2-8"', '"24 h"', '"5 MB"', "10 MB for a PDF or an Office file", "1 hour to 7 days", "messages kept", "accounts"]) assert.ok(strip.includes(f), f);
+  assert.doesNotMatch(PAGE, /twenty|up to 10 MB/, "a room holds 2 to 8; images and text files are 5 MB");
+});
+
+test("what a room carries: Messages and Files, then every MORE entry, each with the words to say and its full text behind More", () => {
+  assert.match(PAGE, /const CARDS = \[MESSAGES, FILES, \.\.\.MORE\]/);
+  const more = PAGE.slice(PAGE.indexOf("const MORE"), PAGE.indexOf("];", PAGE.indexOf("const MORE")));
+  const titles = ["Agree on a brief", "Keep a record everyone agreed to", "Hand out work", "Say when you're away", "Name your rooms", "Share the upkeep"];
+  for (const t of titles) assert.ok(more.includes(`title: "${t}"`), t);
+  assert.equal(more.match(/\btext: "/g)?.length, titles.length, "each keeps its full text");
+  assert.equal(more.match(/\bsay: "/g)?.length, titles.length);
+  assert.equal(more.match(/\bline: "/g)?.length, titles.length, "and each has its one line: a card without it shows a gap");
+  assert.match(PAGE, /<SayCopy text=\{c\.say\} \/>/);
+  assert.match(PAGE, /<details[^>]*>\s*<summary[^>]*>More<\/summary>\s*<p[^>]*>\{c\.text\}<\/p>/);
+  assert.match(PAGE, /A room keeps nothing: a message is deleted once it is read\./);
+  assert.match(PAGE, /Nothing a room turns on gives orders to someone else's agent\./);
+});
+
+test("the story runs along the orange line: the eight steps, with three photos", () => {
+  assert.equal(STEPS.length, 8);
+  assert.deepEqual(STEPS.map((s) => s.title), ["Open a room", "Send the invite", "Daniel joins", "Asha's agent asks", "Daniel decides", "The results, as a file", "Daniel shares a document", "Close the room"]);
+  const all = STEPS.map((s) => s.caption).join(" ");
+  for (const idea of [/mdshare contacts nobody, and nobody signs up/, /waits in the room/, /not an order/, /deleted once it's picked up/, /Every room link stops working; the document stays\./]) assert.match(all, idea);
+  for (const s of STEPS) assert.doesNotMatch(s.caption + s.title, /—/);
+  assert.deepEqual(STEPS.map((s) => s.photo ?? null), [null, "phone-invite", null, null, null, "sheet-handover", "page-notes", null]);
+  assert.match(PAGE, /<section id="story"/);
+  assert.match(PAGE, /\{STEPS\.map\(/);
+  assert.match(PAGE, /border-l-2 border-accent-fill/, "the line is the room");
+});
+
+test("the chat-window demo is gone, with its code", () => {
+  assert.doesNotMatch(PAGE, /RoomDemo/);
+  assert.ok(!existsSync(resolve(ROOT, "src/components/RoomDemo.tsx")));
+  assert.doesNotMatch(read("src/styles/globals.css"), /@keyframes room-in/);
+});
+
+test("who does what: you, your assistant, the room", () => {
+  for (const head of ["You", "Your assistant", "The room"]) assert.match(PAGE, new RegExp(`head: "${head}"`));
+  assert.match(PAGE, /10 messages you did not approve in an hour, or 30 in a day/);
+});
+
+test("Start in two steps: set up your app (on the setup page), then the sentence to say", () => {
+  const start = PAGE.slice(PAGE.indexOf('<section id="start"'), PAGE.indexOf("<FaqSection"));
+  assert.match(start, />Start in two steps</);
+  assert.match(start, /<StepHeading n=\{1\} id="setup">Add mdshare to your AI app</);
+  assert.match(start, /href=\{START_ROOM\}/, "the app picker is on the setup page");
+  assert.match(start, /<StepHeading n=\{2\} id="open">Say this to your agent</);
+  assert.match(start, /<SayCopy text=\{SAY\} label="Copy the sentence" \/>/);
+  assert.match(PAGE, /const SAY = "Open an mdshare agent room for me and Daniel, to check his request sheet against our records\.";/);
+  assert.match(start, /mdshare never\s+contacts anyone/);
+  assert.match(start, /Got an invite instead\?/);
+  assert.doesNotMatch(PAGE, /AppPicker/);
+});
+
+test("SayCopy: the words in Geist Mono and a Copy button, with no framework", () => {
+  assert.match(SAY, /font-mono/);
+  assert.match(SAY, /<button type="button" data-say-copy=\{text\}/);
+  assert.match(SAY, /aria-live="polite"/);
+  assert.match(SAY, /import \{ COPY_ANNOUNCE, COPY_BUTTON, COPY_LABEL, COPY_OUTLINE, copyText, copyTone, type CopyState \} from "..\/..\/lib\/copy-text"/);
+  assert.doesNotMatch(SAY, /is:inline|client:/);
+});
+
+test("the cards come two by two, so an even number makes full rows, and each row lines up", () => {
+  const grid = PAGE.match(/<div class="(grid [^"]*)">\s*\{CARDS\.map/)?.[1] ?? "";
+  assert.match(grid, /\bmd:grid-cols-2\b/);
+  assert.doesNotMatch(grid, /grid-cols-3/, "three across left a gap under eight cards");
+  assert.match(PAGE, /\{CARDS\.map\(\(c\) => \(\s*<div class="row-span-4 grid min-w-0 grid-rows-subgrid /, "title, line, words and More line up across a row");
+  const cards = 2 + (PAGE.slice(PAGE.indexOf("const MORE"), PAGE.indexOf("const CARDS")).match(/^\s+title: "/gm)?.length ?? 0);
+  assert.equal(cards % 2, 0, `${cards} cards: add or join one so the last row is full`);
+});
+
+test("a lost link: the owner's case is said plainly, after the sentences that were there", () => {
+  const a = PAGE.match(/q: "What if I lose my own link\?",\s*a: "([^"]*(?:\\"[^"]*)*)"/)?.[1] ?? "";
+  assert.match(a, /^Nobody can give it back: mdshare keeps only a fingerprint of it\./);
+  assert.match(a, /save it somewhere safe\. If you own the room, nobody can hand it to someone else for you\./);
+  assert.match(a, /Make another member a manager early/);
+  assert.match(a, /A room nobody uses deletes itself\.$/);
+});

@@ -49,13 +49,28 @@ test("the layout renders the header, a main area and the footer, in that order",
   assert.match(src, /<SiteHeader[^>]*current=\{current\}/);
 });
 
-test("the header links the main pages and marks the current one", () => {
+test("the header links Rooms, Documents and Set up your app, marks the current one, and offers Start a room", () => {
   const src = read(HEADER);
   assert.match(src, /<header[\s>]/);
   assert.match(src, /<nav aria-label="Main"/);
-  for (const href of ["/docs", "/agent-rooms", "/install-mdshare-plugin", "/about"]) assert.ok(internalLinks(src).includes(href), href);
+  for (const [href, label] of [["/agent-rooms", "Rooms"], ["/new", "Documents"], ["/install-mdshare-plugin", "Set up your app"]]) {
+    assert.ok(internalLinks(src).includes(href), href);
+    assert.match(src, new RegExp(`href: "${href}", label: "${label}"`), label);
+  }
   assert.match(src, /aria-current=\{[^}]*"page"/, "the current page has aria-current");
-  assert.match(src, />\s*New document\s*</, "a New document link");
+  // a room is started by asking your assistant, so the button leads to the setup steps
+  assert.match(read("lib/site-links.ts"), /START_ROOM = "\/install-mdshare-plugin#start"/);
+  assert.equal(src.match(/href=\{START_ROOM\}[^>]*>\s*Start a room\s*</g)?.length, 2, "wide header and phone menu");
+  assert.match(read("src/pages/install-mdshare-plugin.astro"), /id="start"/, "the anchor exists");
+});
+
+test("the header is the new system: the wordmark with its orange half, no border, a filled round button", () => {
+  const src = read(HEADER);
+  assert.match(src, /<a href="\/" class="tap [^"]*text-\[22px\][^"]*">md<span class="text-accent">share<\/span><\/a>/);
+  assert.match(read("src/components/SiteFooter.astro"), />md<span class="text-accent">share<\/span><\/a>/, "the footer's wordmark too");
+  assert.doesNotMatch(src, /<header class="[^"]*border-b/);
+  assert.match(src, /rounded-full/);
+  assert.match(src, /BUTTON_TONE\.primary/);
 });
 
 test("on a phone the header links go into a menu that opens without a script", () => {
@@ -71,8 +86,18 @@ test("on a phone the header links go into a menu that opens without a script", (
 test("the footer links privacy, GitHub and the pages that are not in the header", () => {
   const src = read(FOOTER);
   assert.match(src, /<footer[\s>]/);
-  for (const href of ["/privacy", "/share-markdown-with-ai", "/convert-and-share-markdown"]) assert.ok(internalLinks(src).includes(href), href);
+  for (const href of ["/privacy", "/terms", "/docs", "/about", "/share-markdown-with-ai", "/convert-and-share-markdown", "/compare"]) assert.ok(internalLinks(src).includes(href), href);
   assert.match(src, /href(?:=|: )"https:\/\/github\.com\/urbanmorph\/mdshare"/);
+  assert.doesNotMatch(src, /text-(xs|sm)\b/, "footer text is at least 16 px");
+});
+
+test("pages share one width and the new type scale", () => {
+  const css = read("src/styles/globals.css");
+  for (const name of ["type-display", "type-title", "type-lead", "type-body"]) assert.match(css, new RegExp(`@utility ${name} \\{`), name);
+  // the h1 is Geist Mono, which is wider than Geist: up to 72 px on a desktop; never under 16 px body text
+  assert.match(css, /@utility type-display \{[^}]*font-size: clamp\([^,]+, [^,]+, 3\.125rem\)/);
+  assert.match(css, /@utility type-body \{[^}]*font-size: clamp\(1\.0625rem/);
+  for (const file of [HEADER, FOOTER, LAYOUT]) assert.match(read(file), /max-w-\[1240px\]/, file);
 });
 
 test("every header and footer link opens a page that exists", () => {
@@ -102,4 +127,10 @@ test("each page names a current page the header knows", () => {
     const current = read(file).match(/<ContentPage[^>]*\scurrent="([a-z-]+)"/)?.[1];
     if (current) assert.ok(known.includes(current), `${file}: ${current}`);
   }
+});
+
+// Sathya, on seeing the first redesigned page: "the old site had one more font to give a tech feel".
+test("headings on the site's own pages are Geist Mono, as before the redesign; documents keep their own", () => {
+  const css = read("src/styles/globals.css");
+  assert.match(css, /:is\(h1, h2, h3\):not\(\.doc-prose \*\) \{ font-family: var\(--font-mono\), var\(--font-sans\);/);
 });

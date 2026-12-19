@@ -29,9 +29,9 @@ test("every code block on a content page gets a Copy button, from one script", (
   const script = read("src/components/CodeCopy.astro");
   assert.match(script, /querySelectorAll(<\w+>)?\("main pre"\)/);
   assert.match(script, /await copyText\(pre\.innerText\)/, "the shared clipboard call");
-  assert.match(script, /copyTone\(state\)/, "the same button as CopyButton (lib/copy-text.ts)");
+  assert.match(script, /copyTone\(state, COPY_OUTLINE\)/, "the same button as CopyButton (lib/copy-text.ts)");
   assert.match(script, /aria-live/);
-  assert.match(read("components/ui/copy-button.tsx"), /copyTone\(state\)/, "CopyButton shares the same code");
+  assert.match(read("components/ui/copy-button.tsx"), /copyTone\(state, COPY_OUTLINE\)/, "CopyButton shares the same code");
 });
 
 test("page titles line up with the top of their introduction", () => {
@@ -49,9 +49,9 @@ test("the FAQ is one component, the same on every page: questions that each open
   assert.doesNotMatch(faq, /columns-2/, "CSS columns would move questions between columns as answers open");
   // it fills the width: groups, or else the two halves of the list, side by side from 1024 px
   assert.match(faq, /const columns = grouped \? groups : faqs\.length > 3 \? \[/);
-  assert.match(faq, /wide && "grid gap-x-14 gap-y-8 lg:grid-cols-2"/);
+  assert.match(faq, /wide && "grid gap-x-14 gap-y-10 lg:grid-cols-2"/);
   // one look: no option that renders it another way
-  assert.match(faq, /<details class="group py-1">/);
+  assert.match(faq, /<details class="group">/);
   assert.doesNotMatch(faq, /collapsible/);
   for (const p of ["agent-rooms", "compare", "install-mdshare-plugin", "share-markdown-with-ai", "convert-and-share-markdown"]) {
     const s = read(`src/pages/${p}.astro`);
@@ -75,7 +75,7 @@ test("lists on content pages have bullets and read like the paragraphs around th
 test("the chosen app shows as selected, not as an orange action button", () => {
   const src = read("components/ui/app-picker.tsx");
   assert.doesNotMatch(src, /\? "bg-accent-fill border-accent-fill text-on-accent"/);
-  assert.match(src, /\? "border-accent-line bg-accent-tint text-fg-strong"/);
+  assert.match(src, /\? "border-accent-line bg-accent-tint"/);
 });
 
 test("badges are at least 11 px", () => {
@@ -179,8 +179,8 @@ test("no em dashes anywhere a reader sees: pages, components, titles, llms.txt, 
 test("agent rooms page: the conversation count stays hidden until the stats say it has reached the baseline", () => {
   const page = read("src/pages/agent-rooms.astro");
   assert.match(page, /<p[^>]*data-room-proof[^>]*hidden/, "hidden in the HTML, so a page under the baseline never shows it");
-  assert.match(page, /roomProof\(/, "the page uses the one baseline rule (lib/room-proof.ts)");
-  assert.match(page, /fetch\("\/api\/stats"\)/);
+  assert.match(page, /<LiveCounts \/>/, "the shared script fills it, with the one baseline rule (lib/room-proof.ts)");
+  assert.match(read("src/components/LiveCounts.astro"), /fetch\("\/api\/stats"\)/);
 });
 
 test("home stats bar formats counts with the shared helper", () => {

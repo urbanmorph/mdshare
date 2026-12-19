@@ -13,6 +13,6 @@ export type ButtonTone = keyof typeof BUTTON_TONE;
 
 /** A document page's panel button (Comments, Share links): filled while its panel is open. */
 export const panelButton = (open: boolean) =>
-  `tap inline-flex items-center justify-center p-2 sm:px-3 sm:py-1.5 rounded-lg text-xs transition-colors ${
-    open ? "bg-accent-fill text-on-accent" : "bg-raised hover:bg-raised-hover text-muted"
+  `tap inline-flex items-center justify-center p-2 sm:px-4 sm:py-1.5 rounded-full border text-sm font-semibold transition-colors ${
+    open ? "border-accent-fill bg-accent-fill text-on-accent" : "border-line-strong hover:bg-raised text-fg-strong"
   }`;

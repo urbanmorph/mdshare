@@ -11,8 +11,8 @@ import { renderDocsHtml } from "../../lib/docs-content.ts";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (file: string) => readFileSync(resolve(ROOT, file), "utf8");
 
-// Not agent-rooms: it shows a room working (RoomDemo), one setup panel and a FAQ that opens per question.
-const CARD_PAGES = ["about", "convert-and-share-markdown", "install-mdshare-plugin", "share-markdown-with-ai"].map(
+// Not agent-rooms: it has its own sections (figures, cards, the story along the line) and a FAQ that opens per question.
+const CARD_PAGES = ["about", "convert-and-share-markdown", "share-markdown-with-ai"].map(
   (p) => `src/pages/${p}.astro`,
 );
 const WIDE_PAGES = [...CARD_PAGES, "src/pages/docs/index.astro", "src/pages/privacy.astro"];
@@ -90,4 +90,14 @@ test("the About story says when each part happened", () => {
   // From the git history: the first commit was 2026-04-01; agent rooms shipped 2026-12-12.
   assert.match(about, /<time datetime="2026-04"[^>]*>April 2026<\/time>\s*<h2 id="why"/);
   assert.match(about, /<time datetime="2026-12"[^>]*>December 2026<\/time>\s*<h2 id="agents"/);
+});
+
+test("the text pages take the new scale through their shared parts: a big title, topics on lines, not in boxes", () => {
+  assert.match(read("src/components/PageHero.astro"), /<h1 class="!m-0 type-display-sm! !text-fg-strong">/);
+  const card = read("src/components/Card.astro");
+  assert.match(card, /border-t border-line/);
+  assert.doesNotMatch(card, /rounded-xl|bg-surface/, "no box");
+  const css = read("src/styles/globals.css");
+  assert.match(css, /\.prose-docs p \{[^}]*font-size: 1\.0625rem/, "17 px text");
+  assert.match(css, /\.prose-docs h1 \{ font-size: clamp\(2\.125rem, 1\.3rem \+ 3\.2vw, 3\.75rem\)/, "the same size as type-display-sm");
 });
