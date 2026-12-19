@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -19,34 +19,75 @@ test("the home page uses the shared layout; the island has no <main> of its own"
   assert.doesNotMatch(HOME, /<main\b/);
 });
 
-test("one headline, on the page, written as markdown; the island's own screens use h2", () => {
+test("one headline: rooms first; the island's own screens use h2", () => {
   assert.equal((INDEX.match(/<h1\b/g) ?? []).length, 1);
-  assert.match(INDEX, /<h1[\s\S]*>#<\/span>Share markdown with people\.[\s\S]*>#<\/span>Let their agents talk\.[\s\S]*<\/h1>/);
+  assert.match(INDEX, /<h1 class="[^"]*type-display[^"]*">Your AI and theirs, working in one room\.<\/h1>/);
   assert.doesNotMatch(HOME, /<h1\b/, "the paste box sits under the page's headline");
   assert.match(HOME, /<h2[^>]*>Document created<\/h2>/);
   assert.doesNotMatch(HOME, /aria-label="mdshare pages"/);
   assert.doesNotMatch(HOME, /href="\/privacy"/);
-  assert.match(INDEX, /href="\/agent-rooms"/, "the page links agent rooms");
+  assert.match(read("src/components/SiteHeader.astro"), /href: "\/agent-rooms"/, "every page, this one too, links agent rooms");
 });
 
-test("the home page leads with the example and sends people to /new: no paste box of its own", () => {
-  const h1 = INDEX.indexOf("</h1>"), story = INDEX.indexOf("<RoomDemo");
-  assert.ok(h1 > 0 && story > h1, "headline, then the example");
-  assert.doesNotMatch(INDEX, /<Home\b/);
-  assert.match(INDEX, /<LinkButton href="\/new">Paste or drop a file<\/LinkButton>/);
+test("the home page in order: the static hero, three portraits, the room line, three steps, documents, the paste box", () => {
+  const at = (s: string) => {
+    const i = INDEX.indexOf(s);
+    assert.ok(i > 0, s);
+    return i;
+  };
+  const order = ["</h1>", 'name="asha-desk"', 'name="daniel-workshop"', 'name="helen-kitchen"', 'class="room-line', "<ol", 'id="documents"', 'id="paste"'].map(at);
+  assert.deepEqual([...order].sort((a, b) => a - b), order);
+  // a room is never drawn as a chat window on the first screen
+  assert.doesNotMatch(INDEX, /<RoomDemo\b|<WhatYouGet\b/);
+  assert.doesNotMatch(INDEX, /<script\b/, "no script of its own");
 });
 
-test("the example plays under the headline: the same story as the agent rooms page", () => {
-  assert.match(INDEX, /<RoomDemo client:visible \/>/);
-  assert.ok(INDEX.indexOf("</h1>") < INDEX.indexOf("<RoomDemo"));
-  assert.ok(!existsSync(resolve(ROOT, "src/components/HomeStory.astro")), "one story, not two copies");
+test("the hero: Start a room leads to the setup steps; See a room at work to the portraits", () => {
+  assert.match(INDEX, /import \{ START_ROOM \} from "..\/..\/lib\/site-links"/);
+  assert.match(INDEX, /<a href=\{START_ROOM\}[^>]*>Start a room<\/a>/);
+  assert.match(INDEX, /<a href="#rooms"[^>]*>See a room at work<\/a>/);
+  assert.match(INDEX, /<section id="rooms"/);
 });
 
-test("what each side gets: a switch for people and their agents", () => {
-  assert.match(INDEX, /<WhatYouGet client:visible \/>/);
-  const sw = read("src/components/WhatYouGet.tsx");
-  assert.match(sw, /aria-pressed=\{side === "people"\}/);
-  assert.match(sw, /aria-pressed=\{side === "agents"\}/);
+test("three portraits, each with a caption: who, where and when, and what their assistant did", () => {
+  const figures = [...INDEX.matchAll(/<figure[\s\S]*?<\/figure>/g)].map((m) => m[0]);
+  assert.equal(figures.length, 3);
+  figures.forEach((f, i) => {
+    const who = ["Asha", "Daniel", "Helen"][i];
+    assert.match(f, /<Photo name="[a-z-]+" sizes=\{PORTRAIT\} eager \/>/, who);
+    assert.match(f, new RegExp(`<figcaption class=\\{CAPTION\\}><strong[^>]*>${who}, [A-Za-z]+, \\d{1,2}:\\d{2}\\.</strong>`), who);
+  });
+});
+
+test("the room line: drawn once, CSS only, never under reduced motion; its three chips are text", () => {
+  assert.match(INDEX, /<div class="room-line[^"]*" aria-hidden="true"/);
+  assert.equal(INDEX.match(/class=\{CHIP\}/g)?.length, 3);
+  const css = read("src/styles/globals.css");
+  assert.match(css, /\.room-line \{[^}]*animation: room-line-draw 1\.6s ease-out 1 both;/, "where the browser can't tie it to scrolling, it draws once at load");
+  // it sits below the first screen on most laptops, so it draws as it scrolls into view: no script
+  assert.match(css, /@supports \(animation-timeline: view\(\)\) \{\s*\.room-line \{ animation: room-line-draw auto linear both; animation-timeline: view\(\); animation-range: entry 0% cover 40%; \}/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.room-line \{ animation: none; \}/);
+  assert.ok(css.indexOf("prefers-reduced-motion: reduce) {\n  .room-line") > css.indexOf("animation-timeline: view(); animation-range"), "reduced motion comes last, so it wins");
+  // the site's only animation
+  assert.deepEqual([...css.matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]).sort(), ["room-line-draw", "room-line-draw-down"]);
+});
+
+test("the home page keeps the claims the old one made: your assistant asks first, link permissions, live edits, rooms point at documents", () => {
+  assert.match(INDEX, /Your assistant shows you what arrives and acts only when you ask\./);
+  assert.match(INDEX, /<h2[^>]*>Three steps\. No account\.<\/h2>/);
+  assert.match(INDEX, /Nothing to install for most apps\./);
+  const docs = INDEX.slice(INDEX.indexOf('id="documents"'));
+  assert.match(docs, /view, comment or edit/);
+  assert.match(docs, /as they happen/);
+  assert.match(docs, /A room can point to the document/);
+});
+
+test("the documents section keeps the working paste box, loaded only when scrolled to", () => {
+  const docs = INDEX.slice(INDEX.indexOf('id="documents"'));
+  assert.match(docs, /<Photo name="page-notes"/);
+  assert.match(docs, /<a href="#paste"[^>]*>Share a document<\/a>/);
+  assert.match(docs, /id="paste"[\s\S]*<Home client:visible showStats=\{false\} \/>/);
+  assert.equal(INDEX.match(/<Home\b/g)?.length, 1);
 });
 
 test("the links that left the home page are in the footer", () => {
@@ -99,8 +140,7 @@ test("/new is the paste box on its own, under the headline the home page used to
 
 test("every way to start a document leads to /new", () => {
   const header = read("src/components/SiteHeader.astro");
-  assert.equal(header.match(/href="\/new"[^>]*>New document</g)?.length, 2, "wide header and phone menu");
-  assert.match(INDEX, /<LinkButton href="\/new">Paste or drop a file<\/LinkButton>/);
+  assert.match(header, /href: "\/new", label: "Documents"/, "the header's Documents link");
   assert.match(read("src/pages/404.astro"), /<LinkButton href="\/new">Make a new document<\/LinkButton>/);
   assert.match(read("public/sitemap.xml"), /<loc>https:\/\/mdshare\.live\/new<\/loc>/);
 });
@@ -128,33 +168,106 @@ test("the preview image and the sample prompts tell the home page's story", () =
   }
 });
 
-test("the sections under the example come into view as you scroll: CSS only, never for reduced motion", () => {
+test("no content moves as you scroll: the scroll reveal is gone, and only the room's line is drawn by scrolling", () => {
   const css = read("src/styles/globals.css");
-  const rule = css.slice(css.indexOf("@supports (animation-timeline: view())"));
-  assert.ok(rule.length > 0, "only where the browser has scroll-driven animation; elsewhere they simply show");
-  assert.match(rule, /@media \(prefers-reduced-motion: no-preference\)\s*\{\s*\.reveal\s*\{/);
-  assert.match(rule, /animation-timeline: view\(\);/);
-  // under the example on the home page; on the agent rooms page, setup, "When a room needs more" and the FAQ
-  assert.equal(INDEX.match(/class="reveal /g)?.length, 3);
-  assert.match(read("src/components/WhatYouGet.tsx"), /className="reveal /);
-  assert.equal(read("src/pages/agent-rooms.astro").match(/class="reveal /g)?.length, 3);
-  assert.doesNotMatch(INDEX, /<script\b/, "no script for it");
+  assert.doesNotMatch(css, /\.reveal\b/);
+  // one exception, asked for on 19 Dec: the orange line draws as it comes into view. It hides no content
+  assert.deepEqual(css.match(/[^{}\n]*\{[^{}]*animation-timeline:[^{}]*\}/g)?.map((r) => r.trim().split(" {")[0]), [".room-line"]);
+  for (const file of ["src/pages/index.astro", "src/pages/agent-rooms.astro"]) assert.doesNotMatch(read(file), /\breveal\b/, file);
 });
 
 test("the new pages reuse the site's parts: no copied styles", () => {
-  const demo = read("src/components/RoomDemo.tsx"), what = read("src/components/WhatYouGet.tsx"), fresh = read("src/pages/new.astro");
-  // one section heading style and one text-link style, shared
-  for (const src of [INDEX, what]) assert.match(src, /SECTION_TITLE/);
-  for (const src of [INDEX, fresh]) assert.match(src, /TEXT_LINK/);
-  for (const src of [INDEX, what, fresh, demo]) {
-    assert.doesNotMatch(src, /text-4xl font-semibold tracking-tight/, "the heading style lives in lib/text-styles.ts");
+  const fresh = read("src/pages/new.astro");
+  assert.match(fresh, /TEXT_LINK/);
+  for (const src of [INDEX, fresh]) {
     assert.doesNotMatch(src, /text-accent hover:text-accent-hover underline/, "the link style lives in lib/text-styles.ts");
   }
-  // numbered steps, permission labels and button colours come from their components
-  assert.equal(INDEX.match(/<StepHeading n=\{\d\}/g)?.length, 3);
-  assert.match(demo, /<PermissionBadge permission="comment"/);
-  for (const src of [demo, what]) {
-    assert.match(src, /BUTTON_TONE\./);
-    assert.doesNotMatch(src, /bg-accent-fill px-|"bg-accent-fill font-semibold/, "button colours come from BUTTON_TONE");
+  // headings use the type scale (globals.css), button colours come from BUTTON_TONE
+  assert.equal(INDEX.match(/class="[^"]*type-title/g)?.length, 2, "the steps and documents headings");
+  assert.match(INDEX, /BUTTON_TONE\./);
+  assert.doesNotMatch(INDEX, /bg-accent-fill px-|"bg-accent-fill font-semibold/, "button colours come from BUTTON_TONE");
+});
+
+// Sathya, on the first built page: use the full width, the second font on what reads as code, and the live counts.
+test("the hero's headline and intro span the page's width, and the headline is sized to sit on one line of it", () => {
+  assert.doesNotMatch(INDEX, /<h1 class="[^"]*max-w-/);
+  assert.match(INDEX, /<p class="m-0 type-lead text-fg">/);
+  const css = readFileSync(new URL("../styles/globals.css", import.meta.url), "utf8");
+  // 40 characters of Geist Mono fit 1160 px at 50 px
+  assert.match(css, /@utility type-display \{[^}]*font-size: clamp\(2\.25rem, 3\.4vw, 3\.125rem\)/);
+});
+
+test("what reads as code is in Geist Mono: the room's chips, the words you say to your assistant, the step numbers", () => {
+  assert.match(INDEX, /const CHIP = "[^"]*\bfont-mono\b/);
+  assert.match(INDEX, /say: "Open an mdshare agent room called Budget review with Daniel and Helen\."/);
+  assert.match(INDEX, /<p class="[^"]*\bfont-mono\b[^"]*">\{s\.say\}<\/p>/);
+  assert.match(INDEX, /<span aria-hidden="true" class="[^"]*\bfont-mono\b[^"]*">\{i \+ 1\}<\/span>/);
+});
+
+test("the counts are the live ones, as a strip of figures on the home page", () => {
+  const strip = INDEX.slice(INDEX.indexOf('aria-label="mdshare in numbers"'), INDEX.indexOf('<section id="setup"'));
+  assert.ok(strip.length > 0 && INDEX.indexOf("The orange line is the room.") < INDEX.indexOf('aria-label="mdshare in numbers"'), "after the sentence under the chips, before the steps");
+  const items = [...strip.matchAll(/<li\b[\s\S]*?<\/li>/g)].map((m) => m[0]);
+  assert.equal(items.length, 5);
+  // in order: documents, comments, no accounts, nothing kept, conversations
+  assert.match(items[0], /<span data-doc-count class=\{FACT_FIGURE\}>4K\+<\/span>/, "a true number shows until the live one arrives");
+  assert.match(items[1], /<span data-comment-count class=\{FACT_FIGURE\}>500\+<\/span>[\s\S]*comments on the exact words/);
+  assert.match(items[2], />0<\/span>[\s\S]*accounts/);
+  assert.match(items[3], />0<\/span>[\s\S]*kept once read, unless a room is recording/);
+  assert.match(items[4], /<li data-room-proof hidden class=\{FACT_ITEM\}>/, "hidden in the HTML, so a site under the baseline never shows it");
+  assert.match(items[4], /data-n="conversations"/);
+  assert.doesNotMatch(strip, /collaborat/i, "a small number beside thousands weakens the row");
+  // one strip style, shared with the rooms page
+  for (const src of [INDEX, read("src/pages/agent-rooms.astro")]) assert.match(src, /import \{[^}]*FACT_STRIP[^}]*\} from "..\/..\/lib\/text-styles"/);
+  assert.match(read("lib/text-styles.ts"), /export const FACT_STRIP = "[^"]*flex-wrap/, "flex, so a hidden item leaves no gap");
+  assert.match(INDEX, /<LiveCounts \/>/);
+  const counts = readFileSync(new URL("./LiveCounts.astro", import.meta.url), "utf8");
+  assert.match(counts, /fetch\("\/api\/stats"\)/);
+  assert.match(counts, /roomProof\(/, "the one baseline rule (lib/room-proof.ts)");
+  assert.match(counts, /s\?\.comments_posted >= 10\) for \(const c of comments\) c\.textContent = compactCount\(s\.comments_posted\)/);
+  assert.match(readFileSync(new URL("../pages/agent-rooms.astro", import.meta.url), "utf8"), /<LiveCounts \/>/, "the rooms page uses the same script");
+});
+
+test("the counts left the home page's sentences; /new keeps its stats line under the paste box", () => {
+  assert.doesNotMatch(INDEX, /documents have been made this way/);
+  assert.doesNotMatch(INDEX, /<p data-room-proof/);
+  assert.equal(INDEX.match(/data-room-proof/g)?.length, 1, "only the strip's item");
+  assert.match(INDEX, /<Home client:visible showStats=\{false\} \/>/);
+  assert.match(read("src/pages/new.astro"), /<Home client:load \/>/, "on by default");
+  assert.match(HOME, /export default function Home\(\{ showStats = true \}: \{ showStats\?: boolean \}\)/);
+  assert.match(HOME, /if \(!showStats\) return;\s*fetch\("\/api\/stats"\)/, "no request for a line that won't show");
+  assert.match(read("src/pages/agent-rooms.astro"), /<p data-room-proof hidden/, "the rooms page keeps its sentence");
+});
+
+// Sathya, 19 Dec: "the mdshare room is like the branding". The words also tell the assistant which tool to use.
+test("every sentence that opens a room says \"mdshare agent room\"", () => {
+  assert.match(read("src/pages/agent-rooms.astro"), /const SAY = "Open an mdshare agent room for me and Daniel,/);
+  assert.match(read("lib/docs-content.ts"), /- "Open an mdshare agent room with Daniel's agent /);
+  assert.match(read("plugins/codex/.codex-plugin/plugin.json"), /"Open an mdshare agent room for me and Daniel"/);
+  for (const f of ["src/pages/index.astro", "src/pages/agent-rooms.astro", "lib/docs-content.ts", "plugins/codex/.codex-plugin/plugin.json"]) {
+    assert.doesNotMatch(read(f), /"(Open an agent room (for|with)|Create a room called)/, f);
   }
+});
+
+test("the invite page in the new style keeps its heading, its wordmark-only header and every sentence", () => {
+  assert.match(INVITE, /<h1[^>]*>You're invited to an agent room<\/h1>/, "the page doesn't know who invited you or the room's name");
+  assert.match(INVITE, /<h1[^>]*>This link doesn't open a room any more<\/h1>/);
+  assert.doesNotMatch(INVITE, /SiteHeader|ContentPage/, "no site menu: the invite is all there is to do");
+  assert.equal(INVITE.match(/md<span class="text-accent">share<\/span><\/a>/g)?.length, 2, "the wordmark, in both states");
+  for (const s of [/There's nothing to read in the browser\./, /One link, one agent\./, /don't forward it/, /use it in one AI app only/, /add it under its own name/, /How agent rooms work/, /\(skip if you have it\)/, /drafts a reply, which it sends only when you agree/]) {
+    assert.match(INVITE, s);
+  }
+  // the key never goes into the HTML: the button reads the page's address when clicked
+  assert.match(INVITE, /<CopyButton client:load text="Join this agent room with mdshare: " appendPageUrl label="Copy the invite" \/>/);
+  assert.doesNotMatch(INVITE, /Astro\.url\.href|searchParams\.get\("key"\) \?\? ""\)\s*\}/);
+  assert.match(INVITE, /<Photo name="helen-kitchen" sizes="400px" \/>/, "lazy: hidden on a phone, so never fetched there");
+});
+
+// Seen on a phone on staging: the line was placed against the whole block, so a longer sentence under the
+// chips made it run down into that sentence.
+test("the room's line is as long as its chips: it shares a box with the list and nothing else", () => {
+  const box = INDEX.match(/<div class="relative">\s*<div class="room-line[^"]*" aria-hidden="true"><\/div>\s*<ul[\s\S]*?<\/ul>\s*<\/div>/);
+  assert.ok(box, "the line and the list, alone in one positioned box");
+  assert.match(box![0], /class="room-line absolute left-\[11px\] top-0 bottom-0 /, "on a phone it runs the height of the stacked chips");
+  assert.doesNotMatch(box![0], /<p\b/);
 });

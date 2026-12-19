@@ -148,10 +148,21 @@ test("the home page: the file picker is a button, the paste box has a name, the 
   assert.match(read("src/components/SiteHeader.astro"), /<nav aria-label="Main"/);
 });
 
-test("Copy buttons are solid buttons, easy to see (agent rooms, the invite, the app picker)", () => {
-  const src = read("components/ui/copy-button.tsx");
-  assert.match(src, /copyTone\(state\)/, "solid orange, green once copied (lib/copy-text.ts)");
-  assert.match(read("lib/copy-text.ts"), /bg-success-fill text-success-ink/, "a green Copied state");
+test("one Copy button style on the site's pages: round and outlined, green once copied", () => {
+  const css = read("lib/copy-text.ts");
+  assert.match(css, /export const COPY_BUTTON = "[^"]*\brounded-full\b[^"]*\bborder\b/);
+  assert.match(css, /export const COPY_OUTLINE = "[^"]*\bborder-muted\b/);
+  assert.match(css, /bg-success-fill text-success-ink/, "a green Copied state");
+  // the app picker and invite (CopyButton), code blocks (CodeCopy) and the words to say (SayCopy)
+  for (const f of ["components/ui/copy-button.tsx", "src/components/CodeCopy.astro", "src/components/SayCopy.astro"]) {
+    const src = read(f);
+    assert.match(src, /COPY_BUTTON/, f);
+    assert.match(src, /copyTone\(state, COPY_OUTLINE\)|copyTone\("idle", COPY_OUTLINE\)/, f);
+    assert.doesNotMatch(src, /rounded-(md|lg)\b/, `${f}: another shape`);
+  }
+  // what each copies and is called stays
+  assert.match(read("components/ui/copy-button.tsx"), /aria-label=\{label\}/);
+  assert.match(read("src/components/SayCopy.astro"), /aria-label=\{label\}/);
 });
 
 test("Copy buttons announce the result to screen readers", () => {

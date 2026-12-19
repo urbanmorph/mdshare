@@ -75,6 +75,7 @@ const initialHtml = !hidden && doc!.content.length <= SERVER_RENDER_MAX ? markdo
 ) : (
 
 <Layout
+  monoPreload={false}
   title={title}
   description={description}
   ogType="article"

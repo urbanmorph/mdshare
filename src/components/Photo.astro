@@ -1,0 +1,23 @@
+---
+// One of the site's photos (lib/photos.ts): avif or webp at the width the screen needs, else the
+// jpg. Width and height give the shape, so nothing moves when it loads. Lazy unless `eager`: only a
+// photo in the first screen is eager.
+import { PHOTOS, photoSources, type PhotoName } from "../../lib/photos";
+
+interface Props {
+  name: PhotoName;
+  /** How wide it shows, for the browser to pick a file, e.g. "(min-width: 1024px) 33vw, 100vw". */
+  sizes: string;
+  eager?: boolean;
+  class?: string;
+}
+const { name, sizes, eager = false, class: extra } = Astro.props;
+const s = photoSources(name);
+const alt = PHOTOS[name].alt;
+---
+
+<picture>
+  <source type="image/avif" srcset={s.avif} sizes={sizes} />
+  <source type="image/webp" srcset={s.webp} sizes={sizes} />
+  <img src={s.src} width={s.width} height={s.height} alt={alt} loading={eager ? "eager" : "lazy"} decoding="async" class:list={["block h-auto w-full rounded-[20px] object-cover", extra]} />
+</picture>

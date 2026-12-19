@@ -1,5 +1,5 @@
 ---
-// A numbered step: the number in an orange circle, then the step's heading.
+// A numbered step: the number in orange Geist Mono, then the step's heading.
 interface Props {
   n: number;
   /** The heading level: h3 on the agent rooms page, h2 on the invite page. */
@@ -9,7 +9,7 @@ interface Props {
 const { n, as: Heading = "h3", id } = Astro.props;
 ---
 
-<div class="flex items-center gap-3">
-  <span aria-hidden="true" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-fill text-sm font-bold text-on-accent">{n}</span>
-  <Heading id={id} class:list={["m-0 font-semibold text-fg-strong", Heading === "h2" ? "text-lg" : "text-base"]}><slot /></Heading>
+<div class="flex items-baseline gap-4">
+  <span aria-hidden="true" class="shrink-0 font-mono text-[28px] font-semibold leading-none text-accent">{n}</span>
+  <Heading id={id} class="m-0 type-step text-fg-strong"><slot /></Heading>
 </div>

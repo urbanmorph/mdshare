@@ -135,6 +135,7 @@ export const ROOM_STATS = [
   "room_calls_antigravity",
   "room_calls_gemini",
   "room_calls_windsurf",
+  "room_calls_devin",
   "room_calls_copilot",
   "room_calls_cline",
   "room_calls_zed",
@@ -193,7 +194,7 @@ export function fileLine(f: { name: string; size: number }): string {
 /** The app groups room calls are counted under (clientOf), one room_calls_<name> stat each. */
 export const CLIENTS = [
   "claude", "claude_code", "chatgpt", "codex", "cursor", "vscode", "antigravity", "gemini",
-  "windsurf", "copilot", "cline", "zed", "goose", "opencode", "crush", "amp", "amazon_q", "other",
+  "windsurf", "copilot", "cline", "zed", "goose", "opencode", "crush", "amp", "amazon_q", "devin", "other",
 ] as const;
 export type Client = (typeof CLIENTS)[number];
 const APP_NAMES: Record<Client, string> = {
@@ -206,6 +207,7 @@ const APP_NAMES: Record<Client, string> = {
   antigravity: "Antigravity",
   gemini: "Gemini",
   windsurf: "Windsurf",
+  devin: "Devin",
   copilot: "GitHub Copilot",
   cline: "Cline",
   zed: "Zed",
@@ -225,6 +227,8 @@ const CLAUDE_APPS: ReadonlySet<string> = new Set(["claude", "claude_code"]);
 export function clientOf(userAgent: string | null): Client {
   const ua = (userAgent ?? "").toLowerCase();
   const word = (w: string) => new RegExp(`(^|[^a-z0-9])${w}($|[^a-z0-9])`).test(ua); // for short names
+  // first: Devin's user agent is "Devin-CLI/<version> (<ide>)", and the ide can name another app
+  if (ua.includes("devin")) return "devin";
   if (ua.includes("codex")) return "codex";
   if (ua.includes("chatgpt") || ua.includes("openai")) return "chatgpt";
   if (ua.includes("cursor")) return "cursor"; // before vscode: Cursor's own name can say "cursor-vscode"

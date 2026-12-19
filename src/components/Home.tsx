@@ -36,7 +36,8 @@ const failureText = (err: unknown) =>
       ? err.message
       : "Couldn't create the document. Try again.";
 
-export default function Home() {
+/** The paste box. showStats: the counts line under it (/new); the home page shows them as its own strip. */
+export default function Home({ showStats = true }: { showStats?: boolean }) {
   const [content, setContent] = useState("");
   const [result, setResult] = useState<CreateResult | null>(null);
   const [error, setError] = useState("");
@@ -52,11 +53,12 @@ export default function Home() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    if (!showStats) return;
     fetch("/api/stats")
       .then(r => r.ok ? r.json() as Promise<{ documents_created: number; documents_shared: number; comments_posted: number; collaborators: number }> : null)
       .then(data => { if (data) setStats(data); })
       .catch(() => {});
-  }, []);
+  }, [showStats]);
 
   // Start the Turnstile check once the person starts using the page, not with it, so a create
   // doesn't wait for it.

@@ -4,21 +4,26 @@ const LINKS = [
   { href: "/share-markdown-with-ai", label: "Use with AI" },
   { href: "/convert-and-share-markdown", label: "Convert PDF or DOCX" },
   { href: "/compare", label: "Compare" },
+  { href: "/docs", label: "API docs" },
   { href: "/docs#vscode", label: "VS Code" },
   { href: "/docs#obsidian", label: "Obsidian" },
+  { href: "/about", label: "About" },
   { href: "/privacy", label: "Privacy" },
   { href: "/terms", label: "Terms" },
   { href: "https://github.com/urbanmorph/mdshare", label: "GitHub" },
 ];
-const LINK = "tap inline-flex items-center text-sm text-muted hover:text-fg transition-colors";
+const LINK = "tap inline-flex items-center text-base text-muted hover:text-fg-strong transition-colors";
 ---
 
-<footer class="mt-auto border-t border-line">
-  <nav aria-label="More pages" class="max-w-[1360px] mx-auto px-4 sm:px-10 py-6">
-    <ul class="flex flex-wrap justify-center sm:justify-start gap-x-5 gap-y-1">
-      {LINKS.map((l) => (
-        <li><a href={l.href} class={LINK}>{l.label}</a></li>
-      ))}
-    </ul>
-  </nav>
+<footer class="mt-auto">
+  <div class="max-w-[1240px] mx-auto px-5 sm:px-10">
+    <nav aria-label="More pages" class="flex flex-col gap-5 border-t border-line py-10 sm:flex-row sm:items-baseline sm:gap-12">
+      <a href="/" class="tap inline-flex items-center text-[19px] font-semibold tracking-[-0.02em] text-fg-strong">md<span class="text-accent">share</span></a>
+      <ul class="flex flex-wrap gap-x-7 gap-y-2">
+        {LINKS.map((l) => (
+          <li><a href={l.href} class={LINK}>{l.label}</a></li>
+        ))}
+      </ul>
+    </nav>
+  </div>
 </footer>

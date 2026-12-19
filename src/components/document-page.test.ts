@@ -155,3 +155,11 @@ test("More menu: Download markdown carries the same notice on a second, smaller 
   const menu = read(MENU);
   assert.match(menu, /\{expiry && <span className=\{`text-xs \$\{expiry\.soon \? "text-accent" : "text-muted"\}`\}>\{expiry\.text\}<\/span>\}/);
 });
+
+test("the document page's chrome takes the new style and keeps its compact header", () => {
+  const parts = readFileSync(new URL("./DocumentParts.tsx", import.meta.url), "utf8");
+  assert.match(parts, /md<span className="text-accent">share<\/span>/, "the wordmark with its orange half");
+  assert.doesNotMatch(parts, /SiteHeader|Start a room/, "no site menu on a document");
+  assert.match(readFileSync(new URL("../../lib/button-tones.ts", import.meta.url), "utf8"), /rounded-full border text-sm font-semibold/);
+  assert.match(readFileSync(new URL("../../components/editor/comment-sidebar.tsx", import.meta.url), "utf8"), /rounded-2xl border p-4/);
+});
