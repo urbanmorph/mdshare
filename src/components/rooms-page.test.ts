@@ -122,3 +122,11 @@ test("the cards come two by two, so an even number makes full rows, and each row
   const cards = 2 + (PAGE.slice(PAGE.indexOf("const MORE"), PAGE.indexOf("const CARDS")).match(/^\s+title: "/gm)?.length ?? 0);
   assert.equal(cards % 2, 0, `${cards} cards: add or join one so the last row is full`);
 });
+
+test("a lost link: the owner's case is said plainly, after the sentences that were there", () => {
+  const a = PAGE.match(/q: "What if I lose my own link\?",\s*a: "([^"]*(?:\\"[^"]*)*)"/)?.[1] ?? "";
+  assert.match(a, /^Nobody can give it back: mdshare keeps only a fingerprint of it\./);
+  assert.match(a, /save it somewhere safe\. If you own the room, nobody can hand it to someone else for you\./);
+  assert.match(a, /Make another member a manager early/);
+  assert.match(a, /A room nobody uses deletes itself\.$/);
+});
