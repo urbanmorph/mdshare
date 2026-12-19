@@ -65,6 +65,7 @@ mdshare-mcp comments <doc-id>; mdshare-mcp comment <doc-id> "Looks good"; mdshar
 mdshare-mcp links <doc-id>; mdshare-mcp revoke <doc-id> <link-token>; mdshare-mcp expire <doc-id> 90d; mdshare-mcp versions <doc-id>
 mdshare-mcp admin-url <doc-id>                   # the only command that prints the admin URL
 mdshare-mcp rooms; mdshare-mcp rooms clean       # saved agent rooms; clean deletes the links and logs of rooms that are gone
+mdshare-mcp rooms log <room-id> [--last 20]      # what this machine received and sent in a room, even after the room deleted it
 ```
 
 - **One link that stays current:** in CI or cron, `upload` once, then `update <doc-id> report.md` on every run. Because `update` is based on the version you last wrote or read, it never overwrites a teammate's edits: on a conflict nothing is written and it exits 1; `read -o`, merge, and update again (`--force` overwrites on purpose).
