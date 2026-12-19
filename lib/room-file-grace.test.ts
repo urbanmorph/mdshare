@@ -214,6 +214,6 @@ test("every place that says when a file is deleted says the new rule; none says 
     assert.doesNotMatch(s, old, `${f}: the old rule`);
     assert.match(s, /an hour after (everyone it was sent to has|every\s+recipient\s+saves)/, `${f}: the new rule`);
   }
-  assert.match(read("src/pages/privacy.astro"), /until at most an hour after every\s+recipient\s+saves it/, "exactly true: at most an hour");
+  assert.match(read("src/pages/privacy.astro"), /until about an hour after every\s+recipient\s+saves it/, "true as written: the room's timer deletes it at the hour, give or take the timer");
   assert.match(read("mcp/src/room-format.js"), /\$\{FILE_KEPT\}/, "both servers' file hint, from one sentence");
 });
