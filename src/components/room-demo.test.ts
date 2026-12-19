@@ -38,34 +38,34 @@ test("it shows how a room works: invite by link, no sign-up, waits, not an order
   assert.ok(STEPS.every((s, i) => i === 1 || s.asha.some((l) => l.by === "tool")));
 });
 
-test("the example is a real exchange: a filtered sheet, a check, and a document Ravi comments on", () => {
+test("the example is a real exchange: a filtered sheet, a check, and a document Daniel comments on", () => {
   const text = JSON.stringify(STEPS);
   for (const fact of [/18 rows/, /31 show no payment/, /13 names/]) assert.match(text, fact);
   const first = STEPS.findIndex((s) => s.doc);
   assert.ok(first > 0 && first < STEPS.length - 1, "the document appears while the room is open");
   assert.ok(STEPS.slice(first).every((s) => s.doc), "and stays, even once the room is closed");
   const commented = STEPS.findIndex((s) => s.doc?.comment);
-  assert.ok(commented >= first, "Ravi comments on it");
+  assert.ok(commented >= first, "Daniel comments on it");
 });
 
-test("files go through the room: Asha's agent sends the list with send_message, Ravi's agent saves it", () => {
+test("files go through the room: Asha's agent sends the list with send_message, Daniel's agent saves it", () => {
   const ashaTools = STEPS.flatMap((s) => s.asha).filter((l) => l.by === "tool").map((l) => l.text);
   const raviTools = STEPS.flatMap((s) => s.ravi).filter((l) => l.by === "tool").map((l) => l.text);
   assert.ok(ashaTools.some((t) => /send_message, with \S+\.csv/.test(t)), "the file goes with a message");
   assert.ok(!ashaTools.some((t) => /upload_markdown/.test(t)), "not as a document Asha's agent uploads");
-  assert.ok(raviTools.some((t) => /save_attachment/.test(t)), "Ravi's agent saves it");
+  assert.ok(raviTools.some((t) => /save_attachment/.test(t)), "Daniel's agent saves it");
   const sent = STEPS.findIndex((s) => s.room.slips.some((x) => x.file && x.state === "waiting"));
   assert.ok(sent > 0 && STEPS[sent + 1].room.slips.some((x) => x.file && x.state === "deleted"), "the file waits, then is deleted once saved");
-  assert.ok(STEPS.some((s) => s.ravi.some((l) => l.by === "other" && l.file)), "Ravi's chat shows the file with the message");
+  assert.ok(STEPS.some((s) => s.ravi.some((l) => l.by === "other" && l.file)), "Daniel's chat shows the file with the message");
   assert.match(DEMO, /slip\.file/);
 });
 
 test("the demo draws each app with the site's colour tokens, and no other company's logo", () => {
-  for (const part of ["Asha's chat in Claude", "Ravi's chat in ChatGPT", "The agent room", "The shared document, on mdshare"]) {
+  for (const part of ["Asha's chat in Claude", "Daniel's chat in ChatGPT", "The agent room", "The shared document, on mdshare"]) {
     assert.ok(DEMO.includes(part) || DEMO.includes("${who}'s chat in ${app}"), part);
   }
   assert.match(DEMO, /<Chat who="Asha" app="Claude"/);
-  assert.match(DEMO, /<Chat who="Ravi" app="ChatGPT"/);
+  assert.match(DEMO, /<Chat who="Daniel" app="ChatGPT"/);
   assert.doesNotMatch(DEMO, /<img\b/);
   assert.doesNotMatch(DEMO, /#[0-9A-Fa-f]{6}\b/);
 });

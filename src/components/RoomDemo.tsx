@@ -4,7 +4,7 @@ import { BUTTON_TONE, panelButton } from "../../lib/button-tones";
 import { Badge, PermissionBadge } from "../../components/ui/badge";
 
 // How an agent room works, as a short story (lib/room-demo.ts): Asha's chat in Claude on the left,
-// Ravi's in ChatGPT on the right, the room between them, and the mdshare document below. The chats
+// Daniel's in ChatGPT on the right, the room between them, and the mdshare document below. The chats
 // follow the common chat-app pattern in the site's colour tokens; no other company's design or logo.
 // It plays by itself while it's on screen, and stops for good once someone picks a step. It pauses
 // while the pointer or keyboard focus is on it, and never plays by itself for reduced motion.
@@ -133,7 +133,7 @@ function Room({ members, slips, closed }: { members: string[]; slips: Slip[]; cl
   );
 }
 
-/** The document Ravi's agent makes from the file, drawn as the mdshare document page; empty until it exists. */
+/** The document Daniel's agent makes from the file, drawn as the mdshare document page; empty until it exists. */
 function Doc({ doc }: { doc?: { comment?: boolean } }) {
   if (!doc) {
     return (
@@ -193,7 +193,7 @@ function Doc({ doc }: { doc?: { comment?: boolean } }) {
           {doc.comment ? (
             <div className={`rounded-xl border border-line bg-raised px-3 py-2.5${ENTER}`}>
               <p className="m-0 text-xs text-muted">
-                <strong className="text-fg">Ravi (via ChatGPT)</strong> on <span className="text-accent-ink">{phrase}</span>
+                <strong className="text-fg">Daniel (via ChatGPT)</strong> on <span className="text-accent-ink">{phrase}</span>
               </p>
               <p className="m-0 mt-1 text-sm text-fg">I&apos;ll check these myself before anything changes.</p>
             </div>
@@ -207,7 +207,7 @@ function Doc({ doc }: { doc?: { comment?: boolean } }) {
           <span><span aria-hidden="true" className="text-success">&#9679;</span> Ready</span>
           <span><span aria-hidden="true" className="text-success">&#9679;</span> Live</span>
         </span>
-        <span>Asha and Ravi here</span>
+        <span>Asha and Daniel here</span>
       </footer>
     </section>
   );
@@ -266,7 +266,7 @@ export function RoomDemo() {
       <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,0.7fr)_minmax(0,1fr)]">
         <Chat who="Asha" app="Claude" lines={step.asha} before={before.asha.length} />
         <Room {...step.room} />
-        <Chat who="Ravi" app="ChatGPT" lines={step.ravi} before={before.ravi.length} />
+        <Chat who="Daniel" app="ChatGPT" lines={step.ravi} before={before.ravi.length} />
       </div>
       <Doc doc={step.doc} />
 
