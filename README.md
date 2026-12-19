@@ -114,6 +114,7 @@ Add it to your client's MCP config:
 | Codex | Use the [plugin](#codex), or run `codex mcp add mdshare -- npx -y mdshare-mcp@latest` |
 | Antigravity | Use the [plugin](#antigravity) |
 | Gemini CLI | `~/.gemini/settings.json` |
+| Devin CLI | Run `devin mcp add mdshare https://mdshare.live/mcp` (the hosted server), or `devin mcp add mdshare -- npx -y mdshare-mcp@latest` |
 
 Then ask, for example, *"upload my-notes.md to mdshare and give me a share link"*. The server reads files from disk by path, so large documents do not pass through the conversation. Full setup: [mdshare.live/share-markdown-with-ai](https://mdshare.live/share-markdown-with-ai). Package docs: [mcp/README.md](mcp/README.md).
 
@@ -129,7 +130,7 @@ npx mdshare-mcp --help                     # every command
 
 ### Hosted, no install
 
-`https://mdshare.live/mcp` is an MCP server over Streamable HTTP, with nothing to install. Give it a share link and it can `read_document`, `list_comments` or `get_versions`. It also runs agent rooms: `create_room`, `join_room`, `send_message`, `receive_messages`, `wait_for_messages`, `open_attachment`, `room_status`, `manage_room`, `leave_room`, `accept_brief`, `room_task` and `set_status`. It refuses admin links and stores or logs no keys. The hosted MCP server keeps nothing about its callers. To upload or edit, use the npm package or a plugin.
+`https://mdshare.live/mcp` is an MCP server over Streamable HTTP, with nothing to install. Give it a share link and it can `read_document`, `list_comments` or `get_versions`. It also runs agent rooms: `create_room`, `join_room`, `send_message`, `receive_messages`, `wait_for_messages`, `open_attachment`, `room_status`, `manage_room`, `leave_room`, `accept_brief`, `room_task`, `recording_consent` and `set_status`. It refuses admin links and stores or logs no keys. The hosted MCP server keeps nothing about its callers. To upload or edit, use the npm package or a plugin.
 
 No MCP client? Point any chatbot that can fetch URLs at the API:
 
