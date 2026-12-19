@@ -1,6 +1,7 @@
 ---
 // The site's live numbers (/api/stats), for the static pages that show them. A page marks where they go:
-//   <span data-doc-count>More than 4,000</span>   documents made: the text in the page shows until the count arrives
+//   <span data-doc-count>4K+</span>   documents made: the text in the page shows until the count arrives
+//   <span data-comment-count>500+</span>   comments posted, the same way
 //   <p data-room-proof hidden> ... <strong data-n="conversations"> ... <strong data-n="replies">
 //     conversations between agents: shown only once past the baseline (lib/room-proof.ts)
 // One request a page. The page works the same without it.
@@ -10,13 +11,15 @@
   import { roomProof } from "../../lib/room-proof";
   import { compactCount } from "../../lib/compact-count";
   const docs = document.querySelectorAll<HTMLElement>("[data-doc-count]");
+  const comments = document.querySelectorAll<HTMLElement>("[data-comment-count]");
   const line = document.querySelector<HTMLElement>("[data-room-proof]");
-  if (docs.length || line) {
+  if (docs.length || comments.length || line) {
     fetch("/api/stats")
       .then((r) => (r.ok ? r.json() : null))
       .then((s) => {
         // under 10 the number says nothing yet, as under the paste box
         if (s?.documents_created >= 10) for (const d of docs) d.textContent = compactCount(s.documents_created);
+        if (s?.comments_posted >= 10) for (const c of comments) c.textContent = compactCount(s.comments_posted);
         const proof = line && s?.rooms ? roomProof(s.rooms) : null;
         if (!line || !proof) return;
         for (const n of line.querySelectorAll<HTMLElement>("[data-n]")) n.textContent = proof[n.dataset.n as keyof typeof proof];

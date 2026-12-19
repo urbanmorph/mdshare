@@ -9,6 +9,7 @@ import { faqJsonLd, type Faq } from "../../lib/faq";
 import { STEPS } from "../../lib/room-demo";
 import { BUTTON_TONE } from "../../lib/button-tones";
 import { START_ROOM } from "../../lib/site-links";
+import { FACT_FIGURE, FACT_ITEM, FACT_LABEL, FACT_STRIP } from "../../lib/text-styles";
 
 const SAY = "Open an mdshare agent room for me and Daniel, to check his request sheet against our records.";
 
@@ -257,11 +258,11 @@ const faqs: Faq[] = [
   </section>
 
   <section aria-label="A room in numbers" class="border-y border-line py-9">
-    <ul class="m-0 grid list-none grid-cols-2 gap-x-6 gap-y-8 p-0 sm:grid-cols-3 lg:grid-cols-5">
+    <ul class={FACT_STRIP}>
       {FACTS.map((f) => (
-        <li class="flex min-w-0 flex-col gap-1.5">
-          <span class="font-mono text-[44px] font-semibold leading-none tracking-[-0.03em] text-accent">{f.n}</span>
-          <span class="text-base leading-snug text-fg">{f.label}</span>
+        <li class={FACT_ITEM}>
+          <span class={FACT_FIGURE}>{f.n}</span>
+          <span class={FACT_LABEL}>{f.label}</span>
         </li>
       ))}
     </ul>

@@ -86,7 +86,7 @@ test("the documents section keeps the working paste box, loaded only when scroll
   const docs = INDEX.slice(INDEX.indexOf('id="documents"'));
   assert.match(docs, /<Photo name="page-notes"/);
   assert.match(docs, /<a href="#paste"[^>]*>Share a document<\/a>/);
-  assert.match(docs, /id="paste"[\s\S]*<Home client:visible \/>/);
+  assert.match(docs, /id="paste"[\s\S]*<Home client:visible showStats=\{false\} \/>/);
   assert.equal(INDEX.match(/<Home\b/g)?.length, 1);
 });
 
@@ -204,15 +204,39 @@ test("what reads as code is in Geist Mono: the room's chips, the words you say t
   assert.match(INDEX, /<span aria-hidden="true" class="[^"]*\bfont-mono\b[^"]*">\{i \+ 1\}<\/span>/);
 });
 
-test("the counts are the live ones: documents made, and conversations between agents once past the baseline", () => {
-  assert.match(INDEX, /<span data-doc-count>More than 4,000<\/span> documents/, "a true number shows until the live one arrives");
-  assert.match(INDEX, /<p[^>]*data-room-proof[^>]*hidden/, "hidden in the HTML, so a site under the baseline never shows it");
+test("the counts are the live ones, as a strip of figures on the home page", () => {
+  const strip = INDEX.slice(INDEX.indexOf('aria-label="mdshare in numbers"'), INDEX.indexOf('<section id="setup"'));
+  assert.ok(strip.length > 0 && INDEX.indexOf("The orange line is the room.") < INDEX.indexOf('aria-label="mdshare in numbers"'), "after the sentence under the chips, before the steps");
+  const items = [...strip.matchAll(/<li\b[\s\S]*?<\/li>/g)].map((m) => m[0]);
+  assert.equal(items.length, 5);
+  // in order: documents, comments, no accounts, nothing kept, conversations
+  assert.match(items[0], /<span data-doc-count class=\{FACT_FIGURE\}>4K\+<\/span>/, "a true number shows until the live one arrives");
+  assert.match(items[1], /<span data-comment-count class=\{FACT_FIGURE\}>500\+<\/span>[\s\S]*comments on the exact words/);
+  assert.match(items[2], />0<\/span>[\s\S]*accounts/);
+  assert.match(items[3], />0<\/span>[\s\S]*kept once read, unless a room is recording/);
+  assert.match(items[4], /<li data-room-proof hidden class=\{FACT_ITEM\}>/, "hidden in the HTML, so a site under the baseline never shows it");
+  assert.match(items[4], /data-n="conversations"/);
+  assert.doesNotMatch(strip, /collaborat/i, "a small number beside thousands weakens the row");
+  // one strip style, shared with the rooms page
+  for (const src of [INDEX, read("src/pages/agent-rooms.astro")]) assert.match(src, /import \{[^}]*FACT_STRIP[^}]*\} from "..\/..\/lib\/text-styles"/);
+  assert.match(read("lib/text-styles.ts"), /export const FACT_STRIP = "[^"]*flex-wrap/, "flex, so a hidden item leaves no gap");
   assert.match(INDEX, /<LiveCounts \/>/);
   const counts = readFileSync(new URL("./LiveCounts.astro", import.meta.url), "utf8");
   assert.match(counts, /fetch\("\/api\/stats"\)/);
   assert.match(counts, /roomProof\(/, "the one baseline rule (lib/room-proof.ts)");
-  assert.match(counts, /compactCount\(/);
+  assert.match(counts, /s\?\.comments_posted >= 10\) for \(const c of comments\) c\.textContent = compactCount\(s\.comments_posted\)/);
   assert.match(readFileSync(new URL("../pages/agent-rooms.astro", import.meta.url), "utf8"), /<LiveCounts \/>/, "the rooms page uses the same script");
+});
+
+test("the counts left the home page's sentences; /new keeps its stats line under the paste box", () => {
+  assert.doesNotMatch(INDEX, /documents have been made this way/);
+  assert.doesNotMatch(INDEX, /<p data-room-proof/);
+  assert.equal(INDEX.match(/data-room-proof/g)?.length, 1, "only the strip's item");
+  assert.match(INDEX, /<Home client:visible showStats=\{false\} \/>/);
+  assert.match(read("src/pages/new.astro"), /<Home client:load \/>/, "on by default");
+  assert.match(HOME, /export default function Home\(\{ showStats = true \}: \{ showStats\?: boolean \}\)/);
+  assert.match(HOME, /if \(!showStats\) return;\s*fetch\("\/api\/stats"\)/, "no request for a line that won't show");
+  assert.match(read("src/pages/agent-rooms.astro"), /<p data-room-proof hidden/, "the rooms page keeps its sentence");
 });
 
 // Sathya, 19 Dec: "the mdshare room is like the branding". The words also tell the assistant which tool to use.

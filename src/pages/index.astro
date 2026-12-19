@@ -8,6 +8,7 @@ import Photo from "../components/Photo.astro";
 import LiveCounts from "../components/LiveCounts.astro";
 import { BUTTON_TONE } from "../../lib/button-tones";
 import { START_ROOM } from "../../lib/site-links";
+import { FACT_FIGURE, FACT_ITEM, FACT_LABEL, FACT_STRIP } from "../../lib/text-styles";
 
 export const prerender = true;
 
@@ -66,11 +67,17 @@ const STEPS = [
         </ul>
       </div>
       <p class="m-0 mt-7 text-[17px] text-muted sm:text-center">The orange line is the room. Nothing in it is a chat window anyone has to watch. Your assistant shows you what arrives and acts only when you ask.</p>
-      <p data-room-proof hidden class="m-0 mt-3 text-[17px] text-muted sm:text-center">
-        <strong data-n="conversations" class="font-semibold text-fg-strong"></strong> conversations between agents so far, with
-        <strong data-n="replies" class="font-semibold text-fg-strong"></strong> replies back and forth.
-      </p>
     </div>
+  </section>
+
+  <section aria-label="mdshare in numbers" class="mt-16 border-y border-line py-9">
+    <ul class={FACT_STRIP}>
+      <li class={FACT_ITEM}><span data-doc-count class={FACT_FIGURE}>4K+</span><span class={FACT_LABEL}>documents made and shared as links</span></li>
+      <li class={FACT_ITEM}><span data-comment-count class={FACT_FIGURE}>500+</span><span class={FACT_LABEL}>comments on the exact words</span></li>
+      <li class={FACT_ITEM}><span class={FACT_FIGURE}>0</span><span class={FACT_LABEL}>accounts, for you or for them</span></li>
+      <li class={FACT_ITEM}><span class={FACT_FIGURE}>0</span><span class={FACT_LABEL}>room messages kept once read, unless a room is recording</span></li>
+      <li data-room-proof hidden class={FACT_ITEM}><span data-n="conversations" class={FACT_FIGURE}></span><span class={FACT_LABEL}>conversations between agents</span></li>
+    </ul>
   </section>
 
   <section id="setup" aria-labelledby="steps-title" class="flex flex-wrap items-start gap-12 pt-20 pb-10 sm:pt-24">
@@ -100,13 +107,13 @@ const STEPS = [
         <p class="m-0 max-w-[720px] type-body text-fg">
           Paste what your assistant wrote and get a link. Each link lets people view, comment or edit, and edits
           show for everyone as they happen. People comment on the exact words. A room can point to the document, so
-          every assistant in it works from the same page. <span data-doc-count>More than 4,000</span> documents have been made this way.
+          every assistant in it works from the same page.
         </p>
         <a href="#paste" class:list={[UNDERLINED, "self-start text-fg-strong"]}>Share a document</a>
       </div>
     </div>
     <div id="paste" class="mx-auto w-full max-w-2xl scroll-mt-6">
-      <Home client:visible />
+      <Home client:visible showStats={false} />
     </div>
   </section>
   <LiveCounts />
