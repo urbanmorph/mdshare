@@ -6,6 +6,8 @@ export const PHOTOS = {
   "daniel-workshop": { widths: [448, 896], ratio: [4, 5], alt: "A man working on his laptop in a bright workshop" },
   "helen-kitchen": { widths: [448, 896], ratio: [4, 5], alt: "A woman smiling at her tablet at a kitchen table" },
   "page-notes": { widths: [672, 1344], ratio: [3, 2], alt: "A hand making a pencil note on a printed page" },
+  "phone-invite": { widths: [510, 1020], ratio: [3, 2], alt: "A hand holding a phone over a desk, a notification on its screen" },
+  "sheet-handover": { widths: [576, 1152], ratio: [3, 2], alt: "Two people passing a printed sheet across a desk" },
 } as const;
 
 export type PhotoName = keyof typeof PHOTOS;
