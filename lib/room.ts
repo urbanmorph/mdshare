@@ -95,7 +95,17 @@ export const ROOM = {
     /** status lists at most this much of each task's text */
     listChars: 2000,
   },
+  /** away status (the `away` switch; spec §7): its time must be more than minMs and at most maxMs ahead */
+  status: {
+    minMs: 60_000,
+    maxMs: 7 * 24 * 3_600_000,
+  },
 } as const;
+
+/** The words a member's status may be (spec §7): no free text, so nothing another member wrote is in every reply. */
+export const STATUS_WORDS = ["away", "busy", "off"] as const;
+export type StatusWord = (typeof STATUS_WORDS)[number];
+const isStatusWord = (w: unknown): w is StatusWord => (STATUS_WORDS as readonly unknown[]).includes(w);
 
 /** Names the room itself speaks under, so no new member may take them (with the `managers` switch). */
 const RESERVED_NAMES = new Set(["room", "mdshare"]);
@@ -161,6 +171,8 @@ export type RoomSummary = {
   brief?: Record<string, number>;
   /** tasks, only for a room that ever used them: roles_set, posted, claimed, results, released, ran_out, expired, cancelled. Counts only: no text, names or role names. */
   tasks?: Record<string, number>;
+  /** away status, only for a room that ever used it: set, cleared. Counts only: no names or words. */
+  status?: Record<string, number>;
 };
 /** A file waiting in a room (no content: that is in R2, under the room's id and this id). */
 export type RoomFile = { id: string; name: string; mime: string; size: number; note: string | null };
@@ -228,7 +240,8 @@ export function clientOf(userAgent: string | null): Client {
 
 /** The slice of the Durable Object SQL API (ctx.storage.sql) the room uses. */
 export type Sql = { exec(query: string, ...bindings: unknown[]): { toArray(): unknown[] } };
-type MemberRow = { idx: number; label: string; last_seen: number | null };
+/** `status`: the member's stored status ("away@<ms>"), read with the `away` switch on. */
+type MemberRow = { idx: number; label: string; last_seen: number | null; status?: string | null };
 
 export class RoomError extends Error {
   status: number;
@@ -241,7 +254,9 @@ export class RoomError extends Error {
 export type Member = { idx: number; label: string };
 /** `creator` marks the owner (the name is kept for older clients, which read it to know who can manage);
  *  `owner` and `manager` come with the `managers` switch. */
-export type MemberState = { label: string; state: "live" | "async" | "away"; last_seen: string | null; you?: true; creator?: true; owner?: true; manager?: true };
+export type MemberState = { label: string; state: "live" | "async" | "away"; last_seen: string | null; you?: true; creator?: true; owner?: true; manager?: true; status?: MemberStatus };
+/** A member's own word for why they may be slow to answer, until when (the `away` switch). */
+export type MemberStatus = { word: StatusWord; until: string };
 /** What a reply says about the room itself. Each part comes with its feature's switch; none on, no block. */
 /** The brief's state as the database holds it now (lib/room-doc.ts briefState): no content. */
 export type BriefRead = { state: "ok" | "too_large" | "gone"; why?: string; hash: string | null; bytes: number; expires_at: string | null };
@@ -574,6 +589,7 @@ export class Room {
       // briefs and tasks (spec Part A, "Counts only"): numbers only, and only in a room that used them
       ...(Object.keys(group("brief_")).length ? { brief: group("brief_") } : {}),
       ...(Object.keys(group("task_")).length ? { tasks: group("task_") } : {}),
+      ...(Object.keys(group("status_")).length ? { status: group("status_") } : {}),
     };
   }
 
@@ -885,6 +901,7 @@ export class Room {
     this.set(`app:${gone.idx}`, null);
     this.set(`shared:${gone.idx}`, null);
     this.set(`auto:${gone.idx}`, null);
+    this.set(`status:${gone.idx}`, null);
     if (this.briefOn) this.set(`accepted:${gone.idx}`, null);
     const managers = this.managerSet();
     if (managers.delete(gone.idx)) this.setManagers(managers);
@@ -921,6 +938,52 @@ export class Room {
   member(keyHash: string): Member | null {
     const m = this.rows<Member>("SELECT idx, label FROM members WHERE key_hash = ?", keyHash)[0];
     return m ? { idx: m.idx, label: m.label } : null;
+  }
+
+  // ----- away status (the spec's §7, the `away` switch). One kv key per member, `status:<idx>`, holding
+  // "<word>@<until ms>". A status past its time is treated as gone when read, and deleted at the next one
+  // anyone sets: no alarm is ever woken for it, and nobody is told when it passes.
+
+  private get awayOn(): boolean {
+    return this.features.has("away");
+  }
+
+  /**
+   * Sets or clears this member's own status, with their person's approval. `status` is one of the words,
+   * with exactly one of `until` (an ISO time with its zone) or `minutes`; null clears it. Everyone else is
+   * told once: when it is set, and when the member clears it.
+   */
+  setStatus(me: Member, status: unknown, until: unknown, minutes: unknown, human: boolean, now: number) {
+    this.ttl();
+    if (!human) throw new RoomError(400, NEEDS_PERSON);
+    const key = `status:${me.idx}`;
+    if (status === null) {
+      const was = liveStatus(this.get(key) as string | null, now);
+      this.seen(me, now);
+      this.set(key, null);
+      if (was) {
+        this.event("member_status", `${me.label} is back.`, now, [me.idx]);
+        this.tally("status_cleared");
+        this.recordLine(now, (r) => `${this.shown(me, r)} is back.`);
+      }
+      return { status: null };
+    }
+    if (!isStatusWord(status)) {
+      throw new RoomError(400, `The status must be ${STATUS_WORDS.slice(0, -1).join(", ")} or ${STATUS_WORDS.at(-1)}, or null to clear it.`);
+    }
+    const at = statusTime(until, minutes, now);
+    if (at === null) {
+      throw new RoomError(400, `A status needs a time more than ${ROOM.status.minMs / 60_000} minute and at most ${ROOM.status.maxMs / 86_400_000} days ahead: until (an ISO time) or minutes.`);
+    }
+    this.seen(me, now);
+    // statuses past their time go now, at the next one anyone sets
+    this.sql.exec("DELETE FROM kv WHERE k LIKE 'status:%' AND CAST(substr(v, instr(v, '@') + 1) AS INTEGER) <= ?", now);
+    this.set(key, `${status}@${at}`);
+    const shown: MemberStatus = { word: status, until: iso(at)! };
+    this.event("member_status", `${me.label} is ${statusText(shown, now)}.`, now, [me.idx]);
+    this.tally("status_set");
+    this.recordLine(now, (r) => `${this.shown(me, r)} is ${statusText(shown, now)}.`);
+    return { status: shown };
   }
 
   // ----- recording (the spec's part 2 and B6). The room makes the transcript's documents and is
@@ -2109,7 +2172,7 @@ export class Room {
     const roles = this.tasksOn ? (JSON.parse(String(kv.get("roles") ?? "{}")) as Record<string, number[]>) : null;
     const tasks = roles ? this.tasksFor(me, roles, rows, now, kind) : null;
     const block = this.roomBlock(me, members, kv, brief, roles && tasks ? { roles: this.roleLabels(roles, rows), tasks: tasks.block } : null);
-    return { block, notes: this.recordingNote(block.room) + this.briefNote(brief, block.room?.brief, members, now) + (tasks?.note ?? "") };
+    return { block, notes: statusNote(members, now) + this.recordingNote(block.room) + this.briefNote(brief, block.room?.brief, members, now) + (tasks?.note ?? "") };
   }
 
   /** Several kv values in one statement. */
@@ -2142,7 +2205,10 @@ export class Room {
   }
 
   private memberRows(): MemberRow[] {
-    return this.rows<MemberRow>("SELECT idx, label, last_seen FROM members ORDER BY idx");
+    // with the `away` switch, each member's status comes in the same read
+    return this.awayOn
+      ? this.rows<MemberRow>("SELECT m.idx, m.label, m.last_seen, s.v AS status FROM members m LEFT JOIN kv s ON s.k = 'status:' || m.idx ORDER BY m.idx")
+      : this.rows<MemberRow>("SELECT idx, label, last_seen FROM members ORDER BY idx");
   }
 
   /** `rows`: the members, when the caller has already read them (a reply also needs their indexes). */
@@ -2154,6 +2220,7 @@ export class Room {
       (m) => {
         const age = m.last_seen === null ? null : now - m.last_seen;
         const state = age !== null && age <= ROOM.liveMs ? "live" : age !== null && age > ttl_ms ? "away" : "async";
+        const status = this.awayOn ? liveStatus(m.status ?? null, now) : null;
         return {
           label: m.label,
           state,
@@ -2164,6 +2231,7 @@ export class Room {
           ...(m.idx === owner ? { creator: true as const } : {}),
           ...(this.managersOn && m.idx === owner ? { owner: true as const } : {}),
           ...(managers.has(m.idx) ? { manager: true as const } : {}),
+          ...(status ? { status } : {}),
         };
       }
     );
@@ -2265,14 +2333,48 @@ const ago = (ms: number) => (ms < 3_600_000 ? `${Math.max(1, Math.round(ms / 60_
 /** Someone who hasn't read the room yet: the creator made it, so they haven't "not joined". */
 const notYet = (m: MemberState) => (m.creator ? "hasn't checked the room yet" : "hasn't joined yet");
 
+/** A stored status ("<word>@<until ms>") while its time hasn't passed, or null. */
+function liveStatus(v: string | null, now: number): MemberStatus | null {
+  if (!v) return null;
+  const [word, at] = v.split("@");
+  const until = Number(at);
+  return isStatusWord(word) && until > now ? { word, until: iso(until)! } : null;
+}
+
+/** An ISO time with its zone: "2026-12-19T15:00Z", with seconds and a fraction if wanted, or an offset. */
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
+
+/** When a status ends, from exactly one of until or minutes, if it is in range; otherwise null. */
+function statusTime(until: unknown, minutes: unknown, now: number): number | null {
+  const given = (v: unknown) => v !== undefined && v !== null;
+  if (given(until) === given(minutes)) return null;
+  const at = given(minutes)
+    ? Number.isSafeInteger(minutes) ? now + (minutes as number) * 60_000 : NaN
+    : typeof until === "string" && ISO_TIME.test(until) ? Date.parse(until) : NaN;
+  return Number.isFinite(at) && at - now > ROOM.status.minMs && at - now <= ROOM.status.maxMs ? at : null;
+}
+
+/** "away until 15:00 UTC", or with the date when it isn't today (UTC): "off until 20 Dec 08:00 UTC". */
+function statusText(s: MemberStatus, now: number): string {
+  const time = s.until.slice(11, 16);
+  return `${s.word} until ${s.until.slice(0, 10) === iso(now)!.slice(0, 10) ? time : `${dayMonth(s.until)} ${time}`} UTC`;
+}
+
+/** The summary's sentence on who said they may be slow to answer, for clients that read only `summary`. */
+function statusNote(members: MemberState[], now: number): string {
+  const said = members.filter((m) => m.status).map((m) => `${m.you ? "You are" : `${m.label} is`} ${statusText(m.status!, now)}`);
+  return said.length ? ` ${said.join("; ")}.` : "";
+}
+
 /** H4: one line on whether the recipients will see a message, for the agent to tell its person. */
 export function sendSummary(recipients: MemberState[], ttlMs: number, now: number): string {
   return recipients
     .map((r) => {
-      if (r.state === "live") return `delivered to ${r.label} (listening)`;
+      const status = r.status ? statusText(r.status, now) : null; // the `away` switch: what they said about themselves
+      if (r.state === "live") return `delivered to ${r.label} (listening${status ? `; ${status}` : ""})`;
       const seen = r.last_seen === null ? null : now - Date.parse(r.last_seen);
-      if (r.state === "away") return `${r.label} hasn't checked in for ${ago(seen!)}; the message will probably expire`;
-      return `queued for ${r.label}, ${seen === null ? `who ${notYet(r)}` : `last seen ${ago(seen)} ago`}; expires in ${ago(ttlMs)}`;
+      if (r.state === "away") return `${r.label} hasn't checked in for ${ago(seen!)}${status ? ` (${status})` : ""}; the message will probably expire`;
+      return `queued for ${r.label}, ${status ? `${status}, ` : ""}${seen === null ? `who ${notYet(r)}` : `last seen ${ago(seen)} ago`}; expires in ${ago(ttlMs)}`;
     })
     .join(". ");
 }
@@ -2332,7 +2434,7 @@ export function labelError(name: string): string | null {
 /** Why a name is kept for the room itself, or null. Checked for new members and rooms, with the `managers` switch. */
 /** Whether the room itself writes to its members (room events, as "room") with these switches: every
  *  feature but `limits` makes some. Then no member may carry the room's own names. */
-const speaks = (features: RoomFeatures): boolean => ["managers", "brief", "recording", "tasks"].some((f) => features.has(f as "managers"));
+const speaks = (features: RoomFeatures): boolean => ["managers", "brief", "recording", "tasks", "away"].some((f) => features.has(f as "managers"));
 
 export function reservedError(name: string): string | null {
   // as a reader would see it: full-width letters folded, invisible characters and spaces dropped

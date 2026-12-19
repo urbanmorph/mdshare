@@ -15,7 +15,7 @@
 
 import { MCP_VERSION } from "./version.ts";
 import { ROOM_ID, MEMBER_KEY, ROOM_ORIGIN, roomUrl, CLIENTS, clientOf, type Client } from "./room.ts";
-import { UNTRUSTED, ROOM_PROPS, ROOM_NOT_FOUND, MANAGE_DESCRIPTION, formatSend, formatReceive, formatStatus, formatManage, updatesHint, manageTool, LEAVE_DESCRIPTION, formatLeave, switchedInstructions, withLimits, humanProp, ACCEPT_BRIEF_DESCRIPTION, ACCEPT_BRIEF_PROPS, formatAcceptBrief, ROOM_TASK_DESCRIPTION, ROOM_TASK_PROPS, RESULT_FOR_PROP, formatTask, RECORDING_CONSENT_DESCRIPTION, RECORDING_CONSENT_PROPS, formatConsent, consentBody } from "../mcp/src/room-format.js";
+import { UNTRUSTED, ROOM_PROPS, ROOM_NOT_FOUND, MANAGE_DESCRIPTION, formatSend, formatReceive, formatStatus, formatManage, updatesHint, manageTool, LEAVE_DESCRIPTION, formatLeave, switchedInstructions, withLimits, humanProp, ACCEPT_BRIEF_DESCRIPTION, ACCEPT_BRIEF_PROPS, formatAcceptBrief, ROOM_TASK_DESCRIPTION, ROOM_TASK_PROPS, RESULT_FOR_PROP, formatTask, RECORDING_CONSENT_DESCRIPTION, RECORDING_CONSENT_PROPS, formatConsent, consentBody, SET_STATUS_DESCRIPTION, SET_STATUS_PROPS, statusBody, formatSetStatus } from "../mcp/src/room-format.js";
 import { NO_FEATURES, type RoomFeatures } from "./room-features.ts";
 import { withDaysLeft } from "../mcp/src/expiry.js";
 
@@ -138,6 +138,7 @@ export function toolsFor(features: RoomFeatures = NO_FEATURES) {
     ...(features.has("brief") ? [tool("accept_brief", "Accept the room's brief", ACCEPT_BRIEF_DESCRIPTION, { link: roomLinkProp, annotations: WRITE, required: ["link", "hash", "human"], props: ACCEPT_BRIEF_PROPS })] : []),
     ...(features.has("tasks") ? [tool("room_task", "Post, take or end a task in an agent room", ROOM_TASK_DESCRIPTION, { link: roomLinkProp, annotations: { ...WRITE, destructiveHint: true }, required: ["link", "action"], props: ROOM_TASK_PROPS })] : []),
     ...(features.has("recording") ? [tool("recording_consent", "Agree or stop agreeing to be recorded in an agent room", RECORDING_CONSENT_DESCRIPTION, { link: roomLinkProp, annotations: WRITE, required: ["link", "agree"], props: RECORDING_CONSENT_PROPS })] : []),
+    ...(features.has("away") ? [tool("set_status", "Say you may be slow to answer in an agent room", SET_STATUS_DESCRIPTION, { link: roomLinkProp, annotations: WRITE, required: ["link", "status", "human"], props: SET_STATUS_PROPS })] : []),
   ];
 }
 
@@ -327,6 +328,12 @@ async function callRoomTool(name: string, args: Record<string, unknown>, deps: D
     const res = await apiCall(deps, name, `${base}/member${key}`, post(body), ROOM_NOT_FOUND);
     return "data" in res ? toolText(pretty(formatConsent(res.data))) : res;
   }
+  if (name === "set_status") {
+    const body = statusBody(args);
+    if (typeof body === "string") return toolError(body);
+    const res = await apiCall(deps, name, `${base}/member${key}`, post(body), ROOM_NOT_FOUND);
+    return "data" in res ? toolText(pretty(formatSetStatus(res.data))) : res;
+  }
   if (name === "accept_brief") {
     const res = await apiCall(deps, name, `${base}/member${key}`, post({ action: "accept_brief", hash: args.hash, human: args.human }), ROOM_NOT_FOUND);
     return "data" in res ? toolText(pretty(formatAcceptBrief(res.data))) : res;
@@ -381,7 +388,7 @@ function canonicalRoomLink(link: string): string {
 
 const ROOM_TOOLS = new Set(["create_room", "join_room", "send_message", "receive_messages", "wait_for_messages", "room_status", "manage_room", "open_attachment"]);
 /** Room tools that exist only with a feature switch on. */
-const SWITCHED_TOOLS: Record<string, "managers" | "brief" | "tasks" | "recording"> = { leave_room: "managers", accept_brief: "brief", room_task: "tasks", recording_consent: "recording" };
+const SWITCHED_TOOLS: Record<string, "managers" | "brief" | "tasks" | "recording" | "away"> = { leave_room: "managers", accept_brief: "brief", room_task: "tasks", recording_consent: "recording", set_status: "away" };
 const isRoomTool = (name: string, features: RoomFeatures) => ROOM_TOOLS.has(name) || (name in SWITCHED_TOOLS && features.has(SWITCHED_TOOLS[name]));
 
 const CORS = {

@@ -98,7 +98,7 @@ export async function roomRequest(room: Room, roomId: string, request: Request, 
     }
     if (!(action in LIMITS) || METHOD[action as Action] !== request.method) return notFound();
     // the member route exists only once a feature that uses it is switched on (lib/room-features.ts)
-    if (action === "member" && !["managers", "recording", "brief"].some((f) => room.features.has(f as "brief"))) return notFound();
+    if (action === "member" && !["managers", "recording", "brief", "away"].some((f) => room.features.has(f as "brief"))) return notFound();
     if (action === "task" && !room.features.has("tasks")) return notFound();
 
     // Read the body before the member is looked up: reading is a wait, other requests run during it,
@@ -262,10 +262,16 @@ function task(room: Room, me: Member, b: Record<string, unknown>, now: number, e
   return json(done);
 }
 
-/** What a member does for themselves (the `member` route): leave the room, agree to be recorded or stop. */
+/** What a member does for themselves (the `member` route): leave the room, agree to be recorded or stop, set their status. */
 function member(room: Room, me: Member, b: Record<string, unknown>, now: number, effects: Effects): Response {
   const managers = room.features.has("managers");
   const recording = room.features.has("recording");
+  const away = room.features.has("away");
+  if (away && b.action === "set_status") {
+    const done = room.setStatus(me, b.status, b.until, b.minutes, b.human === true, now);
+    push(room, effects);
+    return json(done);
+  }
   if (managers && b.action === "leave") {
     const gone = room.leave(me, now);
     push(room, effects);
@@ -277,7 +283,7 @@ function member(room: Room, me: Member, b: Record<string, unknown>, now: number,
     push(room, effects);
     return json(done);
   }
-  return json({ error: oneOf([...(managers ? ["leave"] : []), ...(recording ? ["agree_recording", "withdraw_recording"] : []), ...(room.features.has("brief") ? ["accept_brief"] : [])]) }, 400);
+  return json({ error: oneOf([...(managers ? ["leave"] : []), ...(recording ? ["agree_recording", "withdraw_recording"] : []), ...(room.features.has("brief") ? ["accept_brief"] : []), ...(away ? ["set_status"] : [])]) }, 400);
 }
 
 /** The longest each read of the brief may take in set_brief and accept_brief: over it, the call answers 503. */

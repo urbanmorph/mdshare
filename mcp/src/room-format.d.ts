@@ -32,3 +32,7 @@ export const RECORDING_CONSENT_DESCRIPTION: string;
 export const RECORDING_CONSENT_PROPS: Record<"agree" | "human", Json>;
 export function formatConsent(data: Json): Json;
 export function consentBody(args: Json): Json | string;
+export const SET_STATUS_DESCRIPTION: string;
+export const SET_STATUS_PROPS: Record<"status" | "until" | "minutes" | "human", Json>;
+export function statusBody(args: Json): Json | string;
+export function formatSetStatus(data: Json): Json;

@@ -773,3 +773,38 @@ test("recording_consent reaches the member route; the room's refusals reach the 
   const off = await call("recording_consent", { link: roomLink(), agree: true, human: true }, deps({ callApi }));
   assert.match(off.json.error.message, /Unknown tool: recording_consent/);
 });
+
+// ----- away status (piece 7): set_status on the member route
+
+test("with the away switch on: set_status reaches the member route, and its paragraph is in the instructions; off, none of it", async () => {
+  const { roomFeatures, NO_FEATURES } = await import("./room-features.ts");
+  const { toolsFor } = await import("./hosted-mcp.ts");
+  assert.ok(!toolsFor(NO_FEATURES).some((t) => t.name === "set_status"));
+  assert.ok(!toolsFor(roomFeatures("managers,brief,recording,tasks,limits")).some((t) => t.name === "set_status"));
+  const away = roomFeatures("away");
+  const tool = toolsFor(away).find((t) => t.name === "set_status")! as Json;
+  assert.equal(toolsFor(away).length, TOOLS.length + 1);
+  assert.deepEqual(Object.keys(tool.inputSchema.properties).sort(), ["human", "link", "minutes", "status", "until"]);
+  assert.deepEqual(tool.inputSchema.properties.status.enum, ["away", "busy", "off", "back"]);
+
+  const seen: Json[] = [];
+  const callApi = async (path: string, init?: { method: "POST"; body: string }) => {
+    seen.push({ path, body: init ? (JSON.parse(init.body) as Json) : {} });
+    return Response.json({ status: null });
+  };
+  const roomLink = `https://agents.mdshare.live/r/Rm3_dE-9xZ?key=mbr_${"m".repeat(32)}`;
+  const back = await call("set_status", { link: roomLink, status: "back", human: true }, deps({ features: away, callApi }));
+  assert.match(back.json.result.content[0].text, /cleared/);
+  assert.deepEqual(seen[0].body, { action: "set_status", status: null, human: true });
+  assert.match(seen[0].path, /\/member\?key=mbr_/);
+  const wrong = await call("set_status", { link: roomLink, status: "on holiday", human: true }, deps({ features: away, callApi }));
+  assert.equal(wrong.json.result.isError, true);
+  assert.equal(seen.length, 1, "refused before any call");
+  const off = await call("set_status", { link: roomLink, status: "away", minutes: 60, human: true }, deps({ callApi }));
+  assert.match(off.json.error.message, /Unknown tool: set_status/);
+
+  const instructions = async (features?: unknown) =>
+    (await rpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } }, features ? deps({ features } as never) : deps())).json.result.instructions as string;
+  assert.doesNotMatch(await instructions(), /Away status:/);
+  assert.match(await instructions(away), /Away status: .*Set it only when your user says so or approves\./s);
+});

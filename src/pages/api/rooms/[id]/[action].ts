@@ -139,6 +139,9 @@ function memberBody(text: string): string {
   return JSON.stringify({
     action: b.action,
     hash: b.hash,
+    status: b.status,
+    until: b.until,
+    minutes: b.minutes,
     human: b.human,
   });
 }
