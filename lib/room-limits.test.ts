@@ -206,7 +206,9 @@ test("room events never count toward anyone's limit", async () => {
 
 // ----- one app per link
 
-const IN_USE = "This link is in use from Claude Code (last call 3 min ago). One link, one agent. To move to this app, wait 10 minutes. To use both, ask Asha to add a second member.";
+// "Claude" for Claude Code too: seen with real apps, a call from claude.ai arrived named as Claude Code
+// (and the claude.ai connector inside Claude Code arrives as Claude), so the room can't tell the two apart
+const IN_USE = "This link is in use from Claude (last call 3 min ago). One link, one agent. To move to this app, wait 10 minutes. To use both, ask Asha to add a second member.";
 
 test("Claude Code, then Codex on the same link within 10 minutes: Codex is refused, and the call does nothing", async () => {
   const { d, room, call, send } = await newRoom();
@@ -220,6 +222,12 @@ test("Claude Code, then Codex on the same link within 10 minutes: Codex is refus
   assert.equal((await call("status", "Ravi", undefined, T0 + 4 * MIN, "claude_code")).status, 200, "Claude Code keeps working");
   assert.equal(kv(d, "sum:limit_second_app"), 1);
   assert.equal(room.summary(T0 + 5 * MIN, null).limits.second_app, 1);
+});
+
+test("the refusal names Claude the same way, whichever of the two Claude apps holds the link", async () => {
+  const { call } = await newRoom();
+  await call("status", "Ravi", undefined, T0, "claude");
+  assert.equal((await call("status", "Ravi", undefined, T0 + 3 * MIN, "codex")).data.error, IN_USE);
 });
 
 test("after 10 quiet minutes the other app takes over, and then the first one is refused", async () => {
