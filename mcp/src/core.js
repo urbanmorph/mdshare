@@ -7,7 +7,7 @@ import { join, basename, extname } from "node:path";
 import { createHash } from "node:crypto";
 import { checkReadPath, checkWritePath } from "./files.js";
 import { daysLeft } from "./expiry.js";
-import { UNTRUSTED, ROOM_PROPS, formatSend, formatReceive, formatStatus, formatManage, updatesHint, listenCommand, ROOM_NOT_FOUND, ROOM_FEATURE_NAMES, parseRoomFeatures, manageTool, isSwitchedAction, FEATURE_MISSING, LEAVE_DESCRIPTION, formatLeave, switchedInstructions, withLimits, humanProp, ACCEPT_BRIEF_DESCRIPTION, ACCEPT_BRIEF_PROPS, BRIEF_NOTE, formatAcceptBrief, ROOM_TASK_DESCRIPTION, ROOM_TASK_PROPS, RESULT_FOR_PROP, formatTask, RECORDING_CONSENT_DESCRIPTION, RECORDING_CONSENT_PROPS, formatConsent, consentBody, SET_STATUS_DESCRIPTION, SET_STATUS_PROPS, statusBody, formatSetStatus, SEVERAL_ROOMS, CREATE_NAME_PROP } from "./room-format.js";
+import { UNTRUSTED, ROOM_PROPS, formatSend, formatReceive, formatStatus, formatManage, updatesHint, listenCommand, ROOM_NOT_FOUND, ROOM_FEATURE_NAMES, RELEASED_ROOM_FEATURES, parseRoomFeatures, manageTool, isSwitchedAction, FEATURE_MISSING, LEAVE_DESCRIPTION, formatLeave, switchedInstructions, withLimits, humanProp, ACCEPT_BRIEF_DESCRIPTION, ACCEPT_BRIEF_PROPS, BRIEF_NOTE, formatAcceptBrief, ROOM_TASK_DESCRIPTION, ROOM_TASK_PROPS, RESULT_FOR_PROP, formatTask, RECORDING_CONSENT_DESCRIPTION, RECORDING_CONSENT_PROPS, formatConsent, consentBody, SET_STATUS_DESCRIPTION, SET_STATUS_PROPS, statusBody, formatSetStatus, SEVERAL_ROOMS, CREATE_NAME_PROP } from "./room-format.js";
 
 export const VERSION = "1.9.0";
 // MDSHARE_URL points at another server (a local `npm run dev` for testing); read at call time.
@@ -20,13 +20,13 @@ export const roomLogPath = (id) => join(storeDir(), "rooms", `${id}.jsonl`);
 /** The text of a room's brief that this user accepted, with its hash (the `brief` switch), kept so a new session has it. */
 const roomBriefPath = (id) => join(storeDir(), "rooms", `${id}.brief.md`);
 /**
- * The room features this package offers (room-format.js ROOM_FEATURE_NAMES). All of them since 1.9.0,
- * when MDSHARE_ROOM_FEATURES is unset. Set it to choose: a comma list turns on only those, for example
+ * The room features this package offers. With MDSHARE_ROOM_FEATURES unset: the released ones
+ * (room-format.js RELEASED_ROOM_FEATURES), which since 1.9.0 is all seven. Set it to choose: a comma list turns on only those, for example
  * "managers", and an empty value turns them all off (the tools and replies of 1.8.8).
  */
 export const roomFeatures = () => {
   const value = process.env.MDSHARE_ROOM_FEATURES;
-  return value === undefined ? new Set(ROOM_FEATURE_NAMES) : parseRoomFeatures(value);
+  return value === undefined ? new Set(RELEASED_ROOM_FEATURES) : parseRoomFeatures(value);
 };
 const roomLogOn = () => process.env.MDSHARE_ROOM_LOG !== "0";
 /** Where this machine keeps a room's messages, or null when the log is off. */

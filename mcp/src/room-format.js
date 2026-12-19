@@ -27,6 +27,9 @@ export const MANAGE_DESCRIPTION =
  * Kept here so the server and the package can never disagree about the names.
  */
 export const ROOM_FEATURE_NAMES = ["managers", "brief", "recording", "tasks", "limits", "away", "names"];
+/** The features the npm package offers when MDSHARE_ROOM_FEATURES is unset: the ones a release has turned
+ *  on. Written out, so a feature added above is not offered by the package until a release adds it here. */
+export const RELEASED_ROOM_FEATURES = ["managers", "brief", "recording", "tasks", "limits", "away", "names"];
 
 /** The switches that are on, from a comma list. Unknown names, spaces and case are forgiven. */
 export function parseRoomFeatures(value) {

@@ -430,3 +430,13 @@ test("with MDSHARE_ROOM_FEATURES=limits, the instructions and send_message's hum
     delete process.env.MDSHARE_ROOM_FEATURES;
   }
 });
+
+// A feature added to ROOM_FEATURE_NAMES later is merged switched off on the server. The package must not
+// offer it by default until a release adds it to the released list on purpose.
+test("the package's default is the released list, written out: a new feature name doesn't join it by itself", async () => {
+  const { RELEASED_ROOM_FEATURES, ROOM_FEATURE_NAMES } = await import("../src/room-format.js");
+  assert.deepEqual(RELEASED_ROOM_FEATURES, ["managers", "brief", "recording", "tasks", "limits", "away", "names"]);
+  assert.ok(RELEASED_ROOM_FEATURES.every((f) => ROOM_FEATURE_NAMES.includes(f)));
+  const src = (await import("node:fs")).readFileSync(new URL("../src/core.js", import.meta.url), "utf8");
+  assert.match(src, /value === undefined \? new Set\(RELEASED_ROOM_FEATURES\)/);
+});

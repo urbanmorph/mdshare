@@ -217,7 +217,7 @@ const toc = [
           <li>files they saved from rooms.</li>
         </ul>
         <p>It also keeps the text of a room&rsquo;s brief that the member accepted (<code>rooms/&lt;id&gt;.brief.md</code>), and a room&rsquo;s name with its saved room link, on the member&rsquo;s own computer. Both are removed with the room&rsquo;s saved link; a brief left after a member leaves or closes a room goes 90 days after it last changed.</p>
-        <p>These stay until the member deletes them. <code>mdshare-mcp rooms clean</code> deletes the links and message copies of rooms that are gone, but not saved files. Other members&rsquo; apps may keep their own copies.</p>
+        <p>The package deletes a room&rsquo;s saved link and message copies 90 days after the room ends. <code>mdshare-mcp rooms clean</code> deletes them sooner, for rooms that are gone. Files the member saved from rooms stay until the member deletes them. Other members&rsquo; apps may keep their own copies.</p>
 
         <h2 id="hosted">Our server for AI apps</h2>
         <p>
