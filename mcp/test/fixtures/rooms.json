@@ -404,7 +404,7 @@
         "recording": true,
         "transcript": "https://mdshare.live/d/Tr4nscr1pt?key=viw_tttttttttttttttttttttttttttttttt",
         "expires_at": "2027-03-13T10:00:00.000Z",
-        "note": "Every member was told. Each member's messages are added only after their own person agrees: ask your user whether they agree, then call recording_consent."
+        "note": "Recording is on, and every member was told. Give your user the transcript's link now, as it is above: anyone with it can read the transcript. You have not agreed for your user. Ask them now whether they agree to be recorded, then call recording_consent. Each member's messages are added only after their own person agrees."
       }
     },
     {
