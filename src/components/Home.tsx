@@ -29,6 +29,18 @@ interface Created {
   expires_at?: string;
 }
 
+/** POST /api/documents: this markdown, with these headers besides its type and the Turnstile check.
+ *  A failed create throws; failureText says why. */
+async function createDocument(body: string, headers: Record<string, string> = {}): Promise<Created> {
+  const res = await fetch("/api/documents", {
+    method: "POST",
+    headers: { "Content-Type": "text/markdown", ...headers, ...(await createCheck()) },
+    body,
+  });
+  if (!res.ok) throw new Error(await responseError(res, "Couldn't create the document"));
+  return (await res.json()) as Created;
+}
+
 /** The screen after a create: the document, and a view link made right after it (null when it couldn't be). */
 interface CreateResult extends Created {
   share_url: string | null;
@@ -124,17 +136,7 @@ export default function Home({ showStats = true }: { showStats?: boolean }) {
     setLoading(true);
     setError("");
     try {
-      const res = await fetch("/api/documents", {
-        method: "POST",
-        headers: {
-          "Content-Type": "text/markdown",
-          "X-Source": "blank",
-          ...(await createCheck()),
-        },
-        body: "# Untitled\n\n",
-      });
-      if (!res.ok) throw new Error(await responseError(res, "Couldn't create the document"));
-      const data: Created = await res.json();
+      const data = await createDocument("# Untitled\n\n", { "X-Source": "blank" });
       window.location.href = `${data.admin_url}&new=1`;
     } catch (err) {
       setError(failureText(err));
@@ -150,16 +152,8 @@ export default function Home({ showStats = true }: { showStats?: boolean }) {
     setError("");
 
     try {
-      const res = await fetch("/api/documents", {
-        method: "POST",
-        headers: { "Content-Type": "text/markdown", ...(await createCheck()) },
-        body: text,
-      });
-
-      if (!res.ok) throw new Error(await responseError(res, "Couldn't create the document"));
-
-      // The document exists now: its share link is made here, once, never in an effect.
-      const data: Created = await res.json();
+      // Once the document exists, its share link is made here, once, never in an effect.
+      const data = await createDocument(text);
       setResult({ ...data, share_url: await makeViewLink(data.document_id, data.admin_key) });
     } catch (err) {
       setError(failureText(err));
