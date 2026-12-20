@@ -30,7 +30,7 @@ To update: `/plugin marketplace update urbanmorph`, then update mdshare in `/plu
 
 Every document gets four kinds of share links:
 
-- **admin** — full control (rename, regenerate keys, delete)
+- **admin** — full control (manage links, change expiry, delete)
 - **edit** — modify content
 - **comment** — add inline-anchored comments without editing
 - **view** — read-only

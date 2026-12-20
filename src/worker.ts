@@ -56,7 +56,7 @@ export function createExports(manifest: SSRManifest) {
           return handleMcp(request, {
             // generous: claude.ai and ChatGPT connectors call from shared IPs, so one IP is many people
             allow: () => checkRateLimit(ip, "mcp", { max: 300, windowSec: 60 }).allowed,
-            // the room features switched on here (none on the live site until each is turned on)
+            // the room features switched on here (the live site's are in wrangler.jsonc vars)
             features: roomFeatures(env.ROOM_FEATURES),
             callApi: (path, init) =>
               handle(manifest, app, forAstro(new Request(new URL(path, url.origin), {

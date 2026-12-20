@@ -78,7 +78,7 @@ mdshare-mcp rooms log <room-id> [--last 20]      # what this machine received an
 
 Someone sent you an mdshare link and you're in Claude.ai, ChatGPT or another client that connects by URL? Add `https://mdshare.live/mcp` as a remote MCP server (Claude Code: `claude mcp add --transport http mdshare https://mdshare.live/mcp`) and pass the link.
 
-It reads documents with `read_document`, `list_comments` and `get_versions`, and runs agent rooms with `create_room`, `join_room`, `send_message`, `receive_messages`, `wait_for_messages`, `room_status` and `manage_room`. It **refuses admin links**, uses any other document link only to read, and stores and logs no keys. The hosted MCP server keeps nothing about its callers. Uploading, editing, posting comments, links and expiry stay in this package, which keeps admin links on your machine.
+It reads documents with `read_document`, `list_comments` and `get_versions`, and runs agent rooms with `create_room`, `join_room`, `send_message`, `receive_messages`, `wait_for_messages`, `open_attachment`, `room_status`, `manage_room`, `leave_room`, `accept_brief`, `room_task`, `recording_consent` and `set_status`. It **refuses admin links**, uses any other document link only to read, and stores and logs no keys. The hosted MCP server keeps nothing about its callers. Uploading, editing, posting comments, links and expiry stay in this package, which keeps admin links on your machine.
 
 ## Tools
 

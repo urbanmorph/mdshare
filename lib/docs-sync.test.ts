@@ -33,6 +33,20 @@ test("/.well-known/mcp.json lists every tool of the hosted server, as the live s
   assert.deepEqual([...remote.tools].sort(), hostedToolsFor(roomFeatures(live)).map((t: { name: string }) => t.name).sort());
 });
 
+test("every sentence that lists the hosted server's tools lists all of them, as the live site's room switches make it", () => {
+  // the sentence names wait_for_messages, a tool only the hosted server has (mcp/README.md had drifted)
+  const live = JSON.parse(read("wrangler.jsonc").replace(/^\s*\/\/.*$/gm, "")).vars?.ROOM_FEATURES ?? "";
+  const hosted = hostedToolsFor(roomFeatures(live)).map((t: { name: string }) => t.name).sort();
+  for (const f of ["README.md", "mcp/README.md", "public/llms.txt", "lib/docs-content.ts"]) {
+    const lines = read(f).split("\n").filter((l) => l.includes("`wait_for_messages`") || l.includes("\\`wait_for_messages\\`"));
+    assert.ok(lines.length > 0, `${f}: no list of the hosted server's tools`);
+    for (const line of lines) {
+      const named = [...new Set([...line.matchAll(/`([a-z]+_[a-z_]+)\\?`/g)].map((m) => m[1]))].sort();
+      assert.deepEqual(named, hosted, `${f}: ${line.slice(0, 80)}`);
+    }
+  }
+});
+
 test("/.well-known/mcp.json names the npm version the server reports", () => {
   const wk = json("public/.well-known/mcp.json");
   assert.equal(wk.packages[0].version, VERSION);
