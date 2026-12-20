@@ -42,12 +42,14 @@ test("the server declares the channel capability", async () => {
 
 test("when the app disconnects, the server stops every room watcher (no orphaned connections)", async () => {
   const stopped = [];
+  let onStop;
+  const stoppedOnce = new Promise((res) => (onStop = res));
   globalThis.fetch = async () => new Response(JSON.stringify({ message_ttl_hours: 1, members: [{ label: "Sathya", you: true }] }), { status: 200 });
-  const { client } = await connect({}, createServer({ connect: (o) => ({ stop: () => stopped.push(o.id), ack() {} }) }));
+  const { client } = await connect({}, createServer({ connect: (o) => ({ stop: () => (stopped.push(o.id), onStop()), ack() {} }) }));
   const r = await client.callTool("watch_room", { room: LINK });
   assert.equal(r.isError, undefined, r.content?.[0]?.text);
   await client.close();
-  await new Promise((res) => setTimeout(res, 50));
+  await stoppedOnce;
   assert.deepEqual(stopped, ["Rm3_dE-9xZ"]);
 });
 
@@ -59,7 +61,7 @@ test("a watched room whose connection ends because it is gone is marked ended in
   await client.callTool("watch_room", { room: LINK });
   const rooms = async () => JSON.parse(await readFile(join(process.env.HOME, ".mdshare-mcp", "rooms.json"), "utf-8"));
   conns[0].onEnd("Replaced by a newer connection", false);
-  await new Promise((res) => setTimeout(res, 20));
+  await new Promise((res) => setTimeout(res, 20)); // a bounded wait for what must NOT happen: no mark is written
   assert.equal((await rooms())[0].ended_at, undefined);
   await client.callTool("watch_room", { room: LINK });
   conns[1].onEnd("Not found", true);

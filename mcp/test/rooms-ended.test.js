@@ -93,17 +93,19 @@ test("an existing ended_at is never moved", async () => {
 
 test("listen: the live connection ending because the room is gone marks it ended; being replaced does not", async () => {
   await save([{ id: "GoneRoom01", label: "Me", url: link("GoneRoom01", "a"), joined_at: ago(1) }]);
-  let room;
-  const io = { out() {}, err() {}, connectRoom: (o) => ((room = o), { ack() {}, stop() {} }) };
-  let done = run(["listen", "GoneRoom01"], io);
-  while (!room) await new Promise((r) => setTimeout(r, 5));
-  room.onEnd("Replaced by a newer connection", false);
+  let connected;
+  const io = { out() {}, err() {}, connectRoom: (o) => (connected(o), { ack() {}, stop() {} }) };
+  /** Runs listen and resolves with the room's callbacks once it connects. */
+  const listen = () => {
+    const room = new Promise((r) => (connected = r));
+    return [run(["listen", "GoneRoom01"], io), room];
+  };
+  let [done, room] = listen();
+  (await room).onEnd("Replaced by a newer connection", false);
   await done;
   assert.equal((await saved())[0].ended_at, undefined);
-  room = null;
-  done = run(["listen", "GoneRoom01"], io);
-  while (!room) await new Promise((r) => setTimeout(r, 5));
-  room.onEnd("Not found", true);
+  [done, room] = listen();
+  (await room).onEnd("Not found", true);
   await done;
   assert.ok((await saved())[0].ended_at);
 });
@@ -259,13 +261,16 @@ test("a log whose room still has a saved record is never deleted for its age; ot
 
 test("cleanupSoon never waits and never fails, and says nothing that holds a key", async () => {
   await save([{ id: "Down000001", label: "Me", url: link("Down000001", "a"), joined_at: ago(45) }]);
-  globalThis.fetch = async () => { throw new Error(`boom ${key("a")}`); };
+  let asked;
+  const lookedUp = new Promise((r) => (asked = r));
+  globalThis.fetch = async () => { asked(); throw new Error(`boom ${key("a")}`); };
   const said = [];
   const { error, warn, log } = console;
   console.error = console.warn = console.log = (...a) => said.push(a.join(" "));
   try {
     assert.equal(cleanupSoon(NOW), undefined, "returns at once, nothing to await");
-    await new Promise((r) => setTimeout(r, 50));
+    await lookedUp; // the clean-up has reached the room lookup, which fails
+    await new Promise((r) => setTimeout(r, 50)); // a bounded wait for what must NOT happen: a line with the key
   } finally {
     Object.assign(console, { error, warn, log });
   }

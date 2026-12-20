@@ -31,11 +31,13 @@ function fakeDb() {
   ]);
   const states = new Map<string, BriefRead>([["brief01", ok("h1")], ["brief02", ok("g1")]]);
   const calls: string[] = [];
-  const held = new Map<string, Promise<void>>();
+  const held = new Map<string, { gate: Promise<void>; arrived: () => void }>();
   const failing = new Set<string>();
   const step = async (name: string) => {
     calls.push(name);
-    await held.get(name);
+    const h = held.get(name);
+    h?.arrived();
+    await h?.gate;
     if (failing.has(name)) throw new Error(`${name} failed: secret text`);
   };
   const fx = {
@@ -48,14 +50,22 @@ function fakeDb() {
       return states.get(docId) ?? { state: "gone" as const, why: "it was deleted", hash: null, bytes: 0, expires_at: null };
     },
   };
-  /** Holds a step until the returned function is called. */
+  /**
+   * Holds a step until the returned function is called. Its `reached` resolves when a call arrives
+   * at the step and is parked there: wait for that, never for time.
+   */
   const hold = (name: string) => {
     let release!: () => void;
-    held.set(name, new Promise<void>((r) => (release = r)));
-    return () => {
-      held.delete(name);
-      release();
-    };
+    let arrived!: () => void;
+    const reached = new Promise<void>((r) => (arrived = r));
+    held.set(name, { gate: new Promise<void>((r) => (release = r)), arrived });
+    return Object.assign(
+      () => {
+        held.delete(name);
+        release();
+      },
+      { reached }
+    );
   };
   return { fx, links, states, calls, hold, failing };
 }
@@ -194,7 +204,7 @@ test("set_brief: the room closed, the caller removed or demoted during the looku
     const r = await newRoom();
     const release = r.db.hold("link");
     const pending = r.manage("Asha", { action: "set_brief", brief_url: URL1 });
-    await new Promise((res) => setTimeout(res, 5));
+    await release.reached;
     assert.equal((await r.manage("Asha", { action: "close_room" })).status, 200);
     release();
     assert.equal((await pending).status, 404);
@@ -207,7 +217,7 @@ test("set_brief: the room closed, the caller removed or demoted during the looku
     await r.manage("Asha", { action: "add_manager", label: "Ravi", human: true });
     const release = r.db.hold("state:brief01");
     const pending = r.manage("Ravi", { action: "set_brief", brief_url: URL1 });
-    await new Promise((res) => setTimeout(res, 5));
+    await release.reached;
     assert.equal((await r.manage("Asha", change)).status, 200, what);
     release();
     assert.equal((await pending).status, status, what);
@@ -221,7 +231,7 @@ test("accept_brief: the room closed, or the caller removed, during its read: not
     await r.manage("Asha", { action: "set_brief", brief_url: URL1 });
     const release = r.db.hold("state:brief01");
     const pending = r.accept("Ravi", "h1");
-    await new Promise((res) => setTimeout(res, 5));
+    await release.reached;
     await r.manage("Asha", { action: "close_room" });
     release();
     assert.equal((await pending).status, 404);
@@ -230,7 +240,7 @@ test("accept_brief: the room closed, or the caller removed, during its read: not
   await r.manage("Asha", { action: "set_brief", brief_url: URL1 });
   const release = r.db.hold("state:brief01");
   const pending = r.accept("Ravi", "h1");
-  await new Promise((res) => setTimeout(res, 5));
+  await release.reached;
   await r.manage("Asha", { action: "remove_member", label: "Ravi" });
   release();
   assert.equal((await pending).status, 404);
@@ -308,7 +318,7 @@ test("a read that returns after set_brief replaced the brief changes nothing", a
   await r.manage("Asha", { action: "set_brief", brief_url: URL1 });
   const release = r.db.hold("state:brief01");
   const check = r.after(T0 + 20 * MIN);
-  await new Promise((res) => setTimeout(res, 5));
+  await release.reached;
   assert.equal((await r.manage("Asha", { action: "set_brief", brief_url: URL2 }, T0 + 20 * MIN)).status, 200);
   await drain(r, "Ravi", T0 + 20 * MIN);
   r.db.states.set("brief01", { state: "gone", why: "it was deleted", hash: null, bytes: 0, expires_at: null });
@@ -451,6 +461,9 @@ test("a reply costs one more statement with the switch on, with or without a bri
 
 test("a read that never answers ends within its limit, in each of the three places; its late answer changes nothing", async () => {
   const LIMIT = 30;
+  // A bounded wait for something that must NOT happen. within() has dropped the late answer, so no
+  // product code waits on it and there is no event to wait for: 10 ms lets it arrive and be ignored.
+  const lateAnswer = () => new Promise((res) => setTimeout(res, 10));
   // set_brief: the lookup never answers
   {
     const r = await newRoom(BRIEF, LIMIT);
@@ -460,7 +473,7 @@ test("a read that never answers ends within its limit, in each of the three plac
     assert.equal(res.status, 503);
     assert.ok(Date.now() - started < 1000, "within its limit");
     release();
-    await new Promise((res) => setTimeout(res, 10));
+    await lateAnswer();
     assert.equal(kv(r.d, "brief"), null, "the late answer stored nothing");
   }
   // accept_brief: the read of the hash never answers
@@ -472,7 +485,7 @@ test("a read that never answers ends within its limit, in each of the three plac
     assert.equal(res.status, 503);
     r.db.states.set("brief01", ok("h9"));
     release();
-    await new Promise((res) => setTimeout(res, 10));
+    await lateAnswer();
     assert.deepEqual(acceptedKeys(r.d), []);
     assert.equal((await r.status("Ravi")).room.brief.hash, "h1", "and kept nothing from it");
   }
@@ -489,7 +502,7 @@ test("a read that never answers ends within its limit, in each of the three plac
     assert.equal(res.data.room.brief.hash, "h1");
     r.db.states.set("brief01", ok("h9"));
     release();
-    await new Promise((res) => setTimeout(res, 10));
+    await lateAnswer();
     assert.equal((await r.status("Ravi", T0 + 15 * MIN)).room.brief.hash, "h1", "the late answer changed nothing");
     r.db.calls.length = 0;
     await r.after(T0 + 15 * MIN + 59_000);
@@ -505,7 +518,7 @@ test("accept_brief: the room closed during the read, and the read then failed: 4
   const release = r.db.hold("state:brief01");
   r.db.failing.add("state:brief01");
   const pending = r.accept("Ravi", "h1");
-  await new Promise((res) => setTimeout(res, 5));
+  await release.reached;
   assert.equal((await r.manage("Asha", { action: "close_room" })).status, 200);
   release();
   assert.equal((await pending).status, 404);

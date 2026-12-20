@@ -339,15 +339,20 @@ test("a manager removed while their add_member waited doesn't add the member", a
   const real = crypto.subtle.digest.bind(crypto.subtle);
   let n = 0;
   let release!: () => void;
+  let arrived!: () => void;
   const held = new Promise<void>((r) => (release = r));
+  const reached = new Promise<void>((r) => (arrived = r));
   // Ravi's call hashes twice: his own key, then the new member's. Hold the second.
   crypto.subtle.digest = (async (...a: Parameters<typeof real>) => {
-    if (++n === 2) await held;
+    if (++n === 2) {
+      arrived();
+      await held;
+    }
     return real(...a);
   }) as typeof crypto.subtle.digest;
   try {
     const adding = raw("manage", keys.Ravi, { action: "add_member", label: "Dev", key: "mbr_" + "d".repeat(24) });
-    await new Promise((r) => setTimeout(r, 20));
+    await reached;
     assert.equal(n, 2, "it is waiting on the new key's hash");
     assert.equal((await manage("Asha", { action: "remove_member", label: "Ravi" })).status, 200);
     release();
