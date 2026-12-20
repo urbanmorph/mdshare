@@ -250,6 +250,11 @@
 /* Headings in the site's own pages are monospace: the site's second font, for its technical feel. Not in
    documents: most are in other scripts. The type-* utilities set their sizes. */
 :is(h1, h2, h3):not(.doc-prose *) { font-family: var(--font-mono), var(--font-sans); letter-spacing: -0.02em; }
+/* A heading's last line never holds one word alone. In the base layer, so a heading's own
+   utility wins (type-title and the h1s balance their lines). */
+@layer base {
+  h2, h3 { text-wrap: pretty; }
+}
 
 body {
   background: var(--color-canvas);
@@ -299,9 +304,13 @@ select:focus-visible {
 :where(.prose-docs) ol { list-style: decimal; }
 :where(.prose-docs) li { margin-bottom: 0.25rem; }
 /* Links in text: one rule, so no page writes the classes by hand. A link's own classes win
-   (LinkButton, cards), because :where() has no specificity. */
-:where(.prose-docs) a { color: var(--color-accent); text-decoration: underline; text-underline-offset: 2px; }
-:where(.prose-docs) a:hover { color: var(--color-accent-hover); }
+   (LinkButton, cards): the rule is in @layer components, below Tailwind's utilities. Outside a
+   layer it would beat every utility, whatever the specificity, and paint a LinkButton's text
+   orange on orange. */
+@layer components {
+  :where(.prose-docs) a { color: var(--color-accent); text-decoration: underline; text-underline-offset: 2px; }
+  :where(.prose-docs) a:hover { color: var(--color-accent-hover); }
+}
 
 /* /docs: the API reference rendered from markdown (lib/docs-content.ts). */
 .docs-md h1 + p { color: var(--color-fg); font-size: 1.05rem; }

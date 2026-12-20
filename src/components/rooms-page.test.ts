@@ -130,3 +130,8 @@ test("a lost link: the owner's case is said plainly, after the sentences that we
   assert.match(a, /Make another member a manager early/);
   assert.match(a, /A room nobody uses deletes itself\.$/);
 });
+
+test("who does what: the room deletes a message once read, and a file about an hour after it is saved", () => {
+  assert.match(PAGE, /head: "The room", rows: \["Carries messages, files and tasks\.", "Deletes a message once it is read, and a file about an hour after it is saved\.",/);
+  assert.doesNotMatch(PAGE, /Deletes each one once it is read or saved/, "files are kept about an hour (#165)");
+});

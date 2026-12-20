@@ -17,7 +17,9 @@
     box.style.margin = getComputedStyle(pre).margin;
     pre.replaceWith(box);
     pre.style.setProperty("margin", "0", "important"); // cards set it with !important
-    pre.classList.add("pr-24"); // room for the button, so it never covers the first line
+    // The code starts below the button, so no line runs under it (right padding would only show at
+    // the end of a line scrolled sideways). Important: the prose rule sets the padding outside any layer.
+    pre.classList.add("pt-11!", "pointer-coarse:pt-14!");
     const button = document.createElement("button");
     button.type = "button";
     const live = document.createElement("span");

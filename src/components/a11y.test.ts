@@ -209,3 +209,11 @@ test("a refused save says why, not 'check your connection'", () => {
   const src = readFileSync(resolve(ROOT, "lib/use-document-sync.ts"), "utf8");
   assert.match(src, /if \(!res\.ok\) \{\s*showStatus\(refusedStatus\(res\.status\)\);/);
 });
+
+test("the screen after creating a document: each read-only field is named by its caption", () => {
+  const src = read("src/components/Home.tsx");
+  for (const [id, caption] of [["admin-url", "Admin link: your master key"], ["admin-key", "Admin key"]]) {
+    assert.match(src, new RegExp(`<label htmlFor="${id}"[^>]*>\\s*${caption}\\s*</label>`), caption);
+    assert.match(src, new RegExp(`<input\\s+id="${id}"\\s+type="text"\\s+readOnly`), id);
+  }
+});

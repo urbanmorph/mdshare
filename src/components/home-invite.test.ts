@@ -54,7 +54,8 @@ test("three portraits, each with a caption: who, where and when, and what their 
   assert.equal(figures.length, 3);
   figures.forEach((f, i) => {
     const who = ["Asha", "Daniel", "Helen"][i];
-    assert.match(f, /<Photo name="[a-z-]+" sizes=\{PORTRAIT\} eager \/>/, who);
+    // the first is fetched first (photo.test.ts)
+    assert.match(f, i === 0 ? /<Photo name="[a-z-]+" sizes=\{PORTRAIT\} eager priority \/>/ : /<Photo name="[a-z-]+" sizes=\{PORTRAIT\} eager \/>/, who);
     assert.match(f, new RegExp(`<figcaption class=\\{CAPTION\\}><strong[^>]*>${who}, [A-Za-z]+, \\d{1,2}:\\d{2}\\.</strong>`), who);
   });
 });
@@ -270,4 +271,11 @@ test("the room's line is as long as its chips: it shares a box with the list and
   assert.ok(box, "the line and the list, alone in one positioned box");
   assert.match(box![0], /class="room-line absolute left-\[11px\] top-0 bottom-0 /, "on a phone it runs the height of the stacked chips");
   assert.doesNotMatch(box![0], /<p\b/);
+});
+
+test("the home page says the apps it works with, and that there are others (the setup picker lists nine)", () => {
+  assert.match(INDEX, /Nothing to install for most apps\. Works with Claude, ChatGPT, Codex, Antigravity and others\. Each person can use a different one\./);
+  for (const f of ["src/pages/index.astro", "src/pages/agent-rooms.astro", "src/pages/install-mdshare-plugin.astro", "src/pages/about.astro", "src/pages/r/[id].astro", "src/components/Home.tsx"]) {
+    assert.doesNotMatch(read(f), /Works with Claude, ChatGPT, Codex and Antigravity/, f);
+  }
 });

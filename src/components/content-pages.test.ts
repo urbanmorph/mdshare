@@ -188,3 +188,46 @@ test("home stats bar formats counts with the shared helper", () => {
   assert.doesNotMatch(home, /notation: "compact"/);
   assert.match(home, /compactCount\(/);
 });
+
+// Each rule of a stylesheet with the at-rules around it, comments removed.
+function cssRules(css: string): { selector: string; within: string[] }[] {
+  const out: { selector: string; within: string[] }[] = [];
+  const stack: string[] = [];
+  let head = "";
+  for (const ch of css.replace(/\/\*[\s\S]*?\*\//g, "")) {
+    if (ch === "{") { stack.push(head.trim()); head = ""; }
+    else if (ch === "}") { const s = stack.pop()!; if (!s.startsWith("@")) out.push({ selector: s, within: stack.filter((x) => x.startsWith("@")) }); head = ""; }
+    else if (ch === ";") head = "";
+    else head += ch;
+  }
+  return out;
+}
+
+test("a link button looks the same inside .prose-docs as outside: the text-link rules sit below the utilities", () => {
+  // Tailwind's utilities live in @layer utilities. A rule outside any layer beats every layered
+  // rule, whatever its specificity, so an unlayered prose link rule repainted LinkButton's text
+  // orange on orange (/privacy, /terms). In @layer components, a link's own classes win.
+  const css = read("src/styles/globals.css");
+  const linkRules = cssRules(css).filter((r) => /\.prose-docs/.test(r.selector) && /(^|[\s>+~(,])a(?=$|[\s:.[,)])/.test(r.selector));
+  assert.ok(linkRules.length >= 2, "the prose link rule and its hover");
+  for (const r of linkRules) assert.ok(r.within.includes("@layer components"), `${r.selector} is outside @layer components`);
+  const button = read("src/components/LinkButton.astro");
+  assert.match(button, /no-underline/, "and the button drops the underline itself");
+});
+
+test("h2 and h3 never leave one word alone on their last line; the hero h1 keeps its own wrapping", () => {
+  const css = read("src/styles/globals.css");
+  // in the base layer, so a heading's own utility (type-title's balance) still wins
+  assert.match(css, /@layer base \{\s*h2,\s*h3 \{ text-wrap: pretty; \}\s*\}/);
+  assert.doesNotMatch(css, /\bh1\b[^{]*\{[^}]*text-wrap: pretty/, "not on h1");
+  assert.match(css, /@utility type-display \{[^}]*text-wrap: balance;/, "the hero title as it was");
+});
+
+test("a code block's Copy button sits in a strip above the code, so a long line never runs under it", () => {
+  const script = read("src/components/CodeCopy.astro");
+  // the button: 8 px from the top, 33 px tall for a mouse and 44 px for a finger (tap); the code starts below it
+  assert.match(script, /const BUTTON = `tap absolute right-2 top-2 py-1 \$\{COPY_BUTTON\}`;/);
+  // important: the prose pre rule sets its padding outside any layer, so a plain utility would lose
+  assert.match(script, /pre\.classList\.add\("pt-11!", "pointer-coarse:pt-14!"\)/);
+  assert.doesNotMatch(script, /pr-24/, "right padding only shows at the end of a scrolled line");
+});

@@ -29,16 +29,15 @@ export function AppPicker() {
           <span aria-hidden="true" className="min-w-7 font-mono text-[28px] font-semibold leading-none text-accent">1</span>
           <div className="flex min-w-0 flex-1 flex-col gap-3">
             <p className="m-0 text-lg leading-normal text-fg-strong">{app.where}</p>
-            {/* data-own-copy: this block has its own Copy button, so CodeCopy.astro skips it. min-h-14: room
-                for that 44 px button and its 6 px margins on a one-line snippet. */}
-            <div className="relative" data-own-copy>
-              <pre className="m-0 min-h-14 overflow-x-auto rounded-xl bg-raised py-3 pl-4 pr-28 font-mono text-[15px] leading-relaxed text-fg-strong whitespace-pre [scrollbar-color:var(--color-line-active)_transparent]">
+            {/* data-own-copy: this block has its own Copy button, so CodeCopy.astro skips it. The button is the
+                snippet's sibling in the flow, so no text can run under it: beside a short snippet, below a long
+                one on a phone. The snippet wraps (Copy copies the exact text), so all of it shows. */}
+            <div className="flex flex-wrap items-start justify-end gap-2 rounded-xl bg-raised p-1.5" data-own-copy>
+              <pre className="m-0 min-w-0 flex-[1_1_16rem] py-1.5 pl-2.5 font-mono text-[15px] leading-relaxed text-fg-strong whitespace-pre-wrap [overflow-wrap:anywhere]">
                 {app.snippet}
               </pre>
-              <div className="absolute right-1.5 top-1.5">
-                {/* keyed by app, so "Copied" resets when another app is chosen */}
-                <CopyButton key={app.id} text={app.snippet} label="Copy the setup" />
-              </div>
+              {/* keyed by app, so "Copied" resets when another app is chosen */}
+              <CopyButton key={app.id} text={app.snippet} label="Copy the setup" />
             </div>
           </div>
         </li>

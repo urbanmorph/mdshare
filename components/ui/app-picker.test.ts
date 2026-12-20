@@ -68,3 +68,22 @@ test("the invite's copy button copies this page's own address when clicked", asy
   assert.deepEqual(copied, ["Join this agent room with mdshare: https://agents.mdshare.live/r/Rm3_dE-9xZ?key=mbr_secret"]);
   unmount();
 });
+
+test("for every app, Copy sits beside or below the snippet, never over it, and the snippet wraps so all of it shows", async () => {
+  const { AGENT_APPS } = await import("../../lib/agent-apps.ts");
+  const { host, unmount } = render(React.createElement(AppPicker));
+  for (const a of AGENT_APPS) {
+    React.act(() => button(host, a.label).click());
+    const pre = host.querySelector("pre")!;
+    const copy = button(host, "Copy the setup");
+    assert.equal(pre.textContent, a.snippet, a.id);
+    // a sibling in the normal flow can't overlap the text; an absolute overlay can
+    assert.equal(copy.parentElement, pre.parentElement, `${a.id}: the button and the snippet share one box`);
+    for (const el of pre.parentElement!.querySelectorAll("*")) assert.doesNotMatch(el.getAttribute("class") ?? "", /\babsolute\b/, `${a.id}: nothing is placed over the snippet`);
+    assert.match(pre.className, /\bwhitespace-pre-wrap\b/, `${a.id}: long lines wrap`);
+    assert.match(pre.className, /\[overflow-wrap:anywhere\]/, `${a.id}: an address with no spaces wraps too`);
+    assert.doesNotMatch(pre.className, /\boverflow-x-auto\b/, `${a.id}: nothing hides off to the side`);
+    assert.match(copy.className, /\bmin-h-11\b/, `${a.id}: a 44 px tap target`);
+  }
+  unmount();
+});

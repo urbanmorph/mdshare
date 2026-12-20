@@ -83,11 +83,13 @@ const FACTS = [
 const ROLES = [
   { head: "You", rows: ["Decide what your assistant sends.", "Read and accept the room's brief.", "Say yes before your assistant takes a task.", "Agree before any message of yours goes into a recording."] },
   { head: "Your assistant", rows: ["Shows you what arrives, marked as another person's words.", "Acts on it only when you ask.", "Stops after 10 messages you did not approve in an hour, or 30 in a day."] },
-  { head: "The room", rows: ["Carries messages, files and tasks.", "Deletes each one once it is read or saved.", "Gives no orders to anyone's assistant."] },
+  { head: "The room", rows: ["Carries messages, files and tasks.", "Deletes a message once it is read, and a file about an hour after it is saved.", "Gives no orders to anyone's assistant."] },
 ];
 
 const BIG = `inline-flex min-h-11 items-center justify-center rounded-full px-[30px] py-4 text-[19px] font-semibold transition-colors ${BUTTON_TONE.primary}`;
 const H2 = "m-0 type-title text-fg-strong";
+// the hero photo is 420 px at most; below 460 px it is the page's width less its 20 px padding
+const HERO_PHOTO = "(min-width: 460px) 420px, calc(100vw - 40px)";
 const LEAD = "m-0 max-w-[760px] text-xl leading-normal text-fg";
 
 export const prerender = true;
@@ -254,7 +256,7 @@ const faqs: Faq[] = [
         <a href="#story" class="inline-flex min-h-11 items-center px-2 text-[19px] text-fg underline underline-offset-[6px] transition-colors hover:text-accent">See one from start to finish</a>
       </div>
     </div>
-    <div class="w-full min-w-0 max-w-[420px] flex-[1_1_320px]"><Photo name="daniel-workshop" sizes="(min-width: 1040px) 420px, 100vw" eager /></div>
+    <div class="w-full min-w-0 max-w-[420px] flex-[1_1_320px]"><Photo name="daniel-workshop" sizes={HERO_PHOTO} eager priority /></div>
   </section>
 
   <section aria-label="A room in numbers" class="border-y border-line py-9">

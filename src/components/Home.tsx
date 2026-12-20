@@ -173,11 +173,12 @@ export default function Home({ showStats = true }: { showStats?: boolean }) {
 
           <div className="bg-surface rounded-xl border border-line p-4 sm:p-6 space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-muted uppercase tracking-wide mb-2">
+              <label htmlFor="admin-url" className="block text-xs font-semibold text-muted uppercase tracking-wide mb-2">
                 Admin link: your master key
               </label>
               <div className="flex gap-2">
                 <input
+                  id="admin-url"
                   type="text"
                   readOnly
                   value={result.admin_url}
@@ -193,11 +194,12 @@ export default function Home({ showStats = true }: { showStats?: boolean }) {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-muted uppercase tracking-wide mb-2">
+              <label htmlFor="admin-key" className="block text-xs font-semibold text-muted uppercase tracking-wide mb-2">
                 Admin key
               </label>
               <div className="flex gap-2">
                 <input
+                  id="admin-key"
                   type="text"
                   readOnly
                   value={result.admin_key}
