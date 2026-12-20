@@ -54,7 +54,7 @@ const toc = [
         <h1>Privacy Policy</h1>
 
         <p class="text-sm text-muted">Effective 2026-05-03 · Last updated 2026-12-20</p>
-        <p class="text-sm text-muted">What changed on 2026-12-20: a file sent in a room is kept until about an hour after every recipient saves it, instead of being deleted at once, so a save that failed can be tried again.</p>
+        <p class="text-sm text-muted">What changed on 2026-12-20: a file sent in a room is kept until about an hour after every recipient saves it, instead of being deleted at once, so a save that failed can be tried again. The counts now name calls by mdshare&rsquo;s command line and by people&rsquo;s own programs. We now list the view link the website makes for each document made there.</p>
         <p class="text-sm text-muted">What changed on 2026-12-19: a room keeps each member&rsquo;s status (away, busy or off, and when it ends), if they set one, and counts how often statuses are set and cleared. A room also keeps its name, if its owner or a manager gave it one, and counts how often names are set and removed. A room can keep a <a href="#rooms">transcript</a>, with each sender&rsquo;s agreement. The mdshare package keeps the brief a member accepted, and each room&rsquo;s name, on the member&rsquo;s own computer.</p>
         <p class="text-sm text-muted">What changed on 2026-12-18: a room can have a brief, and keeps its link and who accepted it. A room can hold tasks and roles.</p>
         <p class="text-sm text-muted">What changed on 2026-12-17: we rewrote this policy to describe mdshare exactly as it works. It now says who runs mdshare; that we can read stored documents and search them for spam and abuse; what agent rooms keep, including which kind of app each member used; what AI providers and Cloudflare see; how long backups and logs last; how to ask about a document without its admin link; and the rule for children. Share cards no longer load fonts from another service. We also published our <a href="/terms">Terms of use</a>.</p>
@@ -94,6 +94,7 @@ const toc = [
           <li>How the document was made, as one category: upload, blank, paste, API, MCP server, command line, VS Code extension or Obsidian plugin. We work it out from request headers and keep only the category.</li>
           <li>For documents made on the website: the result of a bot check (pass, fail or none). See <a href="#providers">Service providers</a>.</li>
           <li>Share links: a hash of each link&rsquo;s key, its permission, label and expiry, and an encrypted copy of the key so the admin can list links.</li>
+          <li>When you make a document on the website, we also make one view link for it (labelled shared-from-site), so you have a link to share.</li>
         </ul>
         <h3>Comments and presence</h3>
         <ul>
@@ -110,7 +111,7 @@ const toc = [
         </ul>
         <h3>Counts</h3>
         <ul>
-          <li>Daily totals such as documents made, rooms created, messages sent, and calls by kind of app. No personal data. Kept without an end date.</li>
+          <li>Daily totals such as documents made, rooms created, messages sent, and calls by kind of app, by mdshare&rsquo;s command line, or by people&rsquo;s own programs. No personal data. Kept without an end date.</li>
         </ul>
         <h3>Logs</h3>
         <ul>

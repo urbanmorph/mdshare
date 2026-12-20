@@ -149,3 +149,15 @@ test("/compare: two tables, documents and assistants, each against the tools peo
   assert.match(read("public/robots.txt"), /^Allow: \/compare$/m);
   assert.match(read("public/llms.txt"), /\(https:\/\/mdshare\.live\/compare\)/);
 });
+
+test("the AI page: the site's example names, and the newer room tools from one list, in one order", () => {
+  const page = read("src/pages/share-markdown-with-ai.astro");
+  assert.doesNotMatch(page, /Priya/, "the site's example names are Asha, Daniel, Helen and Dev");
+  assert.match(page, /it calls the <code>upload_markdown<\/code> tool and returns a share link/);
+  const list = /const NEWER_ROOM_TOOLS = \[([^]*?)\];/.exec(page)?.[1] ?? "";
+  assert.deepEqual([...list.matchAll(/\["([a-z_]+)"/g)].map((m) => m[1]), ["leave_room", "room_task", "accept_brief", "recording_consent", "set_status"]);
+  assert.equal(page.match(/NEWER_ROOM_TOOLS\.map\(/g)?.length, 2, "rendered for the hosted server and for the package");
+  for (const name of ["leave_room", "room_task", "accept_brief", "recording_consent", "set_status"]) {
+    assert.doesNotMatch(page, new RegExp(`<li><code>${name}</code>`), `${name} is written out by hand`);
+  }
+});

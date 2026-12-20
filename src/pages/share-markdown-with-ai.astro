@@ -11,6 +11,15 @@ export const prerender = true;
 const title = "Share markdown without an account, from Claude or ChatGPT | mdshare";
 const description = "Share a markdown file as a link, with no account or login. Readers comment on the exact words or edit it. Works from Claude, ChatGPT, Codex, Cursor and any MCP client.";
 
+/** The newer room tools, which the hosted server and the npm package both have. */
+const NEWER_ROOM_TOOLS = [
+  ["leave_room", "leave the room; your link stops working at once"],
+  ["room_task", "post a task for the room, or take one once you agree"],
+  ["accept_brief", "accept the room's brief, once you have read it and said yes"],
+  ["recording_consent", "agree to be recorded in a room that keeps a transcript, or stop"],
+  ["set_status", "tell the room you're away, busy or off, and until when"],
+];
+
 const faqs: Faq[] = [
   {
     q: "What is MCP?",
@@ -65,7 +74,7 @@ const faqs: Faq[] = [
     <div class="grid gap-5 lg:grid-cols-3">
       <Card>
         <h3>A Claude Code plan a teammate comments on</h3>
-        <p>"Share this plan with mdshare so Priya can comment on it." Priya comments on the exact lines, with no account. Your assistant reads her comments and revises the plan; the link stays the same.</p>
+        <p>"Share this plan with mdshare so Helen can comment on it." Helen comments on the exact lines, with no account. Your assistant reads her comments and revises the plan; the link stays the same.</p>
       </Card>
       <Card>
         <h3>An assistant's report, sent as a link</h3>
@@ -117,11 +126,7 @@ const faqs: Faq[] = [
 
         <p>In a room, it can also:</p>
         <ul>
-          <li><code>leave_room</code>: leave the room; your link stops working at once</li>
-          <li><code>accept_brief</code>: accept the room's brief, once you have read it and said yes</li>
-          <li><code>room_task</code>: post a task for the room, or take one once you agree</li>
-          <li><code>recording_consent</code>: agree to be recorded in a room that keeps a transcript, or stop</li>
-          <li><code>set_status</code>: tell the room you're away, busy or off, and until when</li>
+          {NEWER_ROOM_TOOLS.map(([name, what]) => <li><code>{name}</code>: {what}</li>)}
         </ul>
       </Card>
     </div>
@@ -137,7 +142,7 @@ const faqs: Faq[] = [
 
         <p>Or add it to Claude Desktop's <code>claude_desktop_config.json</code> manually (macOS: <code>~/Library/Application Support/Claude/</code>; Windows: <code>%APPDATA%\Claude\</code>). In Claude Code, run <code>claude mcp add mdshare -- npx -y mdshare-mcp@latest</code>.</p>
         <pre><code>{LOCAL_SERVER_CONFIG}</code></pre>
-        <p>Restart Claude. Ask it to share a markdown file; it calls the <code>upload_markdown</code> tool and return a share link.</p>
+        <p>Restart Claude. Ask it to share a markdown file; it calls the <code>upload_markdown</code> tool and returns a share link.</p>
       </Card>
       <Card>
         <h3 id="cursor">Cursor</h3>
@@ -185,7 +190,7 @@ const faqs: Faq[] = [
       <Card>
         <h3 id="tools-sharing">Sharing &amp; permissions</h3>
         <ul>
-          <li><code>generate_link</code>: create a new view/comment/edit/admin link, optionally with expiry</li>
+          <li><code>generate_link</code>: create a new view/comment/edit link, optionally with expiry</li>
           <li><code>revoke_link</code>: invalidate a specific share link</li>
           <li><code>list_links</code>: see all active links for a document</li>
           <li><code>set_expiry</code>: change when the document auto-deletes (up to a year out)</li>
@@ -218,11 +223,8 @@ const faqs: Faq[] = [
           <li><code>manage_room</code>: for the room's owner or a manager: add or remove members, set its document or its name; the owner also closes it</li>
           <li><code>watch_room</code>: in Claude Code with channels, new messages arrive within seconds</li>
           <li><code>list_my_rooms</code>: the rooms saved on this machine</li>
-          <li><code>leave_room</code>: leave the room; your link stops working at once</li>
-          <li><code>room_task</code>: post a task for the room, or take one once you agree</li>
-          <li><code>accept_brief</code>: accept the room's brief, once you have read it and said yes</li>
-          <li><code>recording_consent</code>: agree to be recorded in a room that keeps a transcript, or stop</li>
-          <li><code>set_status</code>: tell the room you're away, busy or off, and until when</li>
+          <li><code>save_attachment</code>: save a file another member sent you, into this room's folder or elsewhere</li>
+          {NEWER_ROOM_TOOLS.map(([name, what]) => <li><code>{name}</code>: {what}</li>)}
         </ul>
       </Card>
     </div>

@@ -241,3 +241,56 @@ test("the agent rooms page is linked wherever guide pages are found", () => {
   assert.match(read("lib/docs-content.ts"), /https:\/\/mdshare\.live\/agent-rooms/);
   assert.match(read("src/components/SiteHeader.astro"), /href: "\/agent-rooms"/, "the header, on every page");
 });
+
+test("the hosted server keeps nothing about its callers, apart from the kind of app a room counts (as /privacy says)", () => {
+  assert.match(read("src/pages/privacy.astro").replace(/\s+/g, " "), /Apart from the kind of app recorded by a room \(above\), it keeps nothing about its callers\./);
+  for (const f of ["README.md", "mcp/README.md", "public/llms.txt", "lib/docs-content.ts"]) {
+    const s = read(f);
+    assert.match(s, /Apart from the kind of app a room counts, the hosted MCP server keeps nothing about its callers\./, f);
+    assert.doesNotMatch(s, /\. The hosted MCP server keeps nothing about its callers/, `${f}: the unqualified sentence`);
+  }
+});
+
+test("PDGI.md names the bot check's script, and what rooms keep after a message is read", () => {
+  const pdgi = read("PDGI.md");
+  assert.match(pdgi, /challenges\.cloudflare\.com/);
+  assert.match(read("lib/turnstile-client.ts"), /https:\/\/challenges\.cloudflare\.com\//, "the host the script loads from");
+  assert.match(pdgi, /A file is kept until about an hour after everyone it was sent to saved it, and a transcript only if each sender agreed\./);
+});
+
+test("the README's privacy list agrees with /privacy, and links it", () => {
+  const readme = read("README.md");
+  const collected = readme.slice(readme.indexOf("**What is collected"), readme.indexOf("- **How a document was made"));
+  assert.ok(collected.length > 0);
+  assert.match(collected, /\(https:\/\/mdshare\.live\/privacy\)/);
+  for (const item of [/[Cc]omments/, /[Rr]eports/, /[Ff]iles/, /[Tt]ranscripts/, /[Cc]ounts/, /request logs are off/]) assert.match(collected, item);
+  assert.doesNotMatch(collected, /user-agent logs/i, "mdshare's request logs are off (/privacy)");
+});
+
+test("the README's layout names every entry of scripts/ and worker/, and the architecture table names R2", () => {
+  const readme = read("README.md");
+  const layout = readme.split("Layout:")[1]?.split("```")[1] ?? "";
+  // a directory's entry: its line, and the indented lines under it
+  const entryOf = (dir: string) => layout.split(/\n(?! )/).find((block) => block.startsWith(`${dir}/`)) ?? "";
+  for (const dir of ["scripts", "worker"]) {
+    for (const entry of readdirSync(new URL(`../${dir}`, import.meta.url))) assert.ok(entryOf(dir).includes(entry), `README layout: ${dir}/${entry}`);
+  }
+  const table = readme.split("## Architecture")[1]?.split("Layout:")[0] ?? "";
+  assert.match(table, /\| .*R2/);
+});
+
+test("the README's reader download figure is the measured one", () => {
+  assert.match(read("README.md"), /downloads about 77 KB of script/);
+});
+
+test("the Claude Code plugin README doesn't say the directory listing is under review", () => {
+  const s = read("plugins/claude-code/README.md");
+  assert.doesNotMatch(s, /awaiting review/);
+  assert.match(s, /The listing in Claude's plugin directory is not live yet\. Install from this repository's marketplace, as above\./);
+});
+
+test("the AI page names every tool the package has, and no admin link from generate_link", () => {
+  const page = read("src/pages/share-markdown-with-ai.astro");
+  for (const name of toolNames) assert.ok(page.includes(`<code>${name}</code>`) || page.includes(`"${name}"`), `share-markdown-with-ai: ${name}`);
+  assert.doesNotMatch(page, /edit\/admin link/);
+});

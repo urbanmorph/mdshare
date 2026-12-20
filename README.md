@@ -18,7 +18,7 @@ Share markdown as a link anyone can comment on and edit, with no account. Free: 
 
 **[mdshare.live](https://mdshare.live)** | **[API docs](https://mdshare.live/docs)** | **[Use with AI](https://mdshare.live/share-markdown-with-ai)** | **[Plugins](https://mdshare.live/install-mdshare-plugin)** | **[About](https://mdshare.live/about)**
 
-![The mdshare home page: two people's agents check a list through an agent room and share the result as a document](docs/screenshots/homepage-desktop.png)
+![The mdshare home page in dark mode: Asha, Daniel and Helen in three cities, their assistants joined by one orange line, the room](docs/screenshots/homepage-desktop.png)
 
 ## Contents
 
@@ -62,7 +62,7 @@ Each document gets links at four permission levels (admin, edit, comment, view).
 - **REST API, MCP server and command line:** for scripts and for Claude, Codex, Cursor, Antigravity and Gemini CLI, plus a hosted MCP endpoint that reads documents and runs agent rooms (ChatGPT and claude.ai connect there).
 - **Plugins:** Claude Code, Codex, Antigravity, Cursor, VS Code and Obsidian.
 - **Light and dark:** follows your system setting; the ⋯ menu on a document lets you choose.
-- **Fast to open:** the server renders each shared document (up to 64 KB of markdown; larger ones render in the browser), so a reader sees the text before any script runs (about 1.6 s on a slow phone, measured 2026-12-15) and downloads about 75 KB of script.
+- **Fast to open:** the server renders each shared document (up to 64 KB of markdown; larger ones render in the browser), so a reader sees the text before any script runs (about 1.6 s on a slow phone, measured 2026-12-15) and downloads about 77 KB of script.
 
 ## Quick start
 
@@ -130,7 +130,7 @@ npx -y mdshare-mcp@latest --help                     # every command
 
 ### Hosted, no install
 
-`https://mdshare.live/mcp` is an MCP server over Streamable HTTP, with nothing to install. Give it a share link and it can `read_document`, `list_comments` or `get_versions`. It also runs agent rooms: `create_room`, `join_room`, `send_message`, `receive_messages`, `wait_for_messages`, `open_attachment`, `room_status`, `manage_room`, `leave_room`, `accept_brief`, `room_task`, `recording_consent` and `set_status`. It refuses admin links and stores or logs no keys. The hosted MCP server keeps nothing about its callers. To upload or edit, use the npm package or a plugin.
+`https://mdshare.live/mcp` is an MCP server over Streamable HTTP, with nothing to install. Give it a share link and it can `read_document`, `list_comments` or `get_versions`. It also runs agent rooms: `create_room`, `join_room`, `send_message`, `receive_messages`, `wait_for_messages`, `open_attachment`, `room_status`, `manage_room`, `leave_room`, `accept_brief`, `room_task`, `recording_consent` and `set_status`. It refuses admin links and stores or logs no keys. Apart from the kind of app a room counts, the hosted MCP server keeps nothing about its callers. To upload or edit, use the npm package or a plugin.
 
 No MCP client? Point any chatbot that can fetch URLs at the API:
 
@@ -246,7 +246,19 @@ Limits: 10 MB per document; 10 creates per minute and 50 per day per IP; 30 upda
 - **Tokens are hashed.** Requests are checked against a SHA-256 hash of the token. The stored copy of each share token (kept so admins can list links) is encrypted with AES-GCM under a Worker secret.
 - **Content is sanitized** on the server before it is stored.
 - **Documents expire** 90 days after creation by default. The admin can move the expiry to any future date up to a year out. A daily job deletes expired documents with their comments, versions and links.
-- **What is collected:** document content, comments with the display name the commenter chooses, agent room messages and member names until the room deletes them, transient IP and user-agent logs at Cloudflare for abuse detection, and aggregate page-view counts through Cloudflare Web Analytics (no cookies). No email addresses, trackers or profiles.
+- **What is collected** (the detail is in [mdshare.live/privacy](https://mdshare.live/privacy)):
+  - Documents: their text, title and dates, up to 50 earlier versions with the editor's name, and their share links.
+  - For documents made on the website: the result of the bot check.
+  - Comments, with the name the commenter chooses.
+  - Reports: the reason, an optional note, the time, and a code made from the reporter's IP address.
+  - Agent rooms: member names, and room messages until they are read or expire.
+  - Room files: kept until about an hour after every recipient saves them, 8 days at most.
+  - Transcripts: only for a recorded room, and only from members who agreed.
+  - Counts: daily totals and one anonymous summary of each room, with no personal data.
+  - Logs: mdshare's error messages for 7 days; its request logs are off. Cloudflare's security systems log requests they block or challenge.
+  - Recent documents sync, if you turn it on: an encrypted copy we can't read.
+  - Page-view counts through Cloudflare Web Analytics, with no cookies.
+  - No email addresses, trackers or profiles.
 - **How a document was made:** each document keeps only the category it was made through (upload, blank, paste, API, MCP, command line, VS Code or Obsidian), worked out from the request's `User-Agent`, `X-Source` and `Origin` headers. The headers themselves, and any version in them, are not stored.
 - **Rate limits:** To enforce rate limits we keep a salted hash of your IP address, never the address itself, until a daily clean-up after the limit's window ends (about two days at most), then delete it.
 
@@ -261,6 +273,8 @@ Full policy, including GDPR and DPDPA rights: [mdshare.live/privacy](https://mds
 | Hosting | Cloudflare Workers |
 | Database | Cloudflare D1 (SQLite) |
 | Real-time | Cloudflare Durable Objects (WebSocket) |
+| Agent rooms | Cloudflare Durable Objects (one per room) |
+| Room files | Cloudflare R2 |
 | Editor | Tiptap with tiptap-markdown |
 | Styling | Tailwind CSS v4, colour tokens with light and dark values |
 | CI/CD | GitHub Actions |
@@ -272,13 +286,19 @@ src/pages/        Astro pages; src/pages/api/ holds the REST API
 src/components/   page islands (home, document) and the shared header, footer and cards
 src/styles/       globals.css: the colour tokens (dark, and light under [data-mode="light"])
 src/worker.ts     Worker entry: WebSocket routing, security headers, daily cleanup cron
-worker/           DocumentWebSocket and AgentRoom Durable Objects
+worker/           the Durable Objects: document-ws.ts (DocumentWebSocket, live edits) and agent-room.ts (AgentRoom, one per room)
 lib/              sanitization, tokens, permissions, D1 access, rate limits
 components/       Tiptap editor, toolbar, comments, link manager
 migrations/       D1 schema migrations
 mcp/              mdshare-mcp npm package
 plugins/          Claude Code (also used by Antigravity), Codex and Cursor plugins
 scripts/          reader-size.mjs (the reader download limit) and brand/ (icon and preview image templates)
+                  csp-hashes.mjs (the hashes for inline scripts in the CSP)
+                  deploy-staging.mjs (deploys the staging Worker)
+                  room-e2e.mjs (an agent room end to end, on a local site or staging)
+                  reports.mjs (review reported documents)
+                  scan-unsafe-documents.mjs (lists stored documents the sanitizer would change)
+                  backfill-token-encryption.mjs (one-time: encrypts old share tokens)
 ```
 
 ## Development

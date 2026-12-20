@@ -20,7 +20,7 @@ The MCP server uses `file_path` arguments so large markdown files don't burn con
 /plugin install mdshare@urbanmorph
 ```
 
-This installs from mdshare's own plugin marketplace. A listing in Anthropic's official plugin directory has been submitted and is awaiting review.
+The listing in Claude's plugin directory is not live yet. Install from this repository's marketplace, as above.
 
 The plugin brings its own mdshare server. If you also added one yourself (`claude mcp add mdshare …` or an `mdshare` entry in `~/.claude.json`), remove that one, so Claude sees one set of mdshare tools, not two.
 
