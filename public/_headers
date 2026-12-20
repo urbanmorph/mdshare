@@ -39,6 +39,10 @@
 /img/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
+# The rooms page's clip may be made again under the same name, as the photos are: the same rule.
+/video/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
 /favicon.ico
   Cache-Control: public, max-age=2592000
 
