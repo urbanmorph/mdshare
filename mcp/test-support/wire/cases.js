@@ -44,6 +44,15 @@ export const GROUPS = [
     ],
   },
   {
+    name: "pipelined initialize",
+    steps: [
+      { mark: "initialize, notifications/initialized and a room call in one chunk, without waiting" },
+      { send: line(init(1, "2025-06-18", "claude-code")) + line(note("notifications/initialized")) + line(call(2, "room_status", { room: LINK })) },
+      { lines: 2 },
+      { sync: true },
+    ],
+  },
+  {
     name: "tools",
     steps: [
       ...START,

@@ -368,3 +368,64 @@ test("an onclose that throws, when stdin ends, is not an unhandled rejection", a
   process.off("unhandledRejection", note);
   assert.deepEqual(unhandled, []);
 });
+
+// ---------- the client's name, when an app does not wait for the initialize answer ----------
+
+const initLine = (id, name) => JSON.stringify({ jsonrpc: "2.0", id, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name, version: "1" } } }) + "\n";
+const INITIALIZED = '{"jsonrpc":"2.0","method":"notifications/initialized"}\n';
+
+test("initialize and notifications/initialized in one chunk: the app is named (the SDK lost the name here)", async () => {
+  const { server } = makeServer();
+  const seen = [];
+  server.oninitialized = () => seen.push(server.clientInfo?.name);
+  const s = await session(server);
+  s.write(initLine(1, "claude-code") + INITIALIZED + '{"jsonrpc":"2.0","id":2,"method":"ping"}\n');
+  await tick();
+  assert.deepEqual(seen, ["claude-code"]);
+  assert.equal(s.lines.length, 2);
+});
+
+test("initialize twice, then initialized, all in one chunk: the latest name, once", async () => {
+  const { server } = makeServer();
+  const seen = [];
+  server.oninitialized = () => seen.push(server.clientInfo?.name);
+  const s = await session(server);
+  s.write(initLine(1, "claude-code") + initLine(2, "codex") + INITIALIZED);
+  await tick();
+  assert.deepEqual(seen, ["codex"]);
+});
+
+test("initialized with no initialize before it still runs, with no name; an invalid initialize leaves the name as it was", async () => {
+  const { server } = makeServer();
+  const seen = [];
+  server.oninitialized = () => seen.push(server.clientInfo?.name);
+  const s = await session(server);
+  s.write(INITIALIZED);
+  await tick();
+  s.write(initLine(1, "claude-code") + INITIALIZED);
+  await tick();
+  s.write('{"jsonrpc":"2.0","id":2,"method":"initialize","params":{}}\n' + INITIALIZED);
+  await tick();
+  assert.deepEqual(seen, [undefined, "claude-code", "claude-code"]);
+});
+
+test("oninitialized never runs after close, and one that throws is not an unhandled rejection", async () => {
+  const { server } = makeServer();
+  let runs = 0;
+  server.oninitialized = () => { runs++; throw new Error("boom"); };
+  const unhandled = [];
+  const note = (e) => unhandled.push(e);
+  process.on("unhandledRejection", note);
+  const s = await session(server);
+  s.write(INITIALIZED);
+  await tick();
+  // close in the same turn the chunk is read: after the server's own listener, before its queued steps
+  let closing;
+  s.input.once("data", () => { closing = server.close(); });
+  s.input.write(initLine(1, "x") + INITIALIZED);
+  await tick(20);
+  await closing;
+  process.off("unhandledRejection", note);
+  assert.equal(runs, 1);
+  assert.deepEqual(unhandled, []);
+});

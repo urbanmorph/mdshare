@@ -1,11 +1,11 @@
-// The stdio server as an MCP client sees it (over two in-memory streams: test/wire/memory.js).
+// The stdio server as an MCP client sees it (over two in-memory streams: test-support/wire/memory.js).
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "../src/server.js";
-import { memoryClient } from "./wire/memory.js";
+import { memoryClient } from "../test-support/wire/memory.js";
 
 const LINK = `https://agents.mdshare.live/r/Rm3_dE-9xZ?key=mbr_${"m".repeat(32)}`;
 let sends;

@@ -1,13 +1,13 @@
 // The stdio server as a process, byte for byte against what it was with @modelcontextprotocol/sdk 1.32.2.
-// fixtures/wire-sdk-1.32.2.json is that server's transcript of the wire cases (wire/cases.js); this
+// fixtures/wire-sdk-1.32.2.json is that server's transcript of the wire cases (../test-support/wire/cases.js); this
 // runs the same cases against this checkout. Every case must match it, except the ones below, each
-// with its reason. To record the SDK's transcript again: node test/wire/harness.js <checkout> <file>.
+// with its reason. To record the SDK's transcript again: node test-support/wire/harness.js <checkout> <file>.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { runAll, cases } from "./wire/harness.js";
-import { GROUPS } from "./wire/cases.js";
+import { runAll, cases } from "../test-support/wire/harness.js";
+import { GROUPS } from "../test-support/wire/cases.js";
 
 const sdk = JSON.parse(await readFile(new URL("./fixtures/wire-sdk-1.32.2.json", import.meta.url), "utf-8")).groups;
 const ours = await runAll(fileURLToPath(new URL("../..", import.meta.url)));
@@ -66,6 +66,18 @@ const BEHAVIOUR = {
     assert.deepEqual(find(mine, "stderr"), ["mdshare-mcp: stdout closed (EPIPE), stopping"]);
   },
 };
+
+// The SDK ran oninitialized before the initialize request in the same chunk had taken clientInfo:
+// an app that sent notifications/initialized without waiting for the answer was never named
+// ("client":"" at mdshare). Now it is named. The wire cases' own client sends both at once.
+const named = (theirs, mine, app) => {
+  const fix = (c) => c.events.map((e) => (e[0] === "stand-in" ? ["stand-in", e[1].map((l) => l.replace('"client":""', `"client":"${app}"`))] : e));
+  assert.ok(find(theirs, "stand-in").some((l) => l.includes('"client":""')), "the SDK sent no name");
+  assert.deepEqual(mine.events, fix(theirs));
+};
+BEHAVIOUR["pipelined initialize / initialize, notifications/initialized and a room call in one chunk, without waiting"] = (t, m) => named(t, m, "claude-code");
+BEHAVIOUR["channel / the room is gone"] = (t, m) => named(t, m, "wire-test");
+BEHAVIOUR["end while watching / stdin closes while a room is watched"] = (t, m) => named(t, m, "wire-test");
 
 /** An answer with its error message blanked, to compare the rest. */
 function withoutMessage(event) {

@@ -1,3 +1,4 @@
+// Helpers for the wire tests (test/wire.test.js), outside test/ so that the root `node --test` does not run them as tests.
 // Runs the wire cases (cases.js) against `node <repo>/mcp/index.js` as a real process: raw bytes in on
 // stdin, every byte of stdout and stderr, the exit code and when it came. The transcript is the same
 // for any server that speaks MCP over stdio the same way, whatever it is built with.
@@ -132,7 +133,7 @@ export function cases(events) {
   return out.filter((c) => c.name !== "(start)" || c.events.length);
 }
 
-// node mcp/test/wire/harness.js <repo dir> <out.json> [group ...]
+// node mcp/test-support/wire/harness.js <repo dir> <out.json> [group ...]
 if (process.argv[2] && import.meta.url === `file://${process.argv[1]}`) {
   const [repo, file, ...only] = process.argv.slice(2);
   const { writeFile } = await import("node:fs/promises");

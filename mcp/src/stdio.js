@@ -3,8 +3,9 @@
 // It does what @modelcontextprotocol/sdk 1.32.2 (Server + StdioServerTransport) did for this server,
 // byte for byte where an app can see it: the same answers, key order, error codes and silences
 // (test/wire.test.js runs both as processes and compares them). Where it differs on purpose:
-// no 10 MB cap on a line, short error messages instead of zod's, and a broken stdout closes the
-// server instead of crashing it.
+// no 10 MB cap on a line, short error messages instead of zod's, a broken stdout closes the
+// server instead of crashing it, and an app that sends notifications/initialized without waiting
+// for the initialize answer is named (the SDK ran oninitialized first and lost the name).
 
 /** The protocol versions this server answers to: SUPPORTED_PROTOCOL_VERSIONS of @modelcontextprotocol/sdk 1.32.2. */
 export const SUPPORTED_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05", "2024-10-07"];
@@ -146,6 +147,7 @@ export function mcpServer({ info, capabilities, instructions, listTools, callToo
   const onEnd = closeQuietly;
   const onInputError = () => {}; // the SDK ignored errors on stdin; stdin ending is what closes
   let read = null;
+  let initializing = null; // the latest initialize request's handler step, for oninitialized
 
   // Each handler checks its params at once (a throw is the error answer) and returns a promise of the result.
   const handlers = new Map([
@@ -182,15 +184,16 @@ export function mcpServer({ info, capabilities, instructions, listTools, callToo
     const entry = { cancelled: false };
     running.set(msg.id, entry);
     inFlight.add(entry);
-    // The same steps, and so the same turns of the event loop, as the SDK: an app that sends
-    // initialize and notifications/initialized together sees what it saw then (see oninitialized).
-    // Every step's failure ends in the catch below: nothing here can reject unheard.
-    void Promise.resolve()
+    // The same steps, and so the same turns of the event loop, as the SDK: answers to requests in
+    // one chunk come in the order they came then. Every step's failure ends in the catch below.
+    const step = Promise.resolve()
       .then(() => {
         // the SDK refused task-augmented requests on every method: this server declares no tasks
         if (isObject(msg.params) && isTask(msg.params.task)) throw new Error(`Server does not support task creation (required for ${msg.method})`);
       })
-      .then(() => handler(msg.params))
+      .then(() => handler(msg.params));
+    if (msg.method === "initialize") initializing = step;
+    void step
       .then(
         (result) => entry.cancelled ? undefined : send({ result, jsonrpc: "2.0", id: msg.id }),
         (error) => entry.cancelled ? undefined : send({
@@ -208,7 +211,9 @@ export function mcpServer({ info, capabilities, instructions, listTools, callToo
 
   function notification(msg) {
     if (msg.method === "notifications/initialized") {
-      void Promise.resolve().then(() => server.oninitialized?.()).catch(() => {});
+      // after the latest initialize has taken its clientInfo, whether it succeeded or not; never after close
+      const run = () => { if (send) server.oninitialized?.(); };
+      void (initializing ?? Promise.resolve()).then(run, run).catch(() => {});
     } else if (msg.method === "notifications/cancelled") {
       const p = msg.params;
       const valid = isObject(p) && (p.requestId === undefined || isId(p.requestId)) && (p.reason === undefined || typeof p.reason === "string");
@@ -238,9 +243,8 @@ export function mcpServer({ info, capabilities, instructions, listTools, callToo
     /** The clientInfo of the latest initialize. */
     clientInfo: undefined,
     /**
-     * Called after notifications/initialized. As with the SDK, it runs one step before a request in
-     * the same chunk is handled: an app that sends initialized without waiting for the initialize
-     * answer is not named yet (clientInfo is still the one before). Apps wait for it, as the spec says.
+     * Called once per notifications/initialized, after the latest initialize request has set
+     * clientInfo, so an app that sends both without waiting for the answer is named too.
      */
     oninitialized: undefined,
     /** Called once when the connection closes (stdin ended, stdout broke, or close()). */
@@ -267,6 +271,7 @@ export function mcpServer({ info, capabilities, instructions, listTools, callToo
     async close() {
       if (!send) return;
       send = null;
+      initializing = null;
       input.off("data", onData);
       input.off("error", onInputError);
       input.off("end", onEnd);
