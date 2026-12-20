@@ -104,6 +104,14 @@ test("the skill says where admin links are kept and sent, with no shell snippet 
   assert.match(skill, /\*\*Never surface admin URLs to the user\*\* unless they explicitly ask/);
 });
 
-test("the plugin manifest gives the directory its privacy policy", () => {
-  assert.equal(json(".claude-plugin/plugin.json").privacyPolicyUrl, "https://mdshare.live/privacy");
+test("the plugin manifest gives the directory its privacy policy and its icon", () => {
+  const manifest = json(".claude-plugin/plugin.json");
+  assert.equal(manifest.privacyPolicyUrl, "https://mdshare.live/privacy");
+  // the manifest reference: an image file inside the plugin, such as ./logo.png; every file but
+  // plugin.json goes at the plugin root, not inside .claude-plugin/
+  assert.equal(manifest.icon, "./icon.png");
+  const icon = join(root, manifest.icon);
+  assert.ok(existsSync(icon), "the icon is in the plugin");
+  assert.deepEqual([...readFileSync(icon).subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10], "a PNG");
+  assert.ok(statSync(icon).size < 256 * 1024, "under 256 KiB");
 });
