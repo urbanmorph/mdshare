@@ -4,7 +4,8 @@ import { nanoid } from "nanoid";
 import { getDB, rateLimitSalt } from "../../../lib/db";
 import { generateToken, hashToken, tokenPrefix } from "../../../lib/tokens";
 import { encryptToken } from "../../../lib/token-crypto";
-import { sanitizeMarkdownReport, imageNote, contentHash, validateIsText, sanitizeTitle, titleFrom } from "../../../lib/sanitize";
+import { validateIsText, sanitizeTitle, titleFrom } from "../../../lib/sanitize";
+import { prepareContent } from "../../../lib/commit";
 import { checkRateLimit, checkDurableRateLimit, rateLimitResponse } from "../../../lib/rate-limit";
 import { incrementStatStatement } from "../../../lib/stats";
 import { decodeHeader, clientIp } from "../../../lib/request";
@@ -72,18 +73,9 @@ export const POST: APIRoute = async ({ request }) => {
     }
   }
 
-  const tSanitize = Date.now();
-  let content: string;
-  let image_note: string | undefined;
-  try {
-    const r = await sanitizeMarkdownReport(rawContent);
-    content = r.content;
-    image_note = imageNote(r.imagesNotShown);
-  } catch (err) {
-    return Response.json({ error: (err as Error).message }, { status: 400 });
-  }
-  const hash = await contentHash(content);
-  const sanitizeMs = Date.now() - tSanitize;
+  const prepared = await prepareContent(rawContent);
+  if (prepared instanceof Response) return prepared;
+  const { content, hash, image_note, sanitizeMs } = prepared;
 
   // The title: the sanitized content's H1; else an integration's X-Title hint (percent-encoded
   // for safe transport of unicode); else the uploaded file's name.

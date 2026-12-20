@@ -31,3 +31,19 @@ test("apiUrl escapes the key and joins existing queries", () => {
   assert.equal(apiUrl("/api/d/x?since=1", "k"), "/api/d/x?since=1&key=k");
 });
 
+
+// components/ui/report-dialog.tsx used to build the report URL by hand from the page's address
+test("apiUrl makes the report URL the report dialog built by hand, for any key in the page's address", () => {
+  for (const page of [
+    "https://mdshare.live/d/AbC_12-xyz?key=view_k3y",
+    "https://mdshare.live/d/AbC_12-xyz?key=a%2Bb%2Fc%3Dd%20e&x=1",
+    "https://mdshare.live/d/AbC_12-xyz?key=caf%C3%A9+%26",
+    "https://mdshare.live/d/AbC_12-xyz",
+  ]) {
+    const url = new URL(page);
+    const id = url.pathname.split("/")[2];
+    const key = url.searchParams.get("key") ?? "";
+    const byHand = `/api/d/${encodeURIComponent(id)}/report?key=${encodeURIComponent(key)}`;
+    assert.equal(apiUrl(`/api/d/${encodeURIComponent(id)}/report`, key), byHand, page);
+  }
+});

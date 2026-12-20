@@ -1,4 +1,5 @@
-// Saving a document's content, shared by PUT (whole content) and PATCH (find/replace).
+// Saving a document's content, shared by PUT (whole content) and PATCH (find/replace); and
+// preparing new content, shared by every write (create included).
 import { nanoid } from "nanoid";
 import { sanitizeMarkdownReport, imageNote, contentHash, titleFrom } from "./sanitize.ts";
 import { isStaleWrite } from "./base-hash.ts";
@@ -31,6 +32,35 @@ export interface CommitOptions {
 const conflict = (now: Current) =>
   Response.json({ error: "conflict", content: now.content, content_hash: now.content_hash }, { status: 409 });
 
+/** New content, ready to store: sanitized, hashed, with a note on images that can't show. */
+interface Prepared {
+  content: string;
+  hash: string;
+  image_note: string | undefined;
+  /** how long sanitizing and hashing took, for Server-Timing */
+  sanitizeMs: number;
+}
+
+/**
+ * Sanitize new content, note the images it couldn't keep showable, and hash it. A 400 with the
+ * sanitizer's reason when it refuses the content. Used by every write: a create
+ * (POST /api/documents) and a save (commitContent).
+ */
+export async function prepareContent(raw: string): Promise<Prepared | Response> {
+  const tSanitize = Date.now();
+  let content: string;
+  let image_note: string | undefined;
+  try {
+    const r = await sanitizeMarkdownReport(raw);
+    content = r.content;
+    image_note = imageNote(r.imagesNotShown);
+  } catch (err) {
+    return Response.json({ error: (err as Error).message }, { status: 400 });
+  }
+  const hash = await contentHash(content);
+  return { content, hash, image_note, sanitizeMs: Date.now() - tSanitize };
+}
+
 /**
  * Sanitize and save new content for document `id`, keeping the previous content as a version.
  *
@@ -40,18 +70,9 @@ const conflict = (now: Current) =>
  * it sent a base hash; nothing of its write is kept.
  */
 export async function commitContent(db: D1Database, id: string, o: CommitOptions): Promise<Response> {
-  const tSanitize = Date.now();
-  let content: string;
-  let image_note: string | undefined;
-  try {
-    const r = await sanitizeMarkdownReport(o.raw);
-    content = r.content;
-    image_note = imageNote(r.imagesNotShown);
-  } catch (err) {
-    return Response.json({ error: (err as Error).message }, { status: 400 });
-  }
-  const hash = await contentHash(content);
-  const sanitizeMs = Date.now() - tSanitize;
+  const prepared = await prepareContent(o.raw);
+  if (prepared instanceof Response) return prepared;
+  const { content, hash, image_note, sanitizeMs } = prepared;
 
   if (hash === o.current.content_hash) {
     return Response.json({ ...o.extra, status: "unchanged", content_hash: hash, image_note, processing_ms: Date.now() - o.t0 });
