@@ -195,9 +195,10 @@ async function upload(room: Room, me: Member, request: Request, now: number, eff
   // the room may have closed, or the member been removed, while the file was stored (R2's lifecycle rule deletes the bytes)
   if (!room.stillHas(me)) return notFound();
   room.addFile(me, { id, name: checked.name, mime: checked.mime, size: checked.bytes.length, note: checked.note ?? null }, now);
-  // what was removed: a photo's location data, or an MP3's tags (only an MP3's reply has tags_removed)
+  // what was removed: a photo's location data; an MP3's tags, and an incomplete last frame (only an MP3's reply has those two)
   const audio = checked.kind === "audio";
-  return json({ file_id: id, name: checked.name, mime: checked.mime, size: checked.bytes.length, note: checked.note ?? null, location_removed: !audio && checked.stripped, ...(audio ? { tags_removed: checked.stripped } : {}) }, 201);
+  const removed = audio ? { tags_removed: checked.stripped, incomplete_end_removed: checked.cut === true } : {};
+  return json({ file_id: id, name: checked.name, mime: checked.mime, size: checked.bytes.length, note: checked.note ?? null, location_removed: !audio && checked.stripped, ...removed }, 201);
 }
 
 /** A file this member was sent: as a download a browser won't open. It counts as saved the first time,

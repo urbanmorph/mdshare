@@ -36,8 +36,10 @@ interface CheckedFile {
   kind: FileKind;
   /** the bytes to store: photos without their location data, an MP3 without its tags */
   bytes: Uint8Array;
-  /** whether location data, tags or other hidden data were removed */
+  /** whether location data (a photo) or tags (an MP3) were removed */
   stripped: boolean;
+  /** an MP3 only: whether an incomplete last frame was dropped (the file was cut off there) */
+  cut?: boolean;
   /** something the receiver should know before opening it (a CSV's formula-like cells) */
   note?: string;
 }
@@ -264,6 +266,8 @@ function stripWebp(b: Uint8Array) {
 
 /** The fewest whole frames an MP3 may have. The shortest file LAME writes, a 30 ms blip, has 4 (its Info frame included). */
 export const MP3_MIN_FRAMES = 4;
+/** The most tags an MP3 may have at each end. Real files carry two or three; the cap bounds the work. */
+export const MP3_MAX_TAGS = 8;
 
 /** Layer III bitrates in kbit/s by index: MPEG 1, then MPEG 2 and 2.5. Index 0 ("free format": no length in the header) and 15 aren't allowed. */
 const L3_KBPS = [
@@ -297,7 +301,7 @@ function id3v2Length(b: Uint8Array, i: number): number {
 
 /**
  * An MP3: its tags removed (ID3v2 at the start, or at the end with its footer; ID3v1 and TAG+, APEv2
- * and Lyrics3 at the end; as many as there are), then every byte left must belong to a run of Layer III
+ * and Lyrics3 at the end; up to MP3_MAX_TAGS at each end), then every byte left must belong to a run of Layer III
  * frames of one kind, each header giving the length to the next. A cut-off last frame is dropped. One
  * pass over the headers; the only copy is what is stored.
  */
@@ -305,20 +309,26 @@ function mp3(b: Uint8Array, name: string): CheckedFile | Refusal {
   if (b.length > FILE_LIMITS.bytes) return fail(`The file is too large: at most ${MB(FILE_LIMITS.bytes)} for this kind of file.`, "too_large");
   const broken = () => fail(`${name} has a broken tag: it claims more bytes than the file has. Export it again as MP3 and send that.`, "mp3_tag");
   let start = 0, end = b.length;
-  for (;;) {
+  for (let tags = 1; ; tags++) {
     let len: number;
     if (startsWith(b, ID3, start)) len = id3v2Length(b, start);
     else if (startsWith(b, APE, start)) len = le32(b, start + 12) < 32 ? -1 : 32 + le32(b, start + 12); // its size counts its items and footer
     else break;
-    if (len < 0 || len > end - start) return broken();
+    if (len < 0 || len > end - start || tags > MP3_MAX_TAGS) return broken();
     start += len;
   }
-  for (let was = -1; was !== end; ) {
+  for (let was = -1, tags = 0; was !== end; ) {
+    if (tags > MP3_MAX_TAGS) return broken();
     was = end;
+    tags++;
     const left = end - start;
     if (left >= 128 && startsWith(b, TAG, end - 128)) {
       end -= 128;
-      if (end - start >= 227 && startsWith(b, TAG_PLUS, end - 227)) end -= 227;
+      // TAG+ comes only just before an ID3v1 tag, and counts as a tag of its own
+      if (end - start >= 227 && startsWith(b, TAG_PLUS, end - 227)) {
+        end -= 227;
+        tags++;
+      }
     } else if (left >= 32 && startsWith(b, APE, end - 32)) {
       const size = le32(b, end - 20), len = size + (le32(b, end - 12) >>> 31 ? 32 : 0);
       if (size < 32 || len > left) return broken();
@@ -359,8 +369,8 @@ function mp3(b: Uint8Array, name: string): CheckedFile | Refusal {
       : fail(`${name} isn't a real MP3. Only MP3 audio can be sent; other audio and video can't.`, "not_mp3");
   }
   if (frames < MP3_MIN_FRAMES) return fail(`${name} has no audio, or too little to be a real MP3.`, "mp3_short");
-  const stripped = start > 0 || i < b.length;
-  return { name: cleanName(name, "mp3"), ext: "mp3", mime: "audio/mpeg", kind: "audio", bytes: stripped ? b.slice(start, i) : b, stripped };
+  const stripped = start > 0 || end < b.length;
+  return { name: cleanName(name, "mp3"), ext: "mp3", mime: "audio/mpeg", kind: "audio", bytes: stripped || cut ? b.slice(start, i) : b, stripped, cut };
 }
 
 /** A safe file name: no folders, no leading dots, no characters a file system refuses, and the

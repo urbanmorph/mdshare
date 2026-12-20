@@ -19,13 +19,51 @@ function normalize(text, { home, port, repo }) {
     .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/g, "$TIME");
 }
 
+/** What stands for the server's prose in a transcript (see maskProse). */
+export const PROSE = "<prose>";
+
+/** Replaces every non-empty string under a "description" key, at any depth. */
+function maskDescriptions(v) {
+  if (Array.isArray(v)) return v.map(maskDescriptions);
+  if (!v || typeof v !== "object") return v;
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === "description" && typeof x === "string" && x ? PROSE : maskDescriptions(x)]));
+}
+
+/**
+ * A line with the server's prose replaced: an initialize answer's instructions, and in a tools/list
+ * answer each tool's description and every description inside its inputSchema. The wire cases compare
+ * protocol behaviour; the wording is pinned elsewhere (the freeze, the shared fixtures, the tests of
+ * each sentence). Only a non-empty string is replaced, so a missing text still shows. A line that isn't
+ * such an answer, or isn't JSON, is kept byte for byte.
+ */
+export function maskProse(line) {
+  let m;
+  try {
+    m = JSON.parse(line);
+  } catch {
+    return line;
+  }
+  const r = m?.result;
+  if (!r || typeof r !== "object") return line;
+  if (typeof r.instructions === "string" && r.instructions) return JSON.stringify({ ...m, result: { ...r, instructions: PROSE } });
+  if (Array.isArray(r.tools)) {
+    const tools = r.tools.map((t) => ({
+      ...t,
+      ...(typeof t?.description === "string" && t.description ? { description: PROSE } : {}),
+      ...(t?.inputSchema ? { inputSchema: maskDescriptions(t.inputSchema) } : {}),
+    }));
+    return JSON.stringify({ ...m, result: { ...r, tools } });
+  }
+  return line;
+}
+
 /** A long line as its hash, so the transcript stays small; equal hashes mean equal bytes. */
 function shorten(line) {
   if (line.length <= 4000) return line;
   return `<${Buffer.byteLength(line)} bytes, sha256 ${createHash("sha256").update(line).digest("hex").slice(0, 16)}, starts ${line.slice(0, 80)}>`;
 }
 
-async function runGroup(group, { repo, standIn, node, rewrite }) {
+async function runGroup(group, { repo, standIn, node }) {
   const home = await realpath(await mkdtemp(join(tmpdir(), "mdshare-wire-")));
   const env = { ...process.env, HOME: home, MDSHARE_URL: standIn.url, MDSHARE_ROOM_FEATURES: ALL_FEATURES, ...(group.env || {}) };
   const child = spawn(node, [join(repo, "mcp/index.js")], { env, stdio: ["pipe", "pipe", "pipe"] });
@@ -35,8 +73,7 @@ async function runGroup(group, { repo, standIn, node, rewrite }) {
   let stderr = "";
   let exited = null;
   const exitedP = new Promise((r) => child.on("exit", (code, signal) => { exited = { code, signal, at: Date.now() }; r(); }));
-  // wording changed on purpose since a transcript was recorded is put back as it was (wire.test.js REWORDED)
-  const norm = (t) => normalize(rewrite.reduce((s, [now, then]) => s.split(now).join(then), t), { home, port: standIn.port, repo });
+  const norm = (t) => normalize(t, { home, port: standIn.port, repo });
   child.stdout.on("data", (d) => {
     partial = Buffer.concat([partial, d]);
     let i;
@@ -45,7 +82,7 @@ async function runGroup(group, { repo, standIn, node, rewrite }) {
       partial = partial.subarray(i + 1);
       lines.push(line);
       // a sync ping's answer only says the server got this far: it is not part of the case
-      if (!/^\{"result":\{\},"jsonrpc":"2\.0","id":"sync-\d+"\}$/.test(line)) events.push(["out", shorten(norm(line))]);
+      if (!/^\{"result":\{\},"jsonrpc":"2\.0","id":"sync-\d+"\}$/.test(line)) events.push(["out", shorten(norm(maskProse(line)))]);
     }
   });
   child.stdout.on("error", () => {});
@@ -102,9 +139,8 @@ async function runGroup(group, { repo, standIn, node, rewrite }) {
   return events;
 }
 
-/** Every group's transcript, keyed by group name. Groups run a few at a time, each with its own stand-in.
- *  `rewrite`: [now, then] pairs of text put back as it was before a line is kept. */
-export async function runAll(repo, { node = process.execPath, only, parallel = 4, rewrite = [] } = {}) {
+/** Every group's transcript, keyed by group name. Groups run a few at a time, each with its own stand-in. */
+export async function runAll(repo, { node = process.execPath, only, parallel = 4 } = {}) {
   const groups = GROUPS.filter((g) => !only || only.includes(g.name));
   const out = {};
   let next = 0;
@@ -113,7 +149,7 @@ export async function runAll(repo, { node = process.execPath, only, parallel = 4
       const group = groups[next++];
       const standIn = await startStandIn();
       try {
-        out[group.name] = await runGroup(group, { repo, standIn, node, rewrite });
+        out[group.name] = await runGroup(group, { repo, standIn, node });
       } finally {
         standIn.stop();
       }

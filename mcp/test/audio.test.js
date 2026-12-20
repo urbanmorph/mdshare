@@ -8,12 +8,12 @@ import { mkdtemp, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleTool, toolsFor, serverInstructions, TOOLS, SERVER_INSTRUCTIONS } from "../src/core.js";
-import { AUDIO_FILES, SPOKEN_WORDS, TAGS_REMOVED, MP3_LOSES_TAGS, RELEASED_ROOM_FEATURES, formatReceive } from "../src/room-format.js";
+import { AUDIO_FILES, SPOKEN_WORDS, TAGS_REMOVED, INCOMPLETE_END_REMOVED, MP3_LOSES_TAGS, RELEASED_ROOM_FEATURES, formatReceive } from "../src/room-format.js";
 
 const ROOM = "Room1abcde";
 const LINK = `https://agents.mdshare.live/r/${ROOM}?key=mbr_${"a".repeat(32)}`;
 const MP3 = Buffer.from([0xff, 0xfb, 0x90, 0x64, ...new Array(413).fill(0x55)]);
-let dir, home, calls;
+let dir, home, calls, removed;
 
 beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), "mdshare-audio-home-"));
@@ -22,12 +22,13 @@ beforeEach(async () => {
   delete process.env.MDSHARE_URL;
   delete process.env.MDSHARE_ROOM_LOG;
   calls = [];
+  removed = { tags_removed: true, incomplete_end_removed: false };
   globalThis.fetch = async (url, init = {}) => {
     const u = new URL(String(url));
     const action = u.pathname.split("/").pop();
     calls.push({ action, init });
     if (action === "upload") {
-      return Response.json({ file_id: "file-1", name: "jingle.mp3", mime: "audio/mpeg", size: 417, note: null, location_removed: false, tags_removed: true }, { status: 201 });
+      return Response.json({ file_id: "file-1", name: "jingle.mp3", mime: "audio/mpeg", size: 417, note: null, location_removed: false, ...removed }, { status: 201 });
     }
     if (action === "send") return Response.json({ seq: 5, to: ["Ravi"], members: [{ label: "Me", you: true }, { label: "Ravi" }], summary: "Ravi will see it." }, { status: 201 });
     if (action === "file" && u.searchParams.get("peek") === "1") return Response.json({ id: "file-1", name: "jingle.mp3", mime: "audio/mpeg", size: MP3.length, note: null });
@@ -89,6 +90,23 @@ test("on: send_message sends an .mp3, says its tags were removed, and the room's
   const entry = JSON.parse(logFile.trim().split("\n").at(-1));
   assert.equal(entry.file, "jingle.mp3");
   assert.ok(!logFile.includes("UUUU"), "never its contents");
+});
+
+test("the sender's note says what was removed: the tags, an incomplete end, both, or nothing", async () => {
+  process.env.MDSHARE_ROOM_FEATURES = "audio";
+  const path = join(dir, "jingle.mp3");
+  await writeFile(path, MP3);
+  assert.equal(INCOMPLETE_END_REMOVED, "An incomplete piece at the end of the audio was removed before it was sent.");
+  for (const [tags, end, note] of [
+    [true, false, TAGS_REMOVED],
+    [false, true, INCOMPLETE_END_REMOVED],
+    [true, true, `${TAGS_REMOVED} ${INCOMPLETE_END_REMOVED}`],
+    [false, false, null],
+  ]) {
+    removed = { tags_removed: tags, incomplete_end_removed: end };
+    const out = JSON.parse(await handleTool("send_message", { room: LINK, file_path: path }));
+    assert.equal(out.file.note, note, JSON.stringify(removed));
+  }
 });
 
 test("save_attachment saves an MP3 with its own extension, switch or not", async () => {

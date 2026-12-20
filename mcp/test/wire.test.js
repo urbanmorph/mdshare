@@ -1,22 +1,21 @@
 // The stdio server as a process, byte for byte against what it was with @modelcontextprotocol/sdk 1.32.2.
 // fixtures/wire-sdk-1.32.2.json is that server's transcript of the wire cases (../test-support/wire/cases.js); this
 // runs the same cases against this checkout. Every case must match it, except the ones below, each
-// with its reason, and the wording changed on purpose since (REWORDED), put back as it was before the
-// comparison. To record the SDK's transcript again: node test-support/wire/harness.js <checkout> <file>.
+// with its reason. The cases compare protocol behaviour, not wording: on both sides the harness puts a
+// placeholder for the instructions and the tools' descriptions (maskProse), which the freeze, the
+// shared fixtures and each sentence's own tests pin. To record the SDK's transcript again:
+// node test-support/wire/harness.js <checkout> <file>.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { runAll, cases } from "../test-support/wire/harness.js";
 import { GROUPS } from "../test-support/wire/cases.js";
-import { AUDIO_FILES } from "../src/room-format.js";
-import { SERVER_INSTRUCTIONS, TOOLS } from "../src/core.js";
-
-/** Wording changed on purpose since the SDK's transcript, as [now, then]: agents had promised to send audio and failed. */
-const REWORDED = [[` ${AUDIO_FILES[0]}`, ""]];
+import { ROOM_FEATURE_NAMES } from "../src/room-format.js";
+import { serverInstructions, toolsFor, TOOLS } from "../src/core.js";
 
 const sdk = JSON.parse(await readFile(new URL("./fixtures/wire-sdk-1.32.2.json", import.meta.url), "utf-8")).groups;
-const ours = await runAll(fileURLToPath(new URL("../..", import.meta.url)), { rewrite: REWORDED });
+const ours = await runAll(fileURLToPath(new URL("../..", import.meta.url)));
 
 /** Cases where only error.message differs: the SDK sent zod's long report; the code and the shape are the same. */
 const MESSAGE_ONLY = new Set([
@@ -125,9 +124,19 @@ for (const group of Object.keys(sdk)) {
   });
 }
 
-test("wire: every rewording is in what the server says now", () => {
-  const filePath = TOOLS.find((t) => t.name === "send_message").inputSchema.properties.file_path.description;
-  for (const [now] of REWORDED) assert.ok(SERVER_INSTRUCTIONS.includes(now) && filePath.includes(now), now);
+test("wire: the prose the comparison leaves out is there: the instructions and every description are non-empty strings", () => {
+  const descriptions = (v) => (Array.isArray(v) ? v.flatMap(descriptions) : v && typeof v === "object" ? Object.entries(v).flatMap(([k, x]) => (k === "description" ? [x] : descriptions(x))) : []);
+  for (const features of [new Set(), new Set(ROOM_FEATURE_NAMES)]) {
+    const said = serverInstructions(features);
+    assert.ok(typeof said === "string" && said.trim().length > 0);
+    const tools = toolsFor(features);
+    assert.ok(tools.length >= TOOLS.length);
+    for (const t of tools) {
+      const all = [t.description, ...descriptions(t.inputSchema)];
+      assert.ok(all.length > 1 || Object.keys(t.inputSchema.properties ?? {}).length === 0, t.name);
+      for (const d of all) assert.ok(typeof d === "string" && d.trim().length > 0, `${t.name}: an empty description`);
+    }
+  }
 });
 
 test("wire: every listed difference is a case that ran", () => {

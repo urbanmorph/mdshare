@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { checkFile, FILE_LIMITS, MP3_MIN_FRAMES } from "./room-files.ts";
+import { checkFile, FILE_LIMITS, MP3_MIN_FRAMES, MP3_MAX_TAGS } from "./room-files.ts";
 
 // MP3 files in agent rooms (lib/room-files.ts, behind the `audio` switch). The bytes decide: after
 // every tag is removed, each byte must belong to a run of MPEG Layer III frames, each header giving
@@ -139,6 +139,56 @@ test("every kind of tag is removed, in any order and more than one of each: ID3v
   }
 });
 
+test(`at most ${8} tags at each end: real files carry two or three; a ninth is refused, so the work is bounded`, () => {
+  assert.equal(MP3_MAX_TAGS, 8);
+  const at = (n: number, tag: () => Uint8Array) => Array.from({ length: n }, tag);
+  const leading: [string, () => Uint8Array][] = [["ID3v2", () => id3v2("x")], ["APEv2", () => ape("t=1")]];
+  const trailing: [string, () => Uint8Array][] = [
+    ["ID3v1", () => ID3V1], ["APEv2", () => ape("t=1", { header: false })], ["Lyrics3 v2", () => lyrics3v2("la")],
+    ["Lyrics3 v1", () => lyrics3v1("la")], ["ID3v2.4 appended", () => id3v2("x", { major: 4, flags: 0x10 })],
+  ];
+  for (const [label, tag] of leading) {
+    assert.deepEqual(ok(checkFile(u8(...at(8, tag), AUDIO), "a.mp3", ON)).bytes, AUDIO, `8 ${label} at the start`);
+    refused(checkFile(u8(...at(9, tag), AUDIO), "a.mp3", ON), /broken tag/, "mp3_tag");
+  }
+  for (const [label, tag] of trailing) {
+    assert.deepEqual(ok(checkFile(u8(AUDIO, ...at(8, tag)), "a.mp3", ON)).bytes, AUDIO, `8 ${label} at the end`);
+    refused(checkFile(u8(AUDIO, ...at(9, tag)), "a.mp3", ON), /broken tag/, "mp3_tag");
+  }
+  // TAG+ is a tag of its own: 7 ID3v1 tags and one TAG+ is 8
+  ok(checkFile(u8(AUDIO, ...at(6, () => ID3V1), TAG_PLUS, ID3V1), "a.mp3", ON));
+  refused(checkFile(u8(AUDIO, ...at(7, () => ID3V1), TAG_PLUS, ID3V1), "a.mp3", ON), /broken tag/);
+});
+
+test("5 MB of chained tags, of every kind, is answered in a few milliseconds", (t) => {
+  /** As many copies of a tag as fit beside the audio in 5 MB. */
+  const fill = (tag: Uint8Array) => {
+    const n = Math.floor((FILE_LIMITS.bytes - AUDIO.length) / tag.length);
+    const out = new Uint8Array(n * tag.length);
+    for (let i = 0; i < n; i++) out.set(tag, i * tag.length);
+    return out;
+  };
+  const files: [string, Uint8Array][] = [
+    ["empty ID3v2 at the start", u8(fill(id3v2("")), AUDIO)],
+    ["APEv2 headers at the start", u8(fill(ape("")), AUDIO)],
+    ["ID3v1 at the end", u8(AUDIO, fill(ID3V1))],
+    ["APEv2 footers at the end", u8(AUDIO, fill(ape("", { header: false })))],
+    ["empty Lyrics3 v2 at the end", u8(AUDIO, fill(lyrics3v2("")))],
+    ["Lyrics3 v1, 5100 bytes of lyrics each, at the end", u8(AUDIO, fill(lyrics3v1("l".repeat(5100))))],
+    ["Lyrics3 v1 with no start, at the end", u8(AUDIO, fill(u8("l".repeat(5100), "LYRICSEND")))],
+    ["ID3v2.4 appended at the end", u8(AUDIO, fill(id3v2("", { major: 4, flags: 0x10 })))],
+  ];
+  for (const [label, bytes] of files) {
+    assert.ok(bytes.length <= FILE_LIMITS.bytes, label);
+    checkFile(bytes, "warm.mp3", ON);
+    const started = performance.now();
+    for (let i = 0; i < 10; i++) refused(checkFile(bytes, "a.mp3", ON), /broken tag/, "mp3_tag");
+    const ms = (performance.now() - started) / 10;
+    t.diagnostic(`${label}: ${ms.toFixed(3)} ms`);
+    assert.ok(ms < 3, `${label}: ${ms} ms`);
+  }
+});
+
 test("a tag that claims more bytes than the file has is refused: a size past the end, 4 GB, or not a size at all", () => {
   const broken = /broken tag/;
   refused(checkFile(u8(id3v2("x", { size: AUDIO.length + 100 }), AUDIO), "a.mp3", ON), broken, "mp3_tag");
@@ -191,7 +241,11 @@ test("hidden data inside a tag goes with the tag: a ZIP in GEOB, a page in APIC,
 
 test("a cut-off last frame is dropped and counts as removed; a cut that doesn't match the frames before it is not audio", () => {
   const cut = ok(checkFile(u8(AUDIO, frames(1).subarray(0, 200)), "a.mp3", ON));
-  assert.deepEqual([cut.bytes, cut.stripped], [AUDIO, true]);
+  assert.deepEqual([cut.bytes, cut.stripped, cut.cut], [AUDIO, false, true], "no tag was removed: only the cut-off frame");
+  const both = ok(checkFile(u8(id3v2("x"), AUDIO, frames(1).subarray(0, 200)), "a.mp3", ON));
+  assert.deepEqual([both.bytes, both.stripped, both.cut], [AUDIO, true, true]);
+  const whole = ok(checkFile(u8(id3v2("x"), AUDIO), "a.mp3", ON));
+  assert.deepEqual([whole.stripped, whole.cut], [true, false]);
   for (const n of [1, 2, 3]) assert.deepEqual(ok(checkFile(u8(AUDIO, frames(1).subarray(0, n)), "a.mp3", ON)).bytes, AUDIO, `${n} bytes of a header`);
   assert.deepEqual(ok(checkFile(u8(AUDIO, frames(1).subarray(0, 200), ID3V1), "a.mp3", ON)).bytes, AUDIO, "cut, then tagged");
   // what follows the last frame must look like the start of one more of the same kind
@@ -199,7 +253,7 @@ test("a cut-off last frame is dropped and counts as removed; a cut that doesn't 
   refused(checkFile(u8(AUDIO, [0xff, 0xfd, 0x90]), "a.mp3", ON), /not audio/); // Layer II after Layer III
   // the real fixture, cut in its last frame
   const real = ok(checkFile(VBR44_FRAMES.subarray(0, VBR44_FRAMES.length - 50), "a.mp3", ON));
-  assert.ok(real.stripped && real.bytes.length < VBR44_FRAMES.length - 50);
+  assert.ok(real.cut && !real.stripped && real.bytes.length < VBR44_FRAMES.length - 50);
 });
 
 test("every frame must agree: version, layer and sample rate stay; the bitrate may change (VBR)", () => {

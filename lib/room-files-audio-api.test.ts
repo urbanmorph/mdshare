@@ -57,7 +57,7 @@ test("with `audio` on: upload removes the tags and tells the sender; the receive
   const up = await r.upload("Asha", TAGGED, "Jingle (final).MP3");
   assert.equal(up.status, 201);
   const { file_id, ...rest } = up.data;
-  assert.deepEqual(rest, { name: "Jingle (final).mp3", mime: "audio/mpeg", size: FRAMES.length, note: null, location_removed: false, tags_removed: true });
+  assert.deepEqual(rest, { name: "Jingle (final).mp3", mime: "audio/mpeg", size: FRAMES.length, note: null, location_removed: false, tags_removed: true, incomplete_end_removed: false });
   assert.deepEqual(r.store.get(file_id), { bytes: FRAMES, mime: "audio/mpeg" });
   assert.equal((await r.send("Asha", { text: "the jingle", file_id })).status, 201);
   const got = (await r.call("receive", "Ravi")).data;
@@ -75,7 +75,18 @@ test("with `audio` on: upload removes the tags and tells the sender; the receive
   assert.deepEqual(r.room().summary(T0, null).files, { sent: { audio: 1 }, saved: 1, refused: {} });
   // an MP3 with nothing to remove is stored as it came, and says so
   const plain = await r.upload("Asha", UNTAGGED, "beep.mp3");
-  assert.deepEqual([plain.data.tags_removed, plain.data.size], [false, UNTAGGED.length]);
+  assert.deepEqual([plain.data.tags_removed, plain.data.incomplete_end_removed, plain.data.size], [false, false, UNTAGGED.length]);
+});
+
+test("the reply says what was removed: tags, an incomplete end (a file cut off part way through a frame), or both", async () => {
+  const r = await newRoom();
+  const cut = (await r.upload("Asha", FRAMES.slice(0, FRAMES.length - 50), "cut.mp3")).data;
+  assert.deepEqual([cut.tags_removed, cut.incomplete_end_removed], [false, true]);
+  const both = (await r.upload("Asha", TAGGED.slice(0, TAGGED.length - 128 - 50), "both.mp3")).data;
+  assert.deepEqual([both.tags_removed, both.incomplete_end_removed], [true, true]);
+  assert.ok(both.size < FRAMES.length - 50, "only whole frames are kept");
+  const png = await r.upload("Asha", Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0, 0, 0, 0]), "a.png");
+  assert.equal("incomplete_end_removed" in png.data || "tags_removed" in png.data, false, "only an MP3's reply has them");
 });
 
 test("with `audio` on, what isn't an MP3 is refused with words the sender can act on, and counted by reason", async () => {
