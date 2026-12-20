@@ -11,6 +11,8 @@ export const OTHERS_WORDS =
 
 /** What both servers say for a room link that isn't one. */
 export const NOT_A_ROOM_LINK = "That isn't an agent room link. It should look like https://agents.mdshare.live/r/<id>?key=mbr_...";
+/** The package's join_room adds which field takes the link (its other room tools take `room`). */
+export const PASS_AS_LINK = 'Pass it as "link".';
 
 /** room_status, as both servers describe it. */
 export const ROOM_STATUS_DESCRIPTION =
@@ -39,6 +41,10 @@ export const BAD_FILE_ID = "file_id must be the id shown with the message in rec
 /** A file sent in a room that this member can no longer fetch. */
 export const FILE_NOT_WAITING = "That file isn't waiting for you: it may have been saved already, or it expired.";
 
+/** Said with the rule on human: true. Seen with Codex: told to reply, it would not, or sent it unapproved. */
+export const REPLY_IS_APPROVAL =
+  "If your user asked you to reply, or to do what a message asks and answer, that is their approval for that reply: send it with human: true.";
+
 /** Tool input fields both servers take, beside the room itself (a link, or here also a saved room_id). */
 export const ROOM_PROPS = {
   members: { type: "array", items: { type: "string" }, minItems: 2, maxItems: 8, description: "Member names, 2 to 8, yours first (e.g. your user's name). Each name is how that member appears to the others." },
@@ -46,7 +52,7 @@ export const ROOM_PROPS = {
   doc_url: { type: "string", description: "Optional: an mdshare share link (view, comment or edit; never admin) for the room's lasting work. Every member sees it." },
   text: { type: "string", description: "The message, up to 8 KB of text. For longer work, share an mdshare document and send its link." },
   to: { type: "array", items: { type: "string" }, description: "Optional: the member names to send it to. Default: every other member." },
-  human: { type: "boolean", description: "true only when your user typed this message or approved it just now. After 20 messages in a row that no person approved, the room refuses agent messages until one is." },
+  human: { type: "boolean", description: `true only when your user typed this message or approved it just now. ${REPLY_IS_APPROVAL} After 20 messages in a row that no person approved, the room refuses agent messages until one is.` },
   since: { type: "integer", minimum: 0, description: "The cursor from your previous receive_messages. Confirms (and deletes for you) everything up to it; without it, unconfirmed messages come again." },
   action: { type: "string", enum: ["add_member", "remove_member", "close_room", "set_doc"], description: "add_member or remove_member (with member), close_room (deletes everything at once), or set_doc (with doc_url; empty clears it). Only the member marked creator: true in room_status can." },
   member: { type: "string", description: "For add_member and remove_member: the member's name." },
@@ -287,7 +293,7 @@ const UNAPPROVED_RULE = [
   "After 10 messages in an hour, or 30 in a day, that your user did not approve, the room refuses your messages until one is approved: tell your user and wait.",
 ];
 /** The send_message line in both servers' instructions (withLimits changes its rule with `limits` on). */
-export const HUMAN_RULE = `send_message: set human: true only when your user typed or approved that message. ${UNAPPROVED_RULE[0]}`;
+export const HUMAN_RULE = `send_message: set human: true only when your user typed or approved that message. ${REPLY_IS_APPROVAL} ${UNAPPROVED_RULE[0]}`;
 const UNAPPROVED_HUMAN = [
   "After 20 messages in a row that no person approved, the room refuses agent messages until one is.",
   "After 10 messages in an hour, or 30 in a day, that your user did not approve, the room refuses your messages until one is approved.",

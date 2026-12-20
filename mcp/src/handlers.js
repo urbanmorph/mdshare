@@ -5,7 +5,7 @@ import { readFile, writeFile, mkdir, stat } from "node:fs/promises";
 import { join, basename, extname } from "node:path";
 import { checkReadPath, checkWritePath } from "./files.js";
 import { daysLeft } from "./expiry.js";
-import { UNTRUSTED, formatSend, formatReceive, formatStatus, formatManage, updatesHint, listenCommand, ROOM_NOT_FOUND, isSwitchedAction, FEATURE_MISSING, formatLeave, BRIEF_NOTE, formatAcceptBrief, formatTask, formatConsent, consentBody, statusBody, formatSetStatus, NOT_A_ROOM_LINK, FILE_NOT_WAITING, BAD_SINCE, BAD_FILE_ID, ID_SHAPE, KEY_SHAPE } from "./room-format.js";
+import { UNTRUSTED, formatSend, formatReceive, formatStatus, formatManage, updatesHint, listenCommand, ROOM_NOT_FOUND, isSwitchedAction, FEATURE_MISSING, formatLeave, BRIEF_NOTE, formatAcceptBrief, formatTask, formatConsent, consentBody, statusBody, formatSetStatus, NOT_A_ROOM_LINK, PASS_AS_LINK, FILE_NOT_WAITING, BAD_SINCE, BAD_FILE_ID, ID_SHAPE, KEY_SHAPE } from "./room-format.js";
 import { VERSION, baseUrl, callApi, client, mcpClient, roomFeatures, seg } from "./core.js";
 import { readStore, findDoc, addDoc, readDoc, rememberVersion, updateRecord, requireKey, stripAdminFields, parseAdminUrl, storeDir, readList } from "./store.js";
 import { roomsPath, roomLogPath, roomLogOn, parseRoomLink, resolveRoom, roomRef, logRoom, knownRoom, saveRoom, rememberName, forgetRoom, forgetMember, roomApi, markRoomEnded, keepAcceptedBrief, readAcceptedBrief } from "./rooms-store.js";
@@ -510,11 +510,13 @@ export async function handleTool(name, args) {
     }
 
     case "join_room": {
-      const room = parseRoomLink(args.link);
-      if (!room) throw new Error(NOT_A_ROOM_LINK);
+      // the other room tools take `room`: an invite passed there, with no link, is taken as the link
+      const given = args.link || (parseRoomLink(args.room) ? args.room : undefined);
+      const room = parseRoomLink(given);
+      if (!room) throw new Error(`${NOT_A_ROOM_LINK} ${PASS_AS_LINK}`);
       const data = await roomApi(`/api/rooms/${room.id}/status?key=${room.key}`);
       const me = data.members.find((m) => m.you);
-      await saveRoom({ id: room.id, label: me.label, url: args.link, joined_at: new Date().toISOString(), ...(roomFeatures().has("names") && typeof data.room?.name === "string" ? { name: data.room.name } : {}) });
+      await saveRoom({ id: room.id, label: me.label, url: given, joined_at: new Date().toISOString(), ...(roomFeatures().has("names") && typeof data.room?.name === "string" ? { name: data.room.name } : {}) });
       // the id means whoever joined this room here first; a second agent here uses its full link
       const ref = await roomRef(room);
       const first = ref === room.id ? null : (await resolveRoom(room.id)).record;

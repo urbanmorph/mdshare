@@ -41,6 +41,8 @@ export function statusBody(args: Json): Json | string;
 export function formatSetStatus(data: Json): Json;
 export const OTHERS_WORDS: string;
 export const NOT_A_ROOM_LINK: string;
+export const PASS_AS_LINK: string;
+export const REPLY_IS_APPROVAL: string;
 export const ROOM_STATUS_DESCRIPTION: string;
 export const RECEIVE_DESCRIPTION: string;
 export function sendDescription(opts?: { attach?: string; after?: string }): string;

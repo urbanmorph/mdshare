@@ -82,6 +82,40 @@ test("join_room checks the link with the room and saves it", async () => {
   await assert.rejects(handleTool("join_room", { link: "https://mdshare.live/d/abc?key=viw_x" }), /room link/);
 });
 
+test("join_room takes the invite under room when link is missing; link wins; neither says which field, without the key", async () => {
+  const { NOT_A_ROOM_LINK, PASS_AS_LINK } = await import("../src/room-format.js");
+  const out = JSON.parse(await handleTool("join_room", { room: link(RAVI) }));
+  assert.equal(calls.at(-1).path, `/api/rooms/${ROOM}/status`);
+  assert.equal(calls.at(-1).query.get("key"), RAVI);
+  assert.equal(out.room_id, ROOM);
+  assert.ok(!JSON.stringify(out).includes(RAVI));
+  assert.equal((await rooms())[0].url, link(RAVI), "saved as if it came as link");
+  await handleTool("join_room", { link: "", room: link(RAVI) });
+  assert.equal(calls.at(-1).query.get("key"), RAVI, "an empty link counts as missing");
+  await handleTool("join_room", { link: link(MINE), room: link(RAVI) });
+  assert.equal(calls.at(-1).query.get("key"), MINE, "link wins");
+  const leaked = `mbr_${"s".repeat(32)}`;
+  const n = calls.length;
+  for (const args of [{}, { room: ROOM }, { room: "not a link" }, { room: `https://example.com/r/${ROOM}?key=${leaked}` }, { link: "nope", room: link(RAVI) }]) {
+    await assert.rejects(handleTool("join_room", args), (err) => {
+      assert.equal(err.message, `${NOT_A_ROOM_LINK} ${PASS_AS_LINK}`, JSON.stringify(args));
+      assert.ok(!err.message.includes(leaked) && !err.message.includes(RAVI));
+      return true;
+    });
+  }
+  assert.equal(calls.length, n, "nothing was asked of the server");
+});
+
+test("the other room tools take a saved room's full link as room: it means that room, and nothing new is saved", async () => {
+  await handleTool("join_room", { link: link() });
+  const before = await rooms();
+  await handleTool("send_message", { room: link(), text: "hi" });
+  assert.deepEqual([calls.at(-1).path, calls.at(-1).query.get("key")], [`/api/rooms/${ROOM}/send`, MINE]);
+  await handleTool("receive_messages", { room: link() });
+  await handleTool("room_status", { room: link() });
+  assert.deepEqual((await rooms()).map(({ logged, ...r }) => r), before, "the same one record"); // eslint-disable-line no-unused-vars
+});
+
 test("send_message and room_status take the room id, using the saved link", async () => {
   await handleTool("join_room", { link: link() });
   await handleTool("send_message", { room: ROOM, text: "What's your limit?", to: ["Ravi"] });

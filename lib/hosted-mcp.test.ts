@@ -477,6 +477,15 @@ test("a bad since or file_id gets the package's words (room-format.js), and noth
   assert.deepEqual(calls, []);
 });
 
+test("a room link passed as room, not link: the error names the field and never echoes the key", async () => {
+  const res = await rpc({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "room_status", arguments: { room: roomLink() } } });
+  const text = JSON.stringify(res.json);
+  assert.match(text, /Missing argument: link \(the room link\)/);
+  assert.ok(!text.includes(MEMBER), "the key isn't sent back");
+  const bad = (await call("room_status", { link: `https://example.com/r/${ROOM_ID}?key=${MEMBER}` })).json!.result as { content: { text: string }[] };
+  assert.ok(!bad.content[0].text.includes(MEMBER), bad.content[0].text);
+});
+
 // ----- files in rooms (open_attachment): chat apps can open images and text files sent to them -----
 
 test("open_attachment: an image comes back as an image the chat app can show, marked as someone else's", async () => {
