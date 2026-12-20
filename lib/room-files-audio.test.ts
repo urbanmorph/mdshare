@@ -42,6 +42,19 @@ const refused = (r: Result, re: RegExp, reason?: string) => {
   if (reason) assert.equal(r.reason, reason);
 };
 const latin1 = (b: Uint8Array) => new TextDecoder("latin1").decode(b);
+/** The median time of a call in ms, over `runs` runs: one slow run (a busy machine, a collection) doesn't count. */
+const median = (f: () => unknown, runs = 9) => {
+  const times: number[] = [];
+  for (let i = 0; i < runs; i++) {
+    const started = performance.now();
+    f();
+    times.push(performance.now() - started);
+  }
+  return times.sort((a, b) => a - b)[runs >> 1];
+};
+/** Times are compared on the same run, so a slow machine slows both sides. The 2 ms absorbs the timer's
+ *  granularity and a busy machine's jitter when both are well under a millisecond. */
+const atMost = (times: number, base: number) => times * base + 2;
 
 // --- frames and tags, built byte by byte
 
@@ -160,7 +173,10 @@ test(`at most ${8} tags at each end: real files carry two or three; a ninth is r
   refused(checkFile(u8(AUDIO, ...at(7, () => ID3V1), TAG_PLUS, ID3V1), "a.mp3", ON), /broken tag/);
 });
 
-test("5 MB of chained tags, of every kind, is answered in a few milliseconds", (t) => {
+// Bounded, not fast on this machine: each file of chained tags is timed against a normal 5 MB MP3 on the
+// same run. With the cap, the worst (Lyrics3 v1, a 5100-byte search per tag) takes about twice a normal
+// file; without it, an unbounded loop took 60 to 100 times as long (27 to 43 ms against 0.4 ms here).
+test("5 MB of chained tags, of every kind, takes no longer than 10 times a normal 5 MB MP3", (t) => {
   /** As many copies of a tag as fit beside the audio in 5 MB. */
   const fill = (tag: Uint8Array) => {
     const n = Math.floor((FILE_LIMITS.bytes - AUDIO.length) / tag.length);
@@ -178,14 +194,15 @@ test("5 MB of chained tags, of every kind, is answered in a few milliseconds", (
     ["Lyrics3 v1 with no start, at the end", u8(AUDIO, fill(u8("l".repeat(5100), "LYRICSEND")))],
     ["ID3v2.4 appended at the end", u8(AUDIO, fill(id3v2("", { major: 4, flags: 0x10 })))],
   ];
+  const normal = u8(id3v2("x".repeat(1000)), frames(12_500), ID3V1);
+  ok(checkFile(normal, "warm.mp3", ON));
   for (const [label, bytes] of files) {
     assert.ok(bytes.length <= FILE_LIMITS.bytes, label);
-    checkFile(bytes, "warm.mp3", ON);
-    const started = performance.now();
-    for (let i = 0; i < 10; i++) refused(checkFile(bytes, "a.mp3", ON), /broken tag/, "mp3_tag");
-    const ms = (performance.now() - started) / 10;
-    t.diagnostic(`${label}: ${ms.toFixed(3)} ms`);
-    assert.ok(ms < 3, `${label}: ${ms} ms`);
+    refused(checkFile(bytes, "a.mp3", ON), /broken tag/, "mp3_tag");
+    const base = median(() => checkFile(normal, "a.mp3", ON));
+    const took = median(() => checkFile(bytes, "a.mp3", ON));
+    t.diagnostic(`${label}: ${took.toFixed(3)} ms; a normal 5 MB MP3: ${base.toFixed(3)} ms`);
+    assert.ok(took <= atMost(10, base), `${label}: ${took} ms, against ${base} ms for a normal 5 MB MP3`);
   }
 });
 
@@ -309,15 +326,18 @@ test("size: at most 5 MB as it arrives, before the tags come off; an empty file 
   refused(checkFile(new Uint8Array(0), "empty.mp3", ON), /empty/, "empty");
 });
 
-test("one pass over the headers: a 5 MB file takes a few milliseconds", (t) => {
+// One pass over the headers: checking a 5 MB MP3 is timed against copying its 5 MB once (the copy that is
+// stored), on the same run. Here it takes 1.5 to 9 times the copy (under load), well under the limit;
+// work per frame that grows with the file (a copy of the rest at each frame) takes seconds. It doesn't
+// catch one more linear pass over the bytes (about 3 ms here): that isn't a risk, only a cost.
+test("one pass over the headers: checking a 5 MB MP3 takes no longer than 10 times copying it", (t) => {
   const big = u8(id3v2("x".repeat(1000)), frames(12_500), ID3V1);
-  checkFile(big, "warm.mp3", ON);
-  const runs = 20;
-  const started = performance.now();
-  for (let i = 0; i < runs; i++) ok(checkFile(big, "big.mp3", ON));
-  const ms = (performance.now() - started) / runs;
-  t.diagnostic(`a ${(big.length / 1024 / 1024).toFixed(1)} MB MP3: ${ms.toFixed(2)} ms`);
-  assert.ok(ms < 25, `${ms} ms`);
+  ok(checkFile(big, "warm.mp3", ON));
+  big.slice();
+  const copy = median(() => big.slice(1010, big.length - 128));
+  const took = median(() => checkFile(big, "big.mp3", ON));
+  t.diagnostic(`a ${(big.length / 1024 / 1024).toFixed(1)} MB MP3: ${took.toFixed(3)} ms; copying its frames: ${copy.toFixed(3)} ms`);
+  assert.ok(took <= atMost(10, copy), `${took} ms, against ${copy} ms to copy it`);
 });
 
 test("with `audio` on, the refusals that list what can be sent name MP3", () => {
