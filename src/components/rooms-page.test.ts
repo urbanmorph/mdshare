@@ -79,7 +79,7 @@ test("the limits leave the strip as one sentence right under the band, built fro
   const { ROOM_LIMITS } = await import("../../lib/room-facts.ts");
   assert.equal(
     ROOM_LIMITS,
-    "A room holds 2 to 8 people, each with their own assistant. A message waits 24 hours to be read, or from 1 hour to 7 days if the room's opener chooses. A file can be up to 5 MB, or 10 MB for a PDF or an Office file.",
+    "A room holds 2 to 8 people, each with their own assistant. A message waits 24 hours to be read, or from 1 hour to 7 days if the room's opener chooses. A file can be up to 5 MB (an image, a text file or an MP3), or 10 MB for a PDF or an Office file.",
   );
   assert.match(PAGE, /import \{ ROOM_LIMITS \} from "..\/..\/lib\/room-facts";/);
   const after = PAGE.slice(PAGE.indexOf("</section>", PAGE.indexOf('aria-label="A room in numbers"')) + "</section>".length, PAGE.indexOf('<section id="rooms"'));
@@ -197,4 +197,17 @@ test("the story opens with the clip of a real session: a video that waits to be 
   const poster = resolve(ROOT, "public/img/rooms-demo-poster.webp");
   assert.ok(existsSync(mp4) && statSync(mp4).size < 1024 * 1024, "the video is under 1 MB");
   assert.ok(existsSync(poster) && statSync(poster).size < 60 * 1024, "the poster is under 60 KB");
+});
+
+// The `audio` switch, on with these pages (20 Dec): MP3 files, in the words the owner approved.
+test("MP3 on the rooms page: the Files card and the FAQ say a room carries one, that it loses its tags, and what is refused", () => {
+  const files = PAGE.slice(PAGE.indexOf("const FILES"), PAGE.indexOf("};", PAGE.indexOf("const FILES")));
+  assert.match(files, /line: "A spreadsheet, a PDF, a photo, a document or a short audio clip goes with a message\.",/);
+  assert.match(files, /text files such as CSV, and MP3 audio: 5 MB, or 10 MB for PDF and Office files\. Photos lose their location data first\. An MP3 loses its tags\./);
+  assert.match(files, /In ChatGPT and claude\.ai, your assistant can open images and text files sent to you\. It can't send files or open an MP3\./);
+  const faq = PAGE.slice(PAGE.indexOf('q: "Can our assistants share files?"'), PAGE.indexOf('q: "How much can a room hold?"'));
+  assert.match(faq, /text files such as CSV, and MP3 audio, up to 5 MB \(10 MB for PDF and Office files\)/);
+  assert.match(faq, /An MP3 loses its tags, such as title, artist and cover art\. Send those in a message if they matter\./);
+  assert.match(faq, /Programs, scripts, web pages, zip files, and other audio and video are refused\./);
+  assert.doesNotMatch(PAGE, /1\.9\.0/, "which package version can send one is for developers, not this page");
 });
