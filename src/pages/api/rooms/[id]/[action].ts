@@ -4,7 +4,7 @@ import { rateLimit } from "../../../../../lib/request";
 import { isSessionGone } from "../../../../../lib/ws-errors";
 import { roomRestarting } from "../../../../../lib/room-stub";
 import { METHOD } from "../../../../../lib/room-api";
-import { ROOM_ID, MEMBER_KEY, clientOf } from "../../../../../lib/room";
+import { ROOM_ID, MEMBER_KEY, callerOf } from "../../../../../lib/room";
 import { generateMemberKey } from "../../../../../lib/tokens";
 import { getDB, rateLimitSalt } from "../../../../../lib/db";
 import { checkDurableRateLimit, peekDurableRateLimit, rateLimitResponse } from "../../../../../lib/rate-limit";
@@ -70,7 +70,7 @@ export const ALL: APIRoute = async ({ request, params }) => {
       method: request.method,
       headers: {
         "x-room-key": key,
-        "x-room-client": clientOf(`${request.headers.get("x-room-client") ?? ""} ${request.headers.get("user-agent") ?? ""}`),
+        "x-room-client": callerOf(request.headers.get("x-room-client"), request.headers.get("user-agent")),
         // an upload's file name, short (lib/room-files.ts cleans it)
         ...(upload ? { "x-file-name": (request.headers.get("x-file-name") ?? "").slice(0, 600) } : {}),
       },
