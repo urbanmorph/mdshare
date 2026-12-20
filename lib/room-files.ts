@@ -1,8 +1,9 @@
 // Files in agent rooms (lib/room.ts): what a room may carry, decided by what the bytes are, never by
 // the name alone. Allowed: images (PNG, JPEG, WebP, GIF), PDF, Word/Excel/PowerPoint without
-// macros, and text and data files. Never: programs, scripts, web pages, SVG, archives, macro files,
-// shortcuts. Photos lose their location data (EXIF, XMP, IPTC) before they're stored. A file lands
-// on someone else's machine through their agent, so this is an allowlist: what it doesn't know, it refuses.
+// macros, and text and data files; with the `audio` switch, MP3. Never: programs, scripts, web pages,
+// SVG, archives, macro files, shortcuts. Photos lose their location data (EXIF, XMP, IPTC) and an MP3
+// its tags before they're stored. A file lands on someone else's machine through their agent, so this
+// is an allowlist: what it doesn't know, it refuses.
 
 export const FILE_LIMITS = {
   /** images and text */
@@ -17,6 +18,9 @@ export const FILE_LIMITS = {
 
 const ALLOWED_FILES =
   "images (PNG, JPEG, WebP, GIF), PDF, Word, Excel and PowerPoint files without macros, and text files (CSV, TSV, JSON, YAML, TXT, Markdown)";
+/** The same, where the `audio` switch is on. */
+const ALLOWED_WITH_AUDIO =
+  "images (PNG, JPEG, WebP, GIF), PDF, Word, Excel and PowerPoint files without macros, text files (CSV, TSV, JSON, YAML, TXT, Markdown), and MP3 audio";
 
 const TEXT_EXT = ["csv", "tsv", "json", "yaml", "yml", "txt", "md", "markdown"];
 const OFFICE_EXT = ["docx", "xlsx", "pptx"];
@@ -24,15 +28,15 @@ const SCRIPT_EXT = ["sh", "bash", "zsh", "bat", "cmd", "ps1", "vbs", "vbe", "js"
 const PAGE_EXT = ["html", "htm", "xhtml", "svg", "xml", "mht"];
 const LINK_EXT = ["url", "lnk", "desktop", "webloc", "inf"];
 
-type FileKind = "image" | "pdf" | "office" | "text";
+type FileKind = "image" | "pdf" | "office" | "text" | "audio";
 interface CheckedFile {
   name: string;
   ext: string;
   mime: string;
   kind: FileKind;
-  /** the bytes to store: photos without their location data */
+  /** the bytes to store: photos without their location data, an MP3 without its tags */
   bytes: Uint8Array;
-  /** whether location or other hidden data was removed */
+  /** whether location data, tags or other hidden data were removed */
   stripped: boolean;
   /** something the receiver should know before opening it (a CSV's formula-like cells) */
   note?: string;
@@ -45,9 +49,10 @@ const extOf = (name: string) => /\.([A-Za-z0-9]{1,10})$/.exec(name)?.[1].toLower
 /** A refusal: what to tell the sender, and a short reason the room's summary counts. */
 const fail = (error: string, reason = "type") => ({ error, reason });
 
-/** The file, ready to store, or why it can't go into a room. `name` is the sender's file name. */
+/** The file, ready to store, or why it can't go into a room. `name` is the sender's file name;
+ *  `audio`: the room's `audio` switch is on (lib/room-features.ts), so an MP3 may come in. */
 type Refusal = { error: string; reason: string };
-export function checkFile(bytes: Uint8Array, name: string): CheckedFile | Refusal {
+export function checkFile(bytes: Uint8Array, name: string, { audio = false } = {}): CheckedFile | Refusal {
   if (!bytes.length) return fail("The file is empty.", "empty");
   if (bytes.length > FILE_LIMITS.documentBytes) return fail(`The file is too large: at most ${MB(FILE_LIMITS.bytes)}, or ${MB(FILE_LIMITS.documentBytes)} for a PDF, Word, Excel or PowerPoint file.`, "too_large");
   const given = extOf(name);
@@ -68,7 +73,8 @@ export function checkFile(bytes: Uint8Array, name: string): CheckedFile | Refusa
 
   if (OFFICE_EXT.includes(given)) return fail(`${name} isn't a real Word, Excel or PowerPoint file.`, "not_office");
   if (given === "pdf") return fail(`${name} isn't a real PDF.`, "not_pdf");
-  return text(bytes, name, given);
+  if (audio && given === "mp3") return mp3(bytes, name);
+  return text(bytes, name, given, audio ? ALLOWED_WITH_AUDIO : ALLOWED_FILES);
 }
 
 function sized(f: CheckedFile): CheckedFile | Refusal {
@@ -133,7 +139,7 @@ function zipEntries(b: Uint8Array): { name: string; size: number }[] | null {
   return out;
 }
 
-function text(bytes: Uint8Array, name: string, ext: string) {
+function text(bytes: Uint8Array, name: string, ext: string, allowed: string) {
   if (SCRIPT_EXT.includes(ext)) return fail("Scripts can't be sent in a room: an agent could be talked into running one. Send the code as text in a message.", "script");
   if (PAGE_EXT.includes(ext)) return fail("Web pages, SVG and XML files can't be sent in a room: they can run scripts when opened.", "page");
   if (LINK_EXT.includes(ext)) return fail("Shortcuts can't be sent in a room: they point somewhere else, often to a program.", "shortcut");
@@ -141,13 +147,13 @@ function text(bytes: Uint8Array, name: string, ext: string) {
   try {
     s = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes);
   } catch {
-    return fail(`This file isn't text, and only these can be sent: ${ALLOWED_FILES}.`, "not_text");
+    return fail(`This file isn't text, and only these can be sent: ${allowed}.`, "not_text");
   }
-  if (s.includes("\u0000")) return fail(`This file isn't text, and only these can be sent: ${ALLOWED_FILES}.`, "not_text");
+  if (s.includes("\u0000")) return fail(`This file isn't text, and only these can be sent: ${allowed}.`, "not_text");
   const head = s.trimStart().slice(0, 64).toLowerCase();
   if (head.startsWith("#!")) return fail("Scripts can't be sent in a room: an agent could be talked into running one. Send the code as text in a message.", "script");
   if (/^<(svg|html|!doctype html)/.test(head)) return fail("Web pages and SVG files can't be sent in a room: they can run scripts when opened.", "page");
-  if (!TEXT_EXT.includes(ext)) return fail(`Only these can be sent: ${ALLOWED_FILES}. Rename a text file to .txt if that's what it is.`);
+  if (!TEXT_EXT.includes(ext)) return fail(`Only these can be sent: ${allowed}. Rename a text file to .txt if that's what it is.`);
   const note = ext === "csv" || ext === "tsv" ? formulaNote(s, ext === "tsv" ? "\t" : ",") : undefined;
   return sized({ name: cleanName(name, ext), ext, mime: ext === "json" ? "application/json" : `text/${ext === "md" || ext === "markdown" ? "markdown" : ext === "csv" ? "csv" : ext === "tsv" ? "tab-separated-values" : "plain"}`, kind: "text", bytes, stripped: false, ...(note ? { note } : {}) });
 }
@@ -252,6 +258,109 @@ function stripWebp(b: Uint8Array) {
   const out = join([b.subarray(0, 12), body]);
   new DataView(out.buffer).setUint32(4, out.length - 8, true);
   return { bytes: out, stripped };
+}
+
+// ----- MP3 (the `audio` switch)
+
+/** The fewest whole frames an MP3 may have. The shortest file LAME writes, a 30 ms blip, has 4 (its Info frame included). */
+export const MP3_MIN_FRAMES = 4;
+
+/** Layer III bitrates in kbit/s by index: MPEG 1, then MPEG 2 and 2.5. Index 0 ("free format": no length in the header) and 15 aren't allowed. */
+const L3_KBPS = [
+  [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320],
+  [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
+];
+/** Sample rates by the version bits (0: MPEG 2.5, 1: reserved, 2: MPEG 2, 3: MPEG 1) and the rate index (3 is reserved). */
+const L3_RATES = [[11025, 12000, 8000], [], [22050, 24000, 16000], [44100, 48000, 32000]];
+const ID3 = ascii("ID3"), ID3_FOOTER = ascii("3DI"), TAG = ascii("TAG"), TAG_PLUS = ascii("TAG+"), APE = ascii("APETAGEX");
+const LYRICS_BEGIN = ascii("LYRICSBEGIN"), LYRICS_END = ascii("LYRICSEND"), LYRICS_200 = ascii("LYRICS200");
+
+/** The Layer III frame whose header starts at i: its length, and its kind (version, layer and sample rate), or null. */
+function frameAt(b: Uint8Array, i: number): { len: number; kind: number } | null {
+  const b1 = b[i + 1], b2 = b[i + 2];
+  if (b[i] !== 0xff || (b1 & 0xe0) !== 0xe0) return null;
+  const version = (b1 >> 3) & 3, layer = (b1 >> 1) & 3;
+  const kbps = L3_KBPS[version === 3 ? 0 : 1][b2 >> 4], rate = L3_RATES[version][(b2 >> 2) & 3];
+  if (layer !== 1 || !kbps || !rate) return null;
+  // MPEG 1 frames hold 1152 samples, MPEG 2 and 2.5 frames 576; the padding bit adds a byte
+  return { len: Math.floor(((version === 3 ? 144_000 : 72_000) * kbps) / rate) + ((b2 >> 1) & 1), kind: ((b1 & 0xfe) << 8) | (b2 & 0x0c) };
+}
+
+const le32 = (b: Uint8Array, i: number) => (b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24)) >>> 0;
+
+/** The whole length of the ID3v2 tag whose header (or 2.4 footer) starts at i, or -1 if it can't be one. */
+function id3v2Length(b: Uint8Array, i: number): number {
+  const major = b[i + 3], size = b.subarray(i + 6, i + 10);
+  if (!(major >= 2 && major <= 4) || b[i + 4] === 0xff || size.length < 4 || size.some((v) => v > 0x7f)) return -1;
+  return 10 + ((size[0] << 21) | (size[1] << 14) | (size[2] << 7) | size[3]) + (major === 4 && b[i + 5] & 0x10 ? 10 : 0);
+}
+
+/**
+ * An MP3: its tags removed (ID3v2 at the start, or at the end with its footer; ID3v1 and TAG+, APEv2
+ * and Lyrics3 at the end; as many as there are), then every byte left must belong to a run of Layer III
+ * frames of one kind, each header giving the length to the next. A cut-off last frame is dropped. One
+ * pass over the headers; the only copy is what is stored.
+ */
+function mp3(b: Uint8Array, name: string): CheckedFile | Refusal {
+  if (b.length > FILE_LIMITS.bytes) return fail(`The file is too large: at most ${MB(FILE_LIMITS.bytes)} for this kind of file.`, "too_large");
+  const broken = () => fail(`${name} has a broken tag: it claims more bytes than the file has. Export it again as MP3 and send that.`, "mp3_tag");
+  let start = 0, end = b.length;
+  for (;;) {
+    let len: number;
+    if (startsWith(b, ID3, start)) len = id3v2Length(b, start);
+    else if (startsWith(b, APE, start)) len = le32(b, start + 12) < 32 ? -1 : 32 + le32(b, start + 12); // its size counts its items and footer
+    else break;
+    if (len < 0 || len > end - start) return broken();
+    start += len;
+  }
+  for (let was = -1; was !== end; ) {
+    was = end;
+    const left = end - start;
+    if (left >= 128 && startsWith(b, TAG, end - 128)) {
+      end -= 128;
+      if (end - start >= 227 && startsWith(b, TAG_PLUS, end - 227)) end -= 227;
+    } else if (left >= 32 && startsWith(b, APE, end - 32)) {
+      const size = le32(b, end - 20), len = size + (le32(b, end - 12) >>> 31 ? 32 : 0);
+      if (size < 32 || len > left) return broken();
+      end -= len;
+    } else if (left >= 15 && startsWith(b, LYRICS_200, end - 9)) {
+      const digits = String.fromCharCode(...b.subarray(end - 15, end - 9));
+      const len = /^\d{6}$/.test(digits) ? Number(digits) + 15 : Infinity;
+      if (len > left || !startsWith(b, LYRICS_BEGIN, end - len)) return broken();
+      end -= len;
+    } else if (left >= 20 && startsWith(b, LYRICS_END, end - 9)) {
+      // Lyrics3 v1: at most 5100 bytes of lyrics after LYRICSBEGIN
+      let i = end - 9 - LYRICS_BEGIN.length;
+      while (i >= Math.max(start, end - 9 - 5100 - LYRICS_BEGIN.length) && !startsWith(b, LYRICS_BEGIN, i)) i--;
+      if (i < start || !startsWith(b, LYRICS_BEGIN, i)) return broken();
+      end = i;
+    } else if (left >= 20 && startsWith(b, ID3_FOOTER, end - 10)) {
+      const len = id3v2Length(b, end - 10);
+      if (len < 0 || len > left || !startsWith(b, ID3, end - len)) return broken();
+      end -= len;
+    }
+  }
+  let i = start, frames = 0, kind = -1;
+  while (i + 4 <= end) {
+    const f = frameAt(b, i);
+    if (!f || (kind >= 0 && f.kind !== kind)) break;
+    kind = f.kind;
+    if (i + f.len > end) break;
+    i += f.len;
+    frames++;
+  }
+  // what is left must be the start of one more frame of the same kind: the file was cut there
+  const rest = b.subarray(i, end);
+  const tail = frameAt(rest.length >= 4 ? rest : Uint8Array.from([...rest, ...b.subarray(start + rest.length, start + 4)]), 0);
+  const cut = rest.length > 0 && kind >= 0 && tail?.kind === kind;
+  if (rest.length && !cut) {
+    return frames || start > 0
+      ? fail(`${name} has data that is not audio. Export it again as MP3 and send that.`, "mp3_extra")
+      : fail(`${name} isn't a real MP3. Only MP3 audio can be sent; other audio and video can't.`, "not_mp3");
+  }
+  if (frames < MP3_MIN_FRAMES) return fail(`${name} has no audio, or too little to be a real MP3.`, "mp3_short");
+  const stripped = start > 0 || i < b.length;
+  return { name: cleanName(name, "mp3"), ext: "mp3", mime: "audio/mpeg", kind: "audio", bytes: stripped ? b.slice(start, i) : b, stripped };
 }
 
 /** A safe file name: no folders, no leading dots, no characters a file system refuses, and the

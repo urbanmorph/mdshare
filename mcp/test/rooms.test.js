@@ -312,14 +312,15 @@ test("ROOM_NOT_FOUND is unchanged for agents; its reasons are shared with the in
   assert.ok(ROOM_NOT_FOUND.includes(ROOM_GONE_WHY));
 });
 
-// ----- room features (MDSHARE_ROOM_FEATURES): all on by default since 1.9.0 -----
+// ----- room features (MDSHARE_ROOM_FEATURES): all released ones on by default since 1.9.0 -----
 
-test("unset, every room feature is on: its tools, its fields and its instructions", async () => {
+test("unset, every released room feature is on: its tools, its fields and its instructions; `audio` waits for its release", async () => {
   const { toolsFor, serverInstructions, roomFeatures } = await import("../src/core.js");
-  const { ROOM_FEATURE_NAMES, switchedInstructions } = await import("../src/room-format.js");
-  const all = new Set(ROOM_FEATURE_NAMES);
+  const { ROOM_FEATURE_NAMES, RELEASED_ROOM_FEATURES, switchedInstructions } = await import("../src/room-format.js");
+  const all = new Set(RELEASED_ROOM_FEATURES);
   delete process.env.MDSHARE_ROOM_FEATURES;
-  assert.deepEqual([...roomFeatures()].sort(), [...ROOM_FEATURE_NAMES].sort());
+  assert.deepEqual([...roomFeatures()].sort(), [...RELEASED_ROOM_FEATURES].sort());
+  assert.deepEqual(ROOM_FEATURE_NAMES.filter((f) => !RELEASED_ROOM_FEATURES.includes(f)), ["audio"], "built after 1.9.0, off until a release turns it on");
   const tools = toolsFor();
   assert.deepEqual(tools, toolsFor(all));
   const added = tools.map((t) => t.name).filter((n) => !TOOLS.some((t) => t.name === n));

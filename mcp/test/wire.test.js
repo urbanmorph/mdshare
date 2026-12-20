@@ -1,16 +1,22 @@
 // The stdio server as a process, byte for byte against what it was with @modelcontextprotocol/sdk 1.32.2.
 // fixtures/wire-sdk-1.32.2.json is that server's transcript of the wire cases (../test-support/wire/cases.js); this
 // runs the same cases against this checkout. Every case must match it, except the ones below, each
-// with its reason. To record the SDK's transcript again: node test-support/wire/harness.js <checkout> <file>.
+// with its reason, and the wording changed on purpose since (REWORDED), put back as it was before the
+// comparison. To record the SDK's transcript again: node test-support/wire/harness.js <checkout> <file>.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { runAll, cases } from "../test-support/wire/harness.js";
 import { GROUPS } from "../test-support/wire/cases.js";
+import { AUDIO_FILES } from "../src/room-format.js";
+import { SERVER_INSTRUCTIONS, TOOLS } from "../src/core.js";
+
+/** Wording changed on purpose since the SDK's transcript, as [now, then]: agents had promised to send audio and failed. */
+const REWORDED = [[` ${AUDIO_FILES[0]}`, ""]];
 
 const sdk = JSON.parse(await readFile(new URL("./fixtures/wire-sdk-1.32.2.json", import.meta.url), "utf-8")).groups;
-const ours = await runAll(fileURLToPath(new URL("../..", import.meta.url)));
+const ours = await runAll(fileURLToPath(new URL("../..", import.meta.url)), { rewrite: REWORDED });
 
 /** Cases where only error.message differs: the SDK sent zod's long report; the code and the shape are the same. */
 const MESSAGE_ONLY = new Set([
@@ -118,6 +124,11 @@ for (const group of Object.keys(sdk)) {
     });
   });
 }
+
+test("wire: every rewording is in what the server says now", () => {
+  const filePath = TOOLS.find((t) => t.name === "send_message").inputSchema.properties.file_path.description;
+  for (const [now] of REWORDED) assert.ok(SERVER_INSTRUCTIONS.includes(now) && filePath.includes(now), now);
+});
 
 test("wire: every listed difference is a case that ran", () => {
   const names = Object.entries(sdk).flatMap(([g, ev]) => cases(ev).map((c) => `${g} / ${c.name}`));

@@ -25,7 +25,7 @@ function shorten(line) {
   return `<${Buffer.byteLength(line)} bytes, sha256 ${createHash("sha256").update(line).digest("hex").slice(0, 16)}, starts ${line.slice(0, 80)}>`;
 }
 
-async function runGroup(group, { repo, standIn, node }) {
+async function runGroup(group, { repo, standIn, node, rewrite }) {
   const home = await realpath(await mkdtemp(join(tmpdir(), "mdshare-wire-")));
   const env = { ...process.env, HOME: home, MDSHARE_URL: standIn.url, MDSHARE_ROOM_FEATURES: ALL_FEATURES, ...(group.env || {}) };
   const child = spawn(node, [join(repo, "mcp/index.js")], { env, stdio: ["pipe", "pipe", "pipe"] });
@@ -35,7 +35,8 @@ async function runGroup(group, { repo, standIn, node }) {
   let stderr = "";
   let exited = null;
   const exitedP = new Promise((r) => child.on("exit", (code, signal) => { exited = { code, signal, at: Date.now() }; r(); }));
-  const norm = (t) => normalize(t, { home, port: standIn.port, repo });
+  // wording changed on purpose since a transcript was recorded is put back as it was (wire.test.js REWORDED)
+  const norm = (t) => normalize(rewrite.reduce((s, [now, then]) => s.split(now).join(then), t), { home, port: standIn.port, repo });
   child.stdout.on("data", (d) => {
     partial = Buffer.concat([partial, d]);
     let i;
@@ -101,8 +102,9 @@ async function runGroup(group, { repo, standIn, node }) {
   return events;
 }
 
-/** Every group's transcript, keyed by group name. Groups run a few at a time, each with its own stand-in. */
-export async function runAll(repo, { node = process.execPath, only, parallel = 4 } = {}) {
+/** Every group's transcript, keyed by group name. Groups run a few at a time, each with its own stand-in.
+ *  `rewrite`: [now, then] pairs of text put back as it was before a line is kept. */
+export async function runAll(repo, { node = process.execPath, only, parallel = 4, rewrite = [] } = {}) {
   const groups = GROUPS.filter((g) => !only || only.includes(g.name));
   const out = {};
   let next = 0;
@@ -111,7 +113,7 @@ export async function runAll(repo, { node = process.execPath, only, parallel = 4
       const group = groups[next++];
       const standIn = await startStandIn();
       try {
-        out[group.name] = await runGroup(group, { repo, standIn, node });
+        out[group.name] = await runGroup(group, { repo, standIn, node, rewrite });
       } finally {
         standIn.stop();
       }

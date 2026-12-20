@@ -176,7 +176,7 @@ export type RoomSummary = {
   calls: Record<string, number>;
   limits: { members_cap: number; waiting_cap: number; too_large: number; inactive_recipients: number; hop_limit: number; second_app?: number; throttled: Record<string, number> };
   errors: Record<string, number>;
-  /** files by kind (image, pdf, office, text), how many were saved, refusals by reason: no names */
+  /** files by kind (image, pdf, office, text, audio), how many were saved, refusals by reason: no names */
   files: { sent: Record<string, number>; saved: number; refused: Record<string, number> };
   /** recording, only for a room that ever recorded: starts, members who agreed, saves, parts, stops by reason, entries lost. Counts only. */
   recording?: Record<string, number>;
@@ -193,7 +193,7 @@ export type RoomSummary = {
 type RoomFile = { id: string; name: string; mime: string; size: number; note: string | null };
 /** The kind of a file by its type, for the summary's counts. */
 const fileKind = (mime: string) =>
-  mime.startsWith("image/") ? "image" : mime === "application/pdf" ? "pdf" : mime.includes("officedocument") ? "office" : "text";
+  mime.startsWith("image/") ? "image" : mime.startsWith("audio/") ? "audio" : mime === "application/pdf" ? "pdf" : mime.includes("officedocument") ? "office" : "text";
 /** What a message says about its file, so an app that doesn't know files still sees one was sent. */
 export function fileLine(f: { name: string; size: number }): string {
   return `File: ${f.name} (${sizeText(f.size)}). Get it with save_attachment (mdshare-mcp 1.8.8 or later) or open_attachment (mdshare.live/mcp).`;

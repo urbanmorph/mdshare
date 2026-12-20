@@ -179,7 +179,7 @@ async function upload(room: Room, me: Member, request: Request, now: number, eff
   } catch {
     // not encoded: use it as it came (lib/room-files.ts cleanName makes it safe)
   }
-  const checked = checkFile(bytes, name);
+  const checked = checkFile(bytes, name, { audio: room.features.has("audio") });
   if ("error" in checked) {
     room.tally(`file_refused:${checked.reason}`);
     return json({ error: checked.error }, checked.reason === "too_large" || checked.reason === "empty" ? 413 : 415);
@@ -195,7 +195,9 @@ async function upload(room: Room, me: Member, request: Request, now: number, eff
   // the room may have closed, or the member been removed, while the file was stored (R2's lifecycle rule deletes the bytes)
   if (!room.stillHas(me)) return notFound();
   room.addFile(me, { id, name: checked.name, mime: checked.mime, size: checked.bytes.length, note: checked.note ?? null }, now);
-  return json({ file_id: id, name: checked.name, mime: checked.mime, size: checked.bytes.length, note: checked.note ?? null, location_removed: checked.stripped }, 201);
+  // what was removed: a photo's location data, or an MP3's tags (only an MP3's reply has tags_removed)
+  const audio = checked.kind === "audio";
+  return json({ file_id: id, name: checked.name, mime: checked.mime, size: checked.bytes.length, note: checked.note ?? null, location_removed: !audio && checked.stripped, ...(audio ? { tags_removed: checked.stripped } : {}) }, 201);
 }
 
 /** A file this member was sent: as a download a browser won't open. It counts as saved the first time,
