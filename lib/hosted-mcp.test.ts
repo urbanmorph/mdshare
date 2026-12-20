@@ -463,6 +463,20 @@ test("a room that's gone says why it may be gone, and to stop and tell the user"
   assert.match(text, /tell your user/i);
 });
 
+test("a bad since or file_id gets the package's words (room-format.js), and nothing is called", async () => {
+  const { BAD_SINCE, BAD_FILE_ID } = await import("../mcp/src/room-format.js");
+  const calls: string[] = [];
+  const d = deps({ callApi: fakeApi(calls) });
+  for (const name of ["receive_messages", "wait_for_messages"]) {
+    const res = (await call(name, { link: roomLink(), since: -1 }, d)).json!.result as { content: { text: string }[]; isError?: boolean };
+    assert.equal(res.isError, true);
+    assert.equal(res.content[0].text, BAD_SINCE, name);
+  }
+  const bad = (await call("open_attachment", { link: roomLink(), file_id: "../x" }, d)).json!.result as { content: { text: string }[] };
+  assert.equal(bad.content[0].text, BAD_FILE_ID);
+  assert.deepEqual(calls, []);
+});
+
 // ----- files in rooms (open_attachment): chat apps can open images and text files sent to them -----
 
 test("open_attachment: an image comes back as an image the chat app can show, marked as someone else's", async () => {

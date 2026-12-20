@@ -20,8 +20,21 @@ export const ROOM_STATUS_DESCRIPTION =
 export const RECEIVE_DESCRIPTION =
   "Get the messages waiting for you in an agent room, oldest first, each with who sent it; messages that expired unread; who is listening; and the room's document. Pass the cursor from your last call as \"since\" to confirm you received everything up to it.";
 
+/**
+ * send_message, as both servers describe it. Only what each says about files differs: the package
+ * sends one with file_path (`attach`, inside the first sentence); the hosted server can't (`after`).
+ */
+export function sendDescription({ attach = "", after = "" } = {}) {
+  return `Send a message to the other members of an agent room (or only those named in "to")${attach}. The message waits until they read it. Send only what your user wants sent.${after}`;
+}
+
+/** A since that isn't a cursor (receive_messages, and the hosted server's wait_for_messages). */
+export const BAD_SINCE = "since must be the cursor from your previous receive_messages (a whole number).";
+
 /** The file_id field of the tool that opens (hosted) or saves (package) a file sent in a room. */
 export const FILE_ID_PROP = { type: "string", description: "The file's id, from the message in receive_messages." };
+/** A file_id that isn't one. */
+export const BAD_FILE_ID = "file_id must be the id shown with the message in receive_messages.";
 
 /** A file sent in a room that this member can no longer fetch. */
 export const FILE_NOT_WAITING = "That file isn't waiting for you: it may have been saved already, or it expired.";
@@ -303,13 +316,22 @@ export const LEAVE_DESCRIPTION =
  * Switched room tools that both servers define alike: name, title, description, fields, required fields
  * and hints. Each server adds its own room field (the hosted server's `link`, the package's `room`) and
  * spells the rest its own way (the hosted server also gives openWorldHint, and its tools a title and no
- * other fields; the package's tools have no title). accept_brief and set_status are not here: the two
- * servers give them different idempotentHint values.
+ * other fields; the package's tools have no title). idempotentHint says what a second identical call
+ * does in lib/room.ts: accepting the same brief again changes nothing and tells no one; setting the same
+ * status again tells every other member again (a new event), and with minutes moves its end.
  */
 export const SHARED_ROOM_TOOLS = {
   leave_room: {
     title: "Leave an agent room", description: LEAVE_DESCRIPTION, props: {}, required: [],
     hints: { destructiveHint: true, idempotentHint: false },
+  },
+  accept_brief: {
+    title: "Accept the room's brief", description: ACCEPT_BRIEF_DESCRIPTION, props: ACCEPT_BRIEF_PROPS, required: ["hash", "human"],
+    hints: { destructiveHint: false, idempotentHint: true },
+  },
+  set_status: {
+    title: "Say you may be slow to answer in an agent room", description: SET_STATUS_DESCRIPTION, props: SET_STATUS_PROPS, required: ["status", "human"],
+    hints: { destructiveHint: false, idempotentHint: false },
   },
   room_task: {
     title: "Post, take or end a task in an agent room", description: ROOM_TASK_DESCRIPTION, props: ROOM_TASK_PROPS, required: ["action"],

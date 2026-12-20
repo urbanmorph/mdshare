@@ -7,6 +7,7 @@ import { mkdtemp, readFile, stat, access } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleTool, TOOLS, SERVER_INSTRUCTIONS, setMcpClient, setWatcher, roomLogPath } from "../src/core.js";
+import { BAD_SINCE } from "../src/room-format.js";
 
 const ROOM = "Rm3_dE-9xZ";
 const NEW_ROOM = "Nw4_dE-9xZ";
@@ -105,7 +106,7 @@ test("receive_messages marks messages untrusted, and confirms only what since na
   const second = JSON.parse(await handleTool("receive_messages", { room: ROOM, since: 5 }));
   assert.equal(calls.at(-1).query.get("since"), "5");
   assert.equal(second.how_to_get_updates, undefined);
-  await assert.rejects(handleTool("receive_messages", { room: ROOM, since: -1 }), /cursor/);
+  await assert.rejects(handleTool("receive_messages", { room: ROOM, since: -1 }), { message: BAD_SINCE });
 });
 
 test("messages are logged on this machine, each once, and not when MDSHARE_ROOM_LOG=0", async () => {

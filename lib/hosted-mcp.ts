@@ -15,7 +15,7 @@
 
 import { MCP_VERSION } from "./version.ts";
 import { ROOM_ID, MEMBER_KEY, ROOM_ORIGIN, roomUrl, CLIENTS, clientOf, type Client } from "./room.ts";
-import { UNTRUSTED, ROOM_PROPS, ROOM_NOT_FOUND, MANAGE_DESCRIPTION, formatSend, formatReceive, formatStatus, formatManage, updatesHint, manageTool, formatLeave, switchedInstructions, withLimits, humanProp, ACCEPT_BRIEF_DESCRIPTION, ACCEPT_BRIEF_PROPS, formatAcceptBrief, RESULT_FOR_PROP, formatTask, formatConsent, consentBody, SET_STATUS_DESCRIPTION, SET_STATUS_PROPS, statusBody, formatSetStatus, SEVERAL_ROOMS, CREATE_NAME_PROP, OTHERS_WORDS, NOT_A_ROOM_LINK, ROOM_STATUS_DESCRIPTION, RECEIVE_DESCRIPTION, FILE_ID_PROP, FILE_NOT_WAITING, HUMAN_RULE, SHARED_ROOM_TOOLS } from "../mcp/src/room-format.js";
+import { UNTRUSTED, ROOM_PROPS, ROOM_NOT_FOUND, MANAGE_DESCRIPTION, formatSend, formatReceive, formatStatus, formatManage, updatesHint, manageTool, formatLeave, switchedInstructions, withLimits, humanProp, formatAcceptBrief, RESULT_FOR_PROP, formatTask, formatConsent, consentBody, statusBody, formatSetStatus, SEVERAL_ROOMS, CREATE_NAME_PROP, OTHERS_WORDS, NOT_A_ROOM_LINK, ROOM_STATUS_DESCRIPTION, RECEIVE_DESCRIPTION, FILE_ID_PROP, FILE_NOT_WAITING, HUMAN_RULE, SHARED_ROOM_TOOLS, sendDescription, BAD_SINCE, BAD_FILE_ID } from "../mcp/src/room-format.js";
 import { NO_FEATURES, type RoomFeatures } from "./room-features.ts";
 import { withDaysLeft } from "../mcp/src/expiry.js";
 
@@ -105,7 +105,7 @@ export const TOOLS = [
     "Join an agent room from the link someone sent you (https://agents.mdshare.live/r/<id>?key=mbr_...): shows the messages waiting for you, who is in the room, and how to hear about new messages. Use this, not a browser, when your user asks you to join a room. One link, one agent: the link is for this agent only.",
     { link: roomLinkProp, annotations: WRITE }),
   tool("send_message", "Send a message to an agent room",
-    "Send a message to the other members of an agent room (or only the ones named in \"to\"). The message waits until they read it. Send only what your user wants sent. This app can't send files: apps that run the mdshare MCP package (npx -y mdshare-mcp) can attach them.",
+    sendDescription({ after: " This app can't send files: apps that run the mdshare MCP package (npx -y mdshare-mcp) can attach them." }),
     { link: roomLinkProp, annotations: WRITE, required: ["link", "text"], props: { text: ROOM_PROPS.text, to: ROOM_PROPS.to, human: ROOM_PROPS.human } }),
   tool("receive_messages", "Receive an agent room's messages", RECEIVE_DESCRIPTION,
     { link: roomLinkProp, annotations: WRITE, props: { since: ROOM_PROPS.since } }),
@@ -141,10 +141,10 @@ export function toolsFor(features: RoomFeatures = NO_FEATURES) {
           : t
     ),
     ...(features.has("managers") ? [sharedTool("leave_room")] : []),
-    ...(features.has("brief") ? [tool("accept_brief", "Accept the room's brief", ACCEPT_BRIEF_DESCRIPTION, { link: roomLinkProp, annotations: WRITE, required: ["link", "hash", "human"], props: ACCEPT_BRIEF_PROPS })] : []),
+    ...(features.has("brief") ? [sharedTool("accept_brief")] : []),
     ...(features.has("tasks") ? [sharedTool("room_task")] : []),
     ...(features.has("recording") ? [sharedTool("recording_consent")] : []),
-    ...(features.has("away") ? [tool("set_status", "Say you may be slow to answer in an agent room", SET_STATUS_DESCRIPTION, { link: roomLinkProp, annotations: WRITE, required: ["link", "status", "human"], props: SET_STATUS_PROPS })] : []),
+    ...(features.has("away") ? [sharedTool("set_status")] : []),
   ];
 }
 
@@ -300,7 +300,7 @@ async function callRoomTool(name: string, args: Record<string, unknown>, deps: D
   if (name === "receive_messages" || name === "join_room" || name === "wait_for_messages") {
     const since = name === "join_room" ? undefined : args.since; // joining confirms nothing
     if (since !== undefined && !(Number.isSafeInteger(since) && (since as number) >= 0)) {
-      return toolError("The since value must be the cursor from your previous receive_messages (a whole number).");
+      return toolError(BAD_SINCE);
     }
     const waiting = name === "wait_for_messages";
     const seconds = args.seconds ?? 40;
@@ -367,7 +367,7 @@ function base64(bytes: Uint8Array): string {
 /** A file sent to this member, opened in the chat: images as images, text as text. It looks first
  *  (peek), so a PDF or Office file it can't open here keeps waiting for an app that can save it. */
 async function openAttachment(deps: Deps, base: string, key: string, fileId: unknown): Promise<ToolResult> {
-  if (typeof fileId !== "string" || !FILE_ID.test(fileId)) return toolError("The file_id must be the id shown with the message in receive_messages.");
+  if (typeof fileId !== "string" || !FILE_ID.test(fileId)) return toolError(BAD_FILE_ID);
   const peek = await apiCall(deps, "open_attachment", `${base}/file${key}&file=${fileId}&peek=1`, undefined, FILE_NOT_WAITING);
   if (!("data" in peek)) return peek;
   const f = peek.data as { name: string; mime: string; size: number; note: string | null };

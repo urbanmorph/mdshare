@@ -234,15 +234,40 @@ test("the wording both MCP servers share comes from mcp/src/room-format.js: no s
   const servers = ["./hosted-mcp.ts", "../mcp/src/core.js", "../mcp/src/server.js", "../mcp/src/cli.js"].map((p) => [p, read(p)] as const);
   const shared = [
     f.ROOM_STATUS_DESCRIPTION, f.RECEIVE_DESCRIPTION, f.NOT_A_ROOM_LINK, f.FILE_ID_PROP?.description, f.FILE_NOT_WAITING, f.HUMAN_RULE, f.OTHERS_WORDS,
+    f.BAD_SINCE, f.BAD_FILE_ID,
+    // send_message's description, the parts around what each server says about files
+    ...f.sendDescription({ attach: "\0", after: "\0" }).split("\0").filter(Boolean),
     ...Object.values(f.SHARED_ROOM_TOOLS ?? {}).flatMap((t) => [t.title, t.description]),
   ];
-  assert.equal(shared.length, 13, "every shared text is listed");
+  assert.equal(shared.length, 21, "every shared text is listed");
   for (const text of shared) {
     assert.ok(typeof text === "string" && text.length > 15, `room-format.js exports it: ${String(text)}`);
     // as it is, and as a double-quoted literal writes it
     for (const [path, src] of servers) {
       assert.ok(!src.includes(text) && !src.includes(JSON.stringify(text).slice(1, -1)), `${path} types out "${text.slice(0, 60)}…": import it from room-format.js`);
     }
+  }
+});
+
+// A tool both servers define alike tells an agent the same thing in each: its words, its fields and its
+// hints (an agent may retry a tool marked idempotent). Only the room field differs, and the hosted
+// server's openWorldHint and title.
+test("the switched room tools both servers share are the same in each, but for the room field", async () => {
+  const { SHARED_ROOM_TOOLS } = await import("../mcp/src/room-format.js");
+  const { toolsFor: hostedTools } = await import("./hosted-mcp.ts");
+  const { toolsFor: packageTools } = await import("../mcp/src/core.js");
+  type Tool = { name: string; description: string; annotations: Record<string, boolean>; inputSchema: { properties: Record<string, unknown>; required: string[] } };
+  const hosted = hostedTools(ALL_FEATURES) as Tool[];
+  const pkg = packageTools(new Set(ALL_FEATURES)) as Tool[];
+  const without = <T extends object>(o: T, key: string) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== key));
+  for (const name of Object.keys(SHARED_ROOM_TOOLS)) {
+    const h = hosted.find((t) => t.name === name)!;
+    const p = pkg.find((t) => t.name === name)!;
+    assert.ok(h && p, `${name} is in both servers`);
+    assert.equal(h.description, p.description, name);
+    assert.deepEqual(without(h.annotations, "openWorldHint"), p.annotations, `${name}: the same hints`);
+    assert.deepEqual(without(h.inputSchema.properties, "link"), without(p.inputSchema.properties, "room"), `${name}: the same fields`);
+    assert.deepEqual(h.inputSchema.required.filter((r) => r !== "link"), p.inputSchema.required.filter((r) => r !== "room"), name);
   }
 });
 

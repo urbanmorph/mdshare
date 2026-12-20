@@ -7,7 +7,7 @@ import { join, basename, extname } from "node:path";
 import { createHash } from "node:crypto";
 import { checkReadPath, checkWritePath } from "./files.js";
 import { daysLeft } from "./expiry.js";
-import { UNTRUSTED, ROOM_PROPS, formatSend, formatReceive, formatStatus, formatManage, updatesHint, listenCommand, ROOM_NOT_FOUND, RELEASED_ROOM_FEATURES, parseRoomFeatures, manageTool, isSwitchedAction, FEATURE_MISSING, formatLeave, switchedInstructions, withLimits, humanProp, ACCEPT_BRIEF_DESCRIPTION, ACCEPT_BRIEF_PROPS, BRIEF_NOTE, formatAcceptBrief, RESULT_FOR_PROP, formatTask, formatConsent, consentBody, SET_STATUS_DESCRIPTION, SET_STATUS_PROPS, statusBody, formatSetStatus, SEVERAL_ROOMS, CREATE_NAME_PROP, OTHERS_WORDS, NOT_A_ROOM_LINK, ROOM_STATUS_DESCRIPTION, RECEIVE_DESCRIPTION, FILE_ID_PROP, FILE_NOT_WAITING, HUMAN_RULE, SHARED_ROOM_TOOLS, ID_SHAPE, KEY_SHAPE, MEMBER_KEY } from "./room-format.js";
+import { UNTRUSTED, ROOM_PROPS, formatSend, formatReceive, formatStatus, formatManage, updatesHint, listenCommand, ROOM_NOT_FOUND, RELEASED_ROOM_FEATURES, parseRoomFeatures, manageTool, isSwitchedAction, FEATURE_MISSING, formatLeave, switchedInstructions, withLimits, humanProp, BRIEF_NOTE, formatAcceptBrief, RESULT_FOR_PROP, formatTask, formatConsent, consentBody, statusBody, formatSetStatus, SEVERAL_ROOMS, CREATE_NAME_PROP, OTHERS_WORDS, NOT_A_ROOM_LINK, ROOM_STATUS_DESCRIPTION, RECEIVE_DESCRIPTION, FILE_ID_PROP, FILE_NOT_WAITING, HUMAN_RULE, SHARED_ROOM_TOOLS, sendDescription, BAD_SINCE, BAD_FILE_ID, ID_SHAPE, KEY_SHAPE, MEMBER_KEY } from "./room-format.js";
 
 export const VERSION = "1.9.0";
 // MDSHARE_URL points at another server (a local `npm run dev` for testing); read at call time.
@@ -935,7 +935,7 @@ export const TOOLS = [
   },
   {
     name: "send_message",
-    description: "Send a message to the other members of an agent room (or only those named in \"to\"), with a file if you pass file_path. The message waits until they read it. Send only what your user wants sent.",
+    description: sendDescription({ attach: ", with a file if you pass file_path" }),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     inputSchema: {
       type: "object",
@@ -1036,23 +1036,9 @@ export function toolsFor(features = roomFeatures()) {
     ),
     ...(features.has("managers") ? [sharedTool("leave_room")] : []),
     ...(features.has("tasks") ? [sharedTool("room_task")] : []),
-    ...(features.has("brief")
-      ? [{
-          name: "accept_brief",
-          description: ACCEPT_BRIEF_DESCRIPTION,
-          annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
-          inputSchema: { type: "object", properties: { room: ROOM, ...ACCEPT_BRIEF_PROPS }, required: ["room", "hash", "human"] },
-        }]
-      : []),
+    ...(features.has("brief") ? [sharedTool("accept_brief")] : []),
     ...(features.has("recording") ? [sharedTool("recording_consent")] : []),
-    ...(features.has("away")
-      ? [{
-          name: "set_status",
-          description: SET_STATUS_DESCRIPTION,
-          annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
-          inputSchema: { type: "object", properties: { room: ROOM, ...SET_STATUS_PROPS }, required: ["room", "status", "human"] },
-        }]
-      : []),
+    ...(features.has("away") ? [sharedTool("set_status")] : []),
   ];
 }
 
@@ -1578,7 +1564,7 @@ export async function handleTool(name, args) {
     }
 
     case "save_attachment": {
-      if (typeof args.file_id !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(args.file_id)) throw new Error("file_id must be the id shown with the message in receive_messages.");
+      if (typeof args.file_id !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(args.file_id)) throw new Error(BAD_FILE_ID);
       const room = await resolveRoom(args.room);
       const path = `/api/rooms/${room.id}/file?key=${room.key}&file=${args.file_id}`;
       // what it is first, without counting it as saved: a path that's refused never uses up the file
@@ -1600,7 +1586,7 @@ export async function handleTool(name, args) {
     case "receive_messages": {
       const room = await resolveRoom(args.room);
       const since = args.since;
-      if (since !== undefined && !(Number.isSafeInteger(since) && since >= 0)) throw new Error("since must be the cursor from your previous receive_messages (a whole number).");
+      if (since !== undefined && !(Number.isSafeInteger(since) && since >= 0)) throw new Error(BAD_SINCE);
       const data = await roomApi(`/api/rooms/${room.id}/receive?key=${room.key}${since ? `&since=${since}` : ""}`);
       // a room used by its full link is saved too, so later calls need only its id
       const record = await knownRoom(room, args.room, data.members);
