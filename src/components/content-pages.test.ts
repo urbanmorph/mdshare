@@ -44,7 +44,7 @@ const PAGES = ["about", "agent-rooms", "install-mdshare-plugin", "share-markdown
 
 test("the FAQ is one component, the same on every page: questions that each open to their answer", () => {
   const faq = read("src/components/FaqSection.astro");
-  assert.match(faq, /max-w-3xl/);
+  assert.doesNotMatch(faq, /max-w-/, "the FAQ spans its container: no line-length cap");
   // with groups, each group is its own column
   assert.doesNotMatch(faq, /columns-2/, "CSS columns would move questions between columns as answers open");
   // it fills the width: groups, or else the two halves of the list, side by side from 1024 px

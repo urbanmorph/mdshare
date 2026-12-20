@@ -139,7 +139,7 @@ test("/compare: two tables, documents and assistants, each against the tools peo
   assert.match(page, /<div class="relative[^"]*overflow-x-auto"[^>]*>\s*<table class="compare">/);
   assert.match(page, /<caption class="sr-only">/);
   assert.match(page, /<th scope="row"/);
-  assert.match(page, /<ul class="[^"]*max-w-lg[^"]*">/, "the sources list stays about 75 characters wide");
+  assert.doesNotMatch(page, /max-w-/, "the notes and sources under the tables span the container: no line-length cap");
   assert.doesNotMatch(page, /\bthe only\b/i, "never claims to be the only one");
   assert.match(page, /<script type="application\/ld\+json" set:html=\{JSON\.stringify\(faqJsonLd\(faqs\)\)\}/);
   // found from the footer, the sitemap, robots.txt and llms.txt; not in the header

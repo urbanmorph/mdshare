@@ -331,14 +331,13 @@ table.compare :is(th[scope="row"], thead td) { position: sticky; left: 0; z-inde
 .docs-md blockquote p { color: var(--color-accent-soft); font-size: 0.875rem; margin: 0; }
 
 /* /docs on wide screens (docsRows in lib/docs-content.ts): each h2 is a section, each topic a
-   row. From 1280 px the examples sit beside the explanation. Text lines stay at most 48rem. */
+   row. From 1280 px the examples sit beside the explanation. The text spans its column. */
 .docs-section { border-top: 1px solid var(--color-line); margin-top: 2.5rem; }
 .docs-section > h2 { scroll-margin-top: 1rem; }
 .docs-row { display: grid; column-gap: 2.5rem; }
 .docs-row > * { min-width: 0; } /* long code lines scroll in their box, not the page */
 .docs-example > p { color: var(--color-muted); font-size: 0.875rem; margin: 0.75rem 0 -0.25rem; }
 .prose-docs pre { scrollbar-color: var(--color-line-strong) transparent; }
-.docs-prose > p, .docs-prose > ul, .docs-prose > ol, .docs-prose > blockquote, .docs-wide > p { max-width: 48rem; }
 @media (min-width: 1280px) {
   .docs-row.has-example { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .docs-row.has-example > .docs-example { padding-top: 0.75rem; }
