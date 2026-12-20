@@ -14,7 +14,7 @@ import type { RecorderDeps } from "./room-recorder.ts";
 import type { PartDoc, Stored } from "./room.ts";
 
 /** What only a Worker can do: tell a document's open pages (lib/broadcast.ts). */
-export type Live = {
+type Live = {
   broadcast?: (id: string, content: string, hash: string) => Promise<void>;
   closeLive?: (id: string) => Promise<void>;
 };

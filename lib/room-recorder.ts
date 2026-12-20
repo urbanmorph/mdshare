@@ -26,7 +26,7 @@ export type RecorderDeps = {
 
 /** The longest one database step may take. A step that takes longer counts as failed, so a run always
  *  ends; if its write lands after all, the next run finds out (the unknown save is settled first). */
-export const STEP_MS = 15_000;
+const STEP_MS = 15_000;
 
 
 export class Recorder {

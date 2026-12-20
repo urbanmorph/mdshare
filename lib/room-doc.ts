@@ -17,7 +17,7 @@ export async function checkDocLink(db: D1Database, link: unknown): Promise<{ url
 // ----- the room's brief (spec §1, B5)
 
 /** A brief is at most this many bytes (about 4 pages). */
-export const BRIEF_MAX_BYTES = 20 * 1024;
+const BRIEF_MAX_BYTES = 20 * 1024;
 const CAN_EDIT = new Set(["edit", "admin"]);
 
 /**

@@ -1,8 +1,8 @@
 // Feature switches for agent rooms (supporting-docs spec, B10). Every new room feature is merged
 // switched off and turned on later, so a deploy never changes how today's rooms behave.
 //
-// One setting: the Worker variable ROOM_FEATURES, a comma list of the names below. The live site
-// starts with none; staging and local development have all of them. Only this file reads the value:
+// One setting: the Worker variable ROOM_FEATURES, a comma list of the names below. The live site,
+// staging and local development have all of them on now. Only this file reads the value:
 // the Durable Object gives the set to its Room, and the hosted MCP server gets it the same way.
 //
 // Off means "not there": the feature's actions answer as an unknown action does today, no reply

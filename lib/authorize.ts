@@ -7,7 +7,7 @@ import { LINK_GONE } from "./link-gone.ts";
 import type { ResolvedAccess, ResolvedDocument, ResolvedPermission } from "./permissions.ts";
 import type { Permission } from "./tokens.ts";
 
-export const UNDER_REVIEW = "This document is under review: readers reported it, so it's hidden until mdshare reviews it.";
+const UNDER_REVIEW = "This document is under review: readers reported it, so it's hidden until mdshare reviews it.";
 
 const notFound = () =>
   Response.json({ error: `No document opens with this key. ${LINK_GONE}` }, { status: 404 });

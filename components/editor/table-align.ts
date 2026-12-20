@@ -33,7 +33,7 @@ export const AlignedTableHeader = TableHeader.extend({
 const MARKER: Record<Exclude<Align, null>, string> = { left: ":---", center: ":---:", right: "---:" };
 
 /** The delimiter row with each column's alignment, from the header cells. */
-export function delimiterRow(aligns: Align[]): string {
+function delimiterRow(aligns: Align[]): string {
   return `| ${aligns.map((a) => (a ? MARKER[a] : "---")).join(" | ")} |`;
 }
 

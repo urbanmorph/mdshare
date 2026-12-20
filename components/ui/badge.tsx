@@ -14,7 +14,7 @@ const TONES = {
   inverse: "bg-inverse text-on-inverse border-inverse",
 } as const;
 
-export type BadgeTone = keyof typeof TONES;
+type BadgeTone = keyof typeof TONES;
 
 const SHAPES = {
   /** A word: a permission, "Resolved". */

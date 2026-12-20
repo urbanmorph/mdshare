@@ -32,7 +32,7 @@ type DB = { prepare(sql: string): Statement };
  * Cloudflare still counts the exception.
  */
 /** Room summaries (lib/room.ts summary) are kept a year after their last update. */
-export const ROOM_SUMMARY_TTL_MS = 365 * 24 * 3_600_000;
+const ROOM_SUMMARY_TTL_MS = 365 * 24 * 3_600_000;
 
 export async function runCleanup(db: DB, now: number): Promise<void> {
   try {

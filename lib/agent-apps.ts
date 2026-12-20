@@ -3,7 +3,7 @@
 
 export const MCP_URL = "https://mdshare.live/mcp";
 
-export type AgentApp = {
+type AgentApp = {
   id: string;
   label: string;
   /** Where to put the snippet, ending in a colon. */
