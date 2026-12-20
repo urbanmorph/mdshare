@@ -113,7 +113,7 @@ test("/compare: mdshare against markdown sharing tools and agent messaging, in o
   assert.match(table, /position: sticky;[^}]*left: 0/);
   assert.match(page, /<span class="block[^"]*text-sm[^"]*text-muted[^"]*">\{note\}/, "notes at 14 px, muted");
   // the scroll box holds the cells' positioned sr-only words, so they never widen the page on a phone
-  assert.match(page, /<div class="relative[^"]*overflow-x-auto">\s*<table class="compare">/);
+  assert.match(page, /<div class="relative[^"]*overflow-x-auto"[^>]*>\s*<table class="compare">/);
   assert.match(page, /<caption class="sr-only">/);
   assert.match(page, /<th scope="row"/);
   assert.match(page, /<p class="[^"]*max-w-lg">\s*As each tool works/, "the sources line stays about 75 characters");
