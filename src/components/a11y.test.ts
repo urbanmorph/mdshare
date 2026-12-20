@@ -210,10 +210,12 @@ test("a refused save says why, not 'check your connection'", () => {
   assert.match(src, /if \(!res\.ok\) \{\s*showStatus\(refusedStatus\(res\.status\)\);/);
 });
 
-test("the screen after creating a document: each read-only field is named by its caption", () => {
+test("the screen after creating a document: each read-only field is named by its title and described by its caption", () => {
   const src = read("src/components/Home.tsx");
-  for (const [id, caption] of [["admin-url", "Admin link: your master key"], ["admin-key", "Admin key"]]) {
-    assert.match(src, new RegExp(`<label htmlFor="${id}"[^>]*>\\s*${caption}\\s*</label>`), caption);
-    assert.match(src, new RegExp(`<input\\s+id="${id}"\\s+type="text"\\s+readOnly`), id);
-  }
+  // one field component, so the share link and the admin link are labelled the same way
+  assert.match(src, /<label htmlFor=\{id\} className="[^"]*">\{title\}<\/label>/);
+  assert.match(src, /<p id=\{`\$\{id\}-caption`\} className="[^"]*">\{caption\}<\/p>/);
+  assert.match(src, /<input\s+id=\{id\}\s+type="text"\s+readOnly\s+aria-describedby=\{`\$\{id\}-caption`\}/);
+  assert.match(src, /<CopyField\s+id="share-url"\s+title="Link to share"/);
+  assert.match(src, /<CopyField\s+id="admin-url"\s+title="Your admin link"/);
 });

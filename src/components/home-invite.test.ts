@@ -293,7 +293,7 @@ function peopleText(src: string): string[] {
       .replace(/Agent panel ›/, "")); // Antigravity's own menu, by its name
 }
 test("text people read says assistant for their AI; agent stays in the product's name and the words to say", () => {
-  for (const f of ["src/pages/index.astro", "src/pages/agent-rooms.astro", "src/pages/r/[id].astro", "components/ui/app-picker.tsx", "lib/agent-apps.ts", "lib/room-demo.ts"]) {
+  for (const f of ["src/pages/index.astro", "src/pages/new.astro", "src/pages/agent-rooms.astro", "src/pages/r/[id].astro", "components/ui/app-picker.tsx", "lib/agent-apps.ts", "lib/room-demo.ts"]) {
     for (const line of peopleText(read(f))) assert.doesNotMatch(line, AGENT_WORD, `${f}: ${line.trim().slice(0, 120)}`);
   }
   assert.match(INVITE, /<StepHeading n=\{2\} as="h2">Give your assistant this invite<\/StepHeading>/);
@@ -301,4 +301,20 @@ test("text people read says assistant for their AI; agent stays in the product's
   // kept: the copied sentence, the search title, the product's name
   assert.match(INDEX, /say: "Open an mdshare agent room called Budget review with Daniel and Helen\."/);
   assert.match(read("src/pages/agent-rooms.astro"), /const title = "Let Claude Code and Codex agents talk to each other \| mdshare";/);
+});
+
+test("after a create from the paste box, the card leads with a view link to share, then the admin link", () => {
+  const create = HOME.slice(HOME.indexOf("const handleCreate"), HOME.indexOf("const handleFile"));
+  // in the handler, after the create, so a re-render or strict mode never makes a second link
+  assert.match(create, /const data: Created = await res\.json\(\);\s*setResult\(\{ \.\.\.data, share_url: await makeViewLink\(data\.document_id, data\.admin_key\) \}\);/);
+  assert.match(create, /finally \{\s*setLoading\(false\);/, "the button's loading state covers both requests");
+  assert.doesNotMatch(HOME.slice(HOME.indexOf("const handleBlank"), HOME.indexOf("const handleCreate")), /makeViewLink/, "a blank page goes straight to the document");
+  assert.equal(HOME.match(/makeViewLink\(/g)?.length, 1, "one call, in no effect");
+  const card = HOME.slice(HOME.indexOf("if (result) {"), HOME.indexOf("Create another"));
+  const order = ['title="Link to share"', 'caption="Anyone with this link can read the document."', 'title="Your admin link"', 'caption="Keep this link. It is the only way to manage the document."', "Document expires", "Open document"].map((s) => card.indexOf(s));
+  order.forEach((at, i) => assert.ok(at > 0 && (i === 0 || at > order[i - 1]), `in order: ${i}`));
+  assert.match(card, /shareUrl \? \([\s\S]*?\) : \(\s*<p[^>]*>Couldn't make a share link\. Open the document and use Links\.<\/p>\s*\)/, "the admin link alone when the share link failed");
+  assert.match(card, /tone=\{BUTTON_TONE\.primary\}[\s\S]*tone=\{BUTTON_TONE\.secondary\}/, "share: primary Copy; admin: secondary");
+  for (const gone of ["Admin key", "Bookmark the admin link", "master key", "uppercase tracking-wide", "text-[11px]", "text-xs"]) assert.ok(!card.includes(gone), `no "${gone}" on the card`);
+  assert.match(HOME, /"Create share links"/, "the button keeps its name");
 });
