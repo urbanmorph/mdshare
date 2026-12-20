@@ -207,7 +207,7 @@ test("rollback: older code reading a room this code touched strands no file", ()
 
 test("every place that says when a file is deleted says the new rule; none says the old one", () => {
   const read = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
-  const places = ["mcp/src/room-format.js", "mcp/src/core.js", "lib/hosted-mcp.ts", "lib/docs-content.ts", "src/pages/agent-rooms.astro", "src/pages/privacy.astro", "mcp/README.md", "public/llms.txt"];
+  const places = ["mcp/src/room-format.js", "mcp/src/core.js", "mcp/src/tools.js", "lib/hosted-mcp.ts", "lib/docs-content.ts", "src/pages/agent-rooms.astro", "src/pages/privacy.astro", "mcp/README.md", "public/llms.txt"];
   const old = /(waits|kept) (in the room )?until every(one it was sent to has saved it|\s+recipient saves it)(, or until it expires\.|, then it is deleted| or its)|once everyone it was sent to has (saved )?it, it('s| is) deleted|deleted once everyone it was sent to has saved it/;
   for (const f of places) {
     const s = read(f);

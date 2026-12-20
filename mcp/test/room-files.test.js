@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleTool } from "../src/core.js";
 import { run } from "../src/cli.js";
+import { BAD_FILE_ID } from "../src/room-format.js";
 
 const ROOM = "Room1abcde";
 const LINK = `https://agents.mdshare.live/r/${ROOM}?key=mbr_${"a".repeat(32)}`;
@@ -87,6 +88,7 @@ test("save_attachment to output_path: the file's own type only, an existing file
   assert.deepEqual(await readFile(target), PNG);
   await assert.rejects(handleTool("save_attachment", { room: LINK, file_id: "file-1", output_path: join(dir, "chart.sh") }), /\.png/);
   await assert.rejects(handleTool("save_attachment", { room: LINK, file_id: "file-1", output_path: join(dir, ".bashrc") }));
+  await assert.rejects(handleTool("save_attachment", { room: LINK, file_id: "../file-1" }), { message: BAD_FILE_ID });
 });
 
 test("upload_markdown with a CSV file makes a markdown table, so it reads as a table", async () => {
