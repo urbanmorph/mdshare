@@ -253,7 +253,12 @@ test("the hosted server keeps nothing about its callers, apart from the kind of 
 
 test("PDGI.md names the bot check's script, and what rooms keep after a message is read", () => {
   const pdgi = read("PDGI.md");
-  assert.match(pdgi, /challenges\.cloudflare\.com/);
+  // the privacy bullet: Cloudflare's analytics and bot check leave mdshare's address, so it doesn't say nothing does
+  const bullet = pdgi.split("\n").find((l) => l.startsWith("- **No third-party trackers")) ?? "";
+  assert.match(bullet, /^- \*\*No third-party trackers\.\*\* /);
+  assert.match(bullet, /the only requests that leave mdshare's own address go to Cloudflare, which hosts the site: its Web Analytics on every page/);
+  assert.match(bullet, /challenges\.cloudflare\.com/);
+  assert.doesNotMatch(pdgi, /contacts no one but mdshare/);
   assert.match(read("lib/turnstile-client.ts"), /https:\/\/challenges\.cloudflare\.com\//, "the host the script loads from");
   assert.match(pdgi, /A file is kept until about an hour after everyone it was sent to saved it, and a transcript only if each sender agreed\./);
 });
@@ -277,6 +282,13 @@ test("the README's layout names every entry of scripts/ and worker/, and the arc
   }
   const table = readme.split("## Architecture")[1]?.split("Layout:")[0] ?? "";
   assert.match(table, /\| .*R2/);
+});
+
+test("the README and the About page give the same load time", () => {
+  const readme = read("README.md").match(/about ([\d.]+) s on a simulated slow phone connection, measured \d{4}-\d{2}-\d{2}/)?.[1];
+  const about = read("src/pages/about.astro").match(/A shared document shows in about ([\d.]+) seconds, even on a slow phone connection\./)?.[1];
+  assert.ok(readme, "README: the measured load time");
+  assert.equal(about, readme);
 });
 
 test("the README's reader download figure is the measured one", () => {
