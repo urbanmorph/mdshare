@@ -224,3 +224,33 @@ test("a member removed while their request's body is still arriving doesn't get 
   assert.equal((await sending).status, 404);
   assert.equal(room.pendingCount(), 0, "nothing from the removed member was stored");
 });
+
+// ----- both MCP servers say the same thing
+
+// Wording both servers show agents lives once, in mcp/src/room-format.js. A copy typed into one server
+// drifts from the other at its next edit, and an agent then reads two versions of one rule.
+test("the wording both MCP servers share comes from mcp/src/room-format.js: no server types it again", async () => {
+  const f = await import("../mcp/src/room-format.js");
+  const servers = ["./hosted-mcp.ts", "../mcp/src/core.js", "../mcp/src/server.js", "../mcp/src/cli.js"].map((p) => [p, read(p)] as const);
+  const shared = [
+    f.ROOM_STATUS_DESCRIPTION, f.RECEIVE_DESCRIPTION, f.NOT_A_ROOM_LINK, f.FILE_ID_PROP?.description, f.FILE_NOT_WAITING, f.HUMAN_RULE, f.OTHERS_WORDS,
+    ...Object.values(f.SHARED_ROOM_TOOLS ?? {}).flatMap((t) => [t.title, t.description]),
+  ];
+  assert.equal(shared.length, 13, "every shared text is listed");
+  for (const text of shared) {
+    assert.ok(typeof text === "string" && text.length > 15, `room-format.js exports it: ${String(text)}`);
+    // as it is, and as a double-quoted literal writes it
+    for (const [path, src] of servers) {
+      assert.ok(!src.includes(text) && !src.includes(JSON.stringify(text).slice(1, -1)), `${path} types out "${text.slice(0, 60)}…": import it from room-format.js`);
+    }
+  }
+});
+
+// The shapes of a room id, a document id and a key are written once in lib/ (room.ts) and once in the
+// npm package (room-format.js). Each parser keeps its own rules; it takes the shapes from there.
+test("the id and key shapes are written once in lib/ and once in the npm package", () => {
+  for (const path of ["./hosted-mcp.ts", "./report-review.ts"]) assert.doesNotMatch(read(path), /\{6,32\}/, `${path}: use ROOM_ID from lib/room.ts`);
+  for (const path of ["../mcp/src/core.js", "../mcp/src/cli.js", "../mcp/src/server.js"]) {
+    assert.doesNotMatch(read(path), /\{6,32\}|\{16,64\}/, `${path}: use the shapes in room-format.js`);
+  }
+});
