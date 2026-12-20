@@ -10,7 +10,7 @@ export { TURNSTILE_HEADER } from "./turnstile-header.ts";
 // Cloudflare's tokens are at most 2048 characters.
 const TOKEN_MAX = 2048;
 
-export type BotCheck = "pass" | "fail" | "none";
+type BotCheck = "pass" | "fail" | "none";
 
 /** Whether a new document records a check: only those made on the website (/new), in a browser. */
 export function checksCreate(source: DocumentSource): boolean {

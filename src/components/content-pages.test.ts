@@ -142,7 +142,6 @@ test("the invite page says a room is being recorded, before the setup steps, onl
   assert.match(page, /<\/div>\{recording && \(/);
   const check = read("lib/invite-check.ts");
   assert.match(check, /recording: data\.recording === true/, "only the room's own yes");
-  assert.match(check, /export async function inviteOpens\(request: Request, roomId: string, key: string\): Promise<boolean \| null> \{\n {2}return \(await inviteCheck\(request, roomId, key\)\)\.opens;/);
 });
 
 test("the About page tells the stories as the posts did, with no em dashes", () => {

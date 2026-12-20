@@ -20,7 +20,7 @@ export type Script =
   | "thai"
   | "greek";
 
-export interface LocaleInfo {
+interface LocaleInfo {
   script: Script;
   dir: "ltr" | "rtl";
   lang: string; // coarse BCP-47

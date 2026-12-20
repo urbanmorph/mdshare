@@ -95,7 +95,7 @@ export async function commitContent(db: D1Database, id: string, o: CommitOptions
   );
 }
 
-export type OperationResult = { index: number; status: "ok" | "not_found" | "ambiguous" | "invalid" };
+type OperationResult = { index: number; status: "ok" | "not_found" | "ambiguous" | "invalid" };
 
 /**
  * Apply PATCH find/replace operations in order. Each needs a non-empty string `find` and a string

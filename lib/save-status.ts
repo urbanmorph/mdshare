@@ -14,7 +14,7 @@ const TONE = {
 } as const;
 
 export type SaveStatus = keyof typeof TONE;
-export type StatusTone = (typeof TONE)[SaveStatus];
+type StatusTone = (typeof TONE)[SaveStatus];
 
 /** Green, yellow or red. */
 export function statusTone(status: SaveStatus): StatusTone {

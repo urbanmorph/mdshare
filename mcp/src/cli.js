@@ -131,7 +131,7 @@ async function tool(name, args) {
 }
 
 /** --quiet: the one line a burst of messages gets. No text, so nothing of theirs enters the session unasked. */
-export function quietLine(roomId, from) {
+function quietLine(roomId, from) {
   return `[mdshare room ${roomId}] New message from ${JSON.stringify(from)} (a name chosen in the room). Read it with receive_messages when your user is ready.`;
 }
 
@@ -143,7 +143,7 @@ export function messageLine(roomId, m) {
 }
 
 /** One line of a room's log on this machine: a message received (as messageLine prints it) or one sent from here. */
-export function logLine(roomId, e) {
+function logLine(roomId, e) {
   // a file's id, so a file that still waits in the room can be saved
   const file = e.file && typeof e.file === "object" ? ` File: ${JSON.stringify(e.file.name)} (id ${e.file.id}; \`mdshare-mcp save ${roomId} ${e.file.id}\` saves it while it still waits)` : e.file ? ` File: ${JSON.stringify(e.file)}` : "";
   if (e.dir === "out") return `[mdshare room ${roomId}] message ${e.seq}, sent from here at ${e.at}: ${JSON.stringify(e.text)}${file}`;

@@ -374,7 +374,7 @@ export function formatReceive(data, { first = false, clientName = "", room = "<r
 }
 
 /** When a room deletes a file, for every place that says it (ROOM.fileGraceMs in lib/room.ts). */
-export const FILE_KEPT =
+const FILE_KEPT =
   "It can be saved again until it is deleted: an hour after everyone it was sent to has saved it, or when it expires.";
 
 /** What to do with a message's file, in the app's own tool. */

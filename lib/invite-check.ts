@@ -24,8 +24,3 @@ export async function inviteCheck(request: Request, roomId: string, key: string)
     return { opens: null, recording: false };
   }
 }
-
-/** Whether a room invite link opens its room: inviteCheck's first answer. */
-export async function inviteOpens(request: Request, roomId: string, key: string): Promise<boolean | null> {
-  return (await inviteCheck(request, roomId, key)).opens;
-}

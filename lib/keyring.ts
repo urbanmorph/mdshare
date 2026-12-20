@@ -14,17 +14,17 @@
 // keyring.ts, copied here), but mdshare's own secret, passkey and server: nothing
 // links a person's documents to their maps.
 
-export const RECENT_LABEL = 'mdshare-recent';
+const RECENT_LABEL = 'mdshare-recent';
 const SECRET = /^[A-Za-z0-9_-]{43}$/;
 const enc = new TextEncoder();
 
-export function b64url(bytes: Uint8Array): string {
+function b64url(bytes: Uint8Array): string {
   let s = '';
   for (const b of bytes) s += String.fromCharCode(b);
   return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-export function fromB64url(s: string): Uint8Array {
+function fromB64url(s: string): Uint8Array {
   const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4));
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 }
@@ -33,7 +33,7 @@ export function newSecret(): string {
   return b64url(crypto.getRandomValues(new Uint8Array(32)));
 }
 
-export interface KeyringKeys { id: string; writeKey: string; encKey: CryptoKey; }
+interface KeyringKeys { id: string; writeKey: string; encKey: CryptoKey; }
 
 async function hkdfBytes(base: CryptoKey, info: string, bytes: number): Promise<Uint8Array> {
   const bits = await crypto.subtle.deriveBits(

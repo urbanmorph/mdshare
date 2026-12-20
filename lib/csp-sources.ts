@@ -10,11 +10,11 @@ import { dirname, join } from "node:path";
 
 const ROOT = new URL("../", import.meta.url);
 /** The files with is:inline scripts. A new one goes here, or its page breaks (csp test). */
-export const INLINE_SCRIPT_FILES = ["src/layouts/Layout.astro", "src/components/SiteHeader.astro"];
+const INLINE_SCRIPT_FILES = ["src/layouts/Layout.astro", "src/components/SiteHeader.astro"];
 const DIRECTIVES = ["idle", "load", "media", "only", "visible"];
 
 /** Each `<script is:inline>` body in an .astro file, exactly as written. */
-export function inlineScripts(astroSource: string): string[] {
+function inlineScripts(astroSource: string): string[] {
   return [...astroSource.matchAll(/<script is:inline>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
 }
 

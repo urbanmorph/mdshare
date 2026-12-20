@@ -336,5 +336,5 @@ test("ls keeps '?' for a document with no expiry stored", async () => {
   await run(["upload", "-"], io("# Notes\n").io);
   const ls = io();
   assert.equal(await run(["ls"], ls.io), 0);
-  assert.match(ls.out(), /  expires \?\n$/);
+  assert.match(ls.out(), / {2}expires \?\n$/);
 });
