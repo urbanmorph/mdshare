@@ -44,7 +44,7 @@ export function AppPicker() {
         <li className="flex gap-5 border-y border-line py-6">
           <span aria-hidden="true" className="min-w-7 font-mono text-[28px] font-semibold leading-none text-accent">2</span>
           <p className="m-0 min-w-0 flex-1 text-lg leading-normal text-fg">
-            <strong className="font-semibold text-fg-strong">Check it worked:</strong> ask your agent “What can mdshare do?” It should mention agent rooms.
+            <strong className="font-semibold text-fg-strong">Check it worked:</strong> ask your assistant “What can mdshare do?” It should mention agent rooms.
           </p>
         </li>
       </ol>

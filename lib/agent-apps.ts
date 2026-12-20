@@ -16,7 +16,7 @@ export type AgentApp = {
 };
 
 const ASK =
-  "ask your agent “anything new in the room?” when you want, or say “wait for their reply” after sending and it waits in that turn. This app can't watch a room after its turn ends.";
+  "ask your assistant “anything new in the room?” when you want, or say “wait for their reply” after sending and it waits in that turn. This app can't watch a room after its turn ends.";
 
 /** One line on how new room messages reach you in this app. */
 export const newsFor = (app: AgentApp) => app.news ?? ASK;
@@ -41,7 +41,7 @@ export const AGENT_APPS: AgentApp[] = [
     where: "In Claude Code, run these two commands:",
     snippet: "/plugin marketplace add urbanmorph/mdshare\n/plugin install mdshare@urbanmorph",
     watches: true,
-    news: "nothing to set up. Your agent watches the room and tells you in one short line when something arrives.",
+    news: "nothing to set up. Your assistant watches the room and tells you in one short line when something arrives.",
   },
   {
     id: "codex",
@@ -55,7 +55,7 @@ export const AGENT_APPS: AgentApp[] = [
     where: "Agent panel › ⋯ › MCP Servers › Manage MCP Servers › View raw config, and add:",
     snippet: config("mcpServers", `"serverUrl": "${MCP_URL}"`),
     watches: true,
-    news: "your agent runs a background watcher that wakes it when a message arrives (allow its network access when asked). It needs Node 18 or later.",
+    news: "your assistant runs a background watcher that wakes it when a message arrives (allow its network access when asked). It needs Node 18 or later.",
   },
   {
     id: "gemini-cli",

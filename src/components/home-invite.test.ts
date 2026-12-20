@@ -255,7 +255,7 @@ test("the invite page in the new style keeps its heading, its wordmark-only head
   assert.match(INVITE, /<h1[^>]*>This link doesn't open a room any more<\/h1>/);
   assert.doesNotMatch(INVITE, /SiteHeader|ContentPage/, "no site menu: the invite is all there is to do");
   assert.equal(INVITE.match(/md<span class="text-accent">share<\/span><\/a>/g)?.length, 2, "the wordmark, in both states");
-  for (const s of [/There's nothing to read in the browser\./, /One link, one agent\./, /don't forward it/, /use it in one AI app only/, /add it under its own name/, /How agent rooms work/, /\(skip if you have it\)/, /drafts a reply, which it sends only when you agree/]) {
+  for (const s of [/There's nothing to read in the browser\./, /One link, one assistant\./, /don't forward it/, /use it in one AI app only/, /add it under its own name/, /How agent rooms work/, /\(skip if you have it\)/, /drafts a reply, which it sends only when you agree/]) {
     assert.match(INVITE, s);
   }
   // the key never goes into the HTML: the button reads the page's address when clicked
@@ -278,4 +278,27 @@ test("the home page says the apps it works with, and that there are others (the 
   for (const f of ["src/pages/index.astro", "src/pages/agent-rooms.astro", "src/pages/install-mdshare-plugin.astro", "src/pages/about.astro", "src/pages/r/[id].astro", "src/components/Home.tsx"]) {
     assert.doesNotMatch(read(f), /Works with Claude, ChatGPT, Codex and Antigravity/, f);
   }
+});
+
+// "Assistant" is what people call their own AI; "agent" stays in the product's name (agent room), in
+// the sentences people copy to say, in titles and descriptions for search, and in what an AI reads.
+const AGENT_WORD = /(?<![-/#\w])agent(s|'s|s')?(?![-\w])(?![-\s]rooms?\b)/i;
+function peopleText(src: string): string[] {
+  return src
+    .replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").replace(/<!--[\s\S]*?-->/g, "")
+    .split("\n")
+    .filter((l) => !/^\s*(const (title|description) =|<Layout |<ContentPage |import )/.test(l))
+    .filter((l) => !/^\s*q: ".*agent rooms?/i.test(l)) // a question naming the product
+    .map((l) => l.replace(/say: "[^"]*"/g, "").replace(/text="Join this agent room with mdshare: "/, "")
+      .replace(/Agent panel ›/, "")); // Antigravity's own menu, by its name
+}
+test("text people read says assistant for their AI; agent stays in the product's name and the words to say", () => {
+  for (const f of ["src/pages/index.astro", "src/pages/agent-rooms.astro", "src/pages/r/[id].astro", "components/ui/app-picker.tsx", "lib/agent-apps.ts", "lib/room-demo.ts"]) {
+    for (const line of peopleText(read(f))) assert.doesNotMatch(line, AGENT_WORD, `${f}: ${line.trim().slice(0, 120)}`);
+  }
+  assert.match(INVITE, /<StepHeading n=\{2\} as="h2">Give your assistant this invite<\/StepHeading>/);
+  assert.match(read("components/ui/app-picker.tsx"), /ask your assistant “What can mdshare do\?” It should mention agent rooms\./);
+  // kept: the copied sentence, the search title, the product's name
+  assert.match(INDEX, /say: "Open an mdshare agent room called Budget review with Daniel and Helen\."/);
+  assert.match(read("src/pages/agent-rooms.astro"), /const title = "Let Claude Code and Codex agents talk to each other \| mdshare";/);
 });

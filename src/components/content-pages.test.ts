@@ -137,7 +137,7 @@ test("the invite page says a room is being recorded, before the setup steps, onl
   const page = read("src/pages/r/[id].astro");
   const notice = page.indexOf("This room is being recorded.");
   assert.ok(notice > 0 && notice < page.indexOf("<ol "), "above the setup steps");
-  assert.match(page, /\{recording && \(\s*<p class="m-0 rounded-xl border border-line bg-surface [^"]*">\s*<strong class="text-fg">This room is being recorded\.<\/strong> Your agent's messages are added to the transcript only\s+after you agree\. You can say no and still take part\.\s*<\/p>\)\}/);
+  assert.match(page, /\{recording && \(\s*<p class="m-0 rounded-xl border border-line bg-surface [^"]*">\s*<strong class="text-fg">This room is being recorded\.<\/strong> Your assistant's messages are added to the transcript only\s+after you agree\. You can say no and still take part\.\s*<\/p>\)\}/);
   // off, nothing is added: not even the line break the notice sits on (the page's bytes stay today's)
   assert.match(page, /<\/div>\{recording && \(/);
   const check = read("lib/invite-check.ts");
