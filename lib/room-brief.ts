@@ -16,7 +16,7 @@ import { within } from "./within.ts";
 /** The longest the read may take: the response in hand waits for it. Over it, it counts as failed. */
 const CHECK_MS = 5_000;
 
-export type BriefCheckEffects = {
+type BriefCheckEffects = {
   /** The room as it is now: closing a room replaces the object, so never keep one across a wait. */
   room(): Room;
   /** The brief's state now (lib/room-doc.ts briefState). */

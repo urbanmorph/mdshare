@@ -14,7 +14,7 @@ export const OG_FONT_FILES: Record<string, string> = {
 export const hasOgFont = (family: string) => family in OG_FONT_FILES;
 
 /** Reads a static asset by path (in the Worker: env.ASSETS.fetch). */
-export type AssetFetch = (path: string) => Promise<Response>;
+type AssetFetch = (path: string) => Promise<Response>;
 
 // A handful of fonts, under 1 MB together: kept for the isolate's life once read.
 const fontCache = new Map<string, Uint8Array>();

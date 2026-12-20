@@ -15,7 +15,7 @@ export const FILE_LIMITS = {
   nameMax: 100,
 } as const;
 
-export const ALLOWED_FILES =
+const ALLOWED_FILES =
   "images (PNG, JPEG, WebP, GIF), PDF, Word, Excel and PowerPoint files without macros, and text files (CSV, TSV, JSON, YAML, TXT, Markdown)";
 
 const TEXT_EXT = ["csv", "tsv", "json", "yaml", "yml", "txt", "md", "markdown"];
@@ -24,8 +24,8 @@ const SCRIPT_EXT = ["sh", "bash", "zsh", "bat", "cmd", "ps1", "vbs", "vbe", "js"
 const PAGE_EXT = ["html", "htm", "xhtml", "svg", "xml", "mht"];
 const LINK_EXT = ["url", "lnk", "desktop", "webloc", "inf"];
 
-export type FileKind = "image" | "pdf" | "office" | "text";
-export interface CheckedFile {
+type FileKind = "image" | "pdf" | "office" | "text";
+interface CheckedFile {
   name: string;
   ext: string;
   mime: string;
@@ -46,7 +46,7 @@ const extOf = (name: string) => /\.([A-Za-z0-9]{1,10})$/.exec(name)?.[1].toLower
 const fail = (error: string, reason = "type") => ({ error, reason });
 
 /** The file, ready to store, or why it can't go into a room. `name` is the sender's file name. */
-export type Refusal = { error: string; reason: string };
+type Refusal = { error: string; reason: string };
 export function checkFile(bytes: Uint8Array, name: string): CheckedFile | Refusal {
   if (!bytes.length) return fail("The file is empty.", "empty");
   if (bytes.length > FILE_LIMITS.documentBytes) return fail(`The file is too large: at most ${MB(FILE_LIMITS.bytes)}, or ${MB(FILE_LIMITS.documentBytes)} for a PDF, Word, Excel or PowerPoint file.`, "too_large");

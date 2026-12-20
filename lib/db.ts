@@ -18,5 +18,3 @@ export function commentsQuery(db: D1Database, documentId: string): D1PreparedSta
     )
     .bind(documentId);
 }
-
-export type { DocumentRow } from "./db-types";

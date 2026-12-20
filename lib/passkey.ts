@@ -13,7 +13,7 @@
 // fixed once shipped: changing them would make existing passkeys unlock nothing.
 import { deriveKeysFrom, sealJson, unsealJson, type KeyringApi } from "./keyring.ts";
 
-export const PASSKEY_NAME = 'mdshare recent documents';
+const PASSKEY_NAME = 'mdshare recent documents';
 // Fixed PRF input: the same passkey always yields the same 32 bytes for it.
 const PRF_SALT = new TextEncoder().encode('mdshare keyring v1');
 

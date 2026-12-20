@@ -22,7 +22,7 @@ import { withDaysLeft } from "../mcp/src/expiry.js";
 
 type Permission = "view" | "comment" | "edit";
 type Link = { id: string; key: string; permission: Permission };
-export type Deps = {
+type Deps = {
   /** Call a path of the mdshare API (e.g. /api/d/<id>?key=<key>) in-process: a GET, or a POST with a JSON body. */
   callApi: (path: string, init?: { method: "POST"; body: string }) => Promise<Response>;
   /** False when the caller is over the rate limit. */
@@ -170,7 +170,7 @@ export function parseLink(link: string): Link | { error: string } {
 }
 
 /** The room id and member key in an agent room link, or why it can't be used. */
-export function parseRoomLink(link: string): { id: string; key: string } | { error: string } {
+function parseRoomLink(link: string): { id: string; key: string } | { error: string } {
   let u: URL;
   try {
     u = new URL(link);

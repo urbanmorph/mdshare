@@ -3,7 +3,7 @@
 // through it, and the mdshare document Daniel's agent makes from that file.
 import type { PhotoName } from "./photos.ts";
 
-export interface Step {
+interface Step {
   title: string;
   caption: string;
   /** A photo beside the step, on a wide screen. */

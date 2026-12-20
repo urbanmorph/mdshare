@@ -46,7 +46,7 @@ export function wordSpacingFor(script: Script, fontSize: number): number {
   return NEEDS_WORD_SPACE.has(script) ? Math.round(fontSize * 0.28) : 0;
 }
 
-export interface WrapOpts {
+interface WrapOpts {
   script?: Script;
   maxWidth?: number;
   fontSize?: number;
@@ -108,7 +108,7 @@ export function escapeXml(s: string): string {
     .replace(/'/g, "&apos;");
 }
 
-export interface CardOpts {
+interface CardOpts {
   lines: string[];
   titleFamily: string;
   dir: "ltr" | "rtl";

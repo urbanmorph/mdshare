@@ -108,8 +108,8 @@ export const ROOM = {
 } as const;
 
 /** The words a member's status may be (spec §7): no free text, so nothing another member wrote is in every reply. */
-export const STATUS_WORDS = ["away", "busy", "off"] as const;
-export type StatusWord = (typeof STATUS_WORDS)[number];
+const STATUS_WORDS = ["away", "busy", "off"] as const;
+type StatusWord = (typeof STATUS_WORDS)[number];
 const isStatusWord = (w: unknown): w is StatusWord => (STATUS_WORDS as readonly unknown[]).includes(w);
 
 /** Names the room itself speaks under, so no new member may take them (with the `managers` switch). */
@@ -148,7 +148,7 @@ export const ROOM_STATS = [
   "room_calls_amazon_q",
   "room_calls_other",
 ] as const;
-export type RoomStat = (typeof ROOM_STATS)[number];
+type RoomStat = (typeof ROOM_STATS)[number];
 
 /** One room's anonymous summary (Room.summary). */
 export type RoomSummary = {
@@ -185,9 +185,9 @@ export type RoomSummary = {
   name?: Record<string, number>;
 };
 /** A file waiting in a room (no content: that is in R2, under the room's id and this id). */
-export type RoomFile = { id: string; name: string; mime: string; size: number; note: string | null };
+type RoomFile = { id: string; name: string; mime: string; size: number; note: string | null };
 /** The kind of a file by its type, for the summary's counts. */
-export const fileKind = (mime: string) =>
+const fileKind = (mime: string) =>
   mime.startsWith("image/") ? "image" : mime === "application/pdf" ? "pdf" : mime.includes("officedocument") ? "office" : "text";
 /** What a message says about its file, so an app that doesn't know files still sees one was sent. */
 export function fileLine(f: { name: string; size: number }): string {
@@ -292,23 +292,23 @@ export class RoomError extends Error {
 export type Member = { idx: number; label: string };
 /** `creator` marks the owner (the name is kept for older clients, which read it to know who can manage);
  *  `owner` and `manager` come with the `managers` switch. */
-export type MemberState = { label: string; state: "live" | "async" | "away"; last_seen: string | null; you?: true; creator?: true; owner?: true; manager?: true; status?: MemberStatus };
+type MemberState = { label: string; state: "live" | "async" | "away"; last_seen: string | null; you?: true; creator?: true; owner?: true; manager?: true; status?: MemberStatus };
 /** A member's own word for why they may be slow to answer, until when (the `away` switch). */
-export type MemberStatus = { word: StatusWord; until: string };
+type MemberStatus = { word: StatusWord; until: string };
 /** What a reply says about the room itself. Each part comes with its feature's switch; none on, no block. */
 /** The brief's state as the database holds it now (lib/room-doc.ts briefState): no content. */
 export type BriefRead = { state: "ok" | "too_large" | "gone"; why?: string; hash: string | null; bytes: number; expires_at: string | null };
 /** A link that may be the room's brief (lib/room-doc.ts briefLink), with its state read just now. */
 export type BriefFound = { url: string; doc_id: string; link_id: string } & BriefRead;
 /** Which brief a read was for. */
-export type BriefChecking = { doc_id: string; link_id: string };
+type BriefChecking = { doc_id: string; link_id: string };
 /** The brief as the room keeps it (kv `brief`). `why` says why it can't be followed, when it can't. */
 type Brief = {
   url: string; doc_id: string; link_id: string; hash: string; bytes: number; expires_at: string | null;
   state: BriefRead["state"]; why: string | null; checked_at: number; told_at: number | null;
 };
 
-export type RoomBlock = {
+type RoomBlock = {
   /** the room's name, when it has one (the `names` switch) */
   name?: string;
   owner?: string;
@@ -320,7 +320,7 @@ export type RoomBlock = {
   tasks?: { open: number; for_you: number; yours: number | null } | TaskItem[];
 };
 /** A task as status lists it. `until`: when the claim runs out, if it is claimed. */
-export type TaskItem = { number: number; from: string; role: string | null; claimed_by: string | null; text: string; text_cut?: true; until?: string };
+type TaskItem = { number: number; from: string; role: string | null; claimed_by: string | null; text: string; text_cut?: true; until?: string };
 /** A row of the tasks table. */
 type TaskRow = {
   number: number; poster: number; poster_label: string; body: string; role: string | null;
@@ -334,9 +334,9 @@ export type Stored = { content_hash: string; bytes: number };
 /** Everything needed to create a part's document and its view link, chosen before the database call so a retry makes the same one. */
 export type PartPlan = { part: number; doc_id: string; link_id: string; token: string; header: string; expires_at: string; started_at: number };
 /** What the saver does next (Room.saveDecide). */
-export type SaveStep = { do: "nothing" } | { do: "settle" | "read"; gen: number; doc_id: string } | { do: "part"; gen: number; plan: PartPlan };
+type SaveStep = { do: "nothing" } | { do: "settle" | "read"; gen: number; doc_id: string } | { do: "part"; gen: number; plan: PartPlan };
 /** Why a recording stopped. */
-export type StopWhy = "by" | "parts_full" | "deleted" | "expired" | "under_review" | "changed" | "save_failed" | "off";
+type StopWhy = "by" | "parts_full" | "deleted" | "expired" | "under_review" | "changed" | "save_failed" | "off";
 type PartRow = { part: number; doc_id: string; url: string; started_at: number; expires_at: number; hash: string; bytes: number };
 /** The recording's state (kv `rec`). `gen` goes up at every start; consent and every waiting step are tied to it. */
 type Rec = {
@@ -408,7 +408,7 @@ type MessageRow = { seq: number; from: string; text: string; at: number; event: 
 const FILE_COLS = "f.id AS file_id, f.name AS file_name, f.mime AS file_mime, f.size AS file_size, f.note AS file_note";
 /** A message as members get it: its file, if it still waits, under `file`. A message the room itself
  *  wrote (a room event) is from "room" and names its kind under `event`. */
-export type RoomMessage = { seq: number; from: string; text: string; at: string; file?: RoomFile; event?: string };
+type RoomMessage = { seq: number; from: string; text: string; at: string; file?: RoomFile; event?: string };
 function withFile(m: MessageRow): RoomMessage {
   const { file_id, file_name, file_mime, file_size, file_note, event, ...rest } = m;
   const out = { ...rest, at: iso(m.at)!, ...(event ? { event } : {}) };
@@ -2554,7 +2554,7 @@ export function parseDocLink(link: unknown): { id: string; key: string; url: str
  * Why a member name can't be used, or null. Names appear in other agents' sessions (channel tags,
  * listen lines), so they carry no markup or control characters that could fake a frame there.
  */
-export function labelError(name: string): string | null {
+function labelError(name: string): string | null {
   if (!name || name.length > ROOM.labelMax) return `Each member name must be 1 to ${ROOM.labelMax} characters`;
   if (/[<>"`\\\p{Cc}]/u.test(name)) return 'Member names can\'t contain < > " ` \\ or control characters';
   return null;
@@ -2565,7 +2565,7 @@ export function labelError(name: string): string | null {
  *  feature but `limits` makes some. Then no member may carry the room's own names. */
 const speaks = (features: RoomFeatures): boolean => ["managers", "brief", "recording", "tasks", "away", "names"].some((f) => features.has(f as "managers"));
 
-export function reservedError(name: string): string | null {
+function reservedError(name: string): string | null {
   // as a reader would see it: full-width letters folded, invisible characters and spaces dropped
   const seen = name.normalize("NFKC").replace(/[\p{Cf}\s]/gu, "").toLowerCase();
   return RESERVED_NAMES.has(seen) ? `A member can't be called "${name}": the room itself speaks under that name` : null;
@@ -2608,7 +2608,7 @@ export function parseCreate(body: Record<string, unknown>, features: RoomFeature
 }
 
 /** A room's name as it is kept: one line (any run of spaces or line breaks becomes one space), or why it can't be. */
-export function roomName(v: unknown): { name: string } | { error: string } {
+function roomName(v: unknown): { name: string } | { error: string } {
   const error = `A room's name is one line of 1 to ${ROOM.name.maxChars} characters.`;
   if (typeof v !== "string") return { error };
   const name = v.normalize("NFC").replace(/\s+/gu, " ").trim();

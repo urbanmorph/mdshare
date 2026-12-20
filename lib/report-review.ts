@@ -1,7 +1,7 @@
 // The SQL behind scripts/reports.mjs, the review of reported documents (lib/report.ts).
 // Document ids are checked against their shape, so nothing else reaches the SQL.
 
-export type ReviewCommand = "list" | "show" | "delete" | "restore";
+type ReviewCommand = "list" | "show" | "delete" | "restore";
 
 const ID = /^[A-Za-z0-9_-]{6,32}$/;
 

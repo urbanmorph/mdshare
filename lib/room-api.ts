@@ -28,7 +28,7 @@ export const METHOD: Record<Action, string> = { send: "POST", receive: "GET", wa
 /** The actions whose request carries a JSON body. */
 const JSON_BODY = new Set<string>(["send", "manage", "member", "task"]);
 /** The longest a wait holds the request: under the time apps give one tool call. */
-export const WAIT_MAX_MS = 40_000;
+const WAIT_MAX_MS = 40_000;
 const KNOWN_CLIENTS = new Set<string>(CLIENTS);
 
 /** What the Durable Object does after a room call: push to live connections, close them, delete the room. */

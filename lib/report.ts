@@ -11,12 +11,12 @@ import { verifyTurnstile, TURNSTILE_HEADER } from "./turnstile.ts";
 
 import { REPORT_REASONS, NOTE_MAX, type ReportReason } from "./report-reasons.ts";
 
-export { REPORT_REASONS, NOTE_MAX, type ReportReason };
+export { NOTE_MAX };
 export const HIDE_AT = 3;
 /** Reports one IP may send a day, across all documents. */
 export const REPORTS_PER_DAY = 20;
 
-export interface Report {
+interface Report {
   reason: ReportReason;
   note: string | null;
 }
