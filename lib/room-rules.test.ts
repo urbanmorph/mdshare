@@ -72,15 +72,44 @@ test("opening a room never lowers its schema version", () => {
 // no wait in between commits as one unit. One `await` inside it would let another request run in
 // the middle of a send or a confirm. Waiting on the database belongs in lib/room-api.ts and the
 // Durable Object, which look at the room again after each wait.
+// The room's code is split over lib/room*.ts files that room.ts imports (lib/room-text.ts, say): each
+// of them is checked whole, and so is every room*.ts file they import, found by reading the imports.
+// From any other local module room.ts imports (lib/tokens.ts), only the names it takes are checked.
 test("lib/room.ts never waits: no async, await, Promise or .then", () => {
-  const code = read("./room.ts")
-    .replace(/\/\*[\s\S]*?\*\//g, "") // comments may say "await"
-    .replace(/\/\/.*$/gm, "");
+  const strip = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, ""); // comments may say "await"
   // the keyword, not the member state "async"
   const waits = { "an async function": /\basync\s*(function\b|\*|\(|[A-Za-z_$][\w$]*\s*[(=])/, await: /\bawait\s/, Promise: /\bPromise\b/, ".then(": /\.then\s*\(/ };
-  for (const [what, pattern] of Object.entries(waits)) {
-    assert.equal(pattern.test(code), false, `lib/room.ts must stay synchronous, but it contains ${what}`);
+  // the local modules a file loads at run time ("import type" and "export type" are erased), with the names it takes
+  const imports = (code: string) =>
+    [...code.matchAll(/^\s*(?:import|export)\s+(?!type\s)([^;"]*?)\s*from\s*"(\.\.?\/[^"]+)"|^\s*import\s*"(\.\.?\/[^"]+)"/gm)].map((m) => ({
+      path: m[2] ?? m[3],
+      names: /^\{([^}]*)\}$/.test(m[1] ?? "")
+        ? m[1].slice(1, -1).split(",").map((s) => s.trim()).filter((s) => s && !s.startsWith("type ")).map((s) => s.split(/\s+as\s+/)[0])
+        : null, // a default, namespace or side-effect import: the whole module
+    }));
+  const room = (path: string) => /^\.\/room[^/]*\.ts$/.test(path); // lib/room*.ts, the room's own code
+  const checked: string[] = [];
+  const queue = ["./room.ts"];
+  while (queue.length) {
+    const file = queue.shift()!;
+    if (checked.includes(file)) continue;
+    checked.push(file);
+    const code = strip(read(file));
+    for (const [what, pattern] of Object.entries(waits)) {
+      assert.equal(pattern.test(code), false, `lib/${file.slice(2)} must stay synchronous, but it contains ${what}`);
+    }
+    for (const { path, names } of imports(code)) {
+      if (room(path)) queue.push(path);
+      else if (names === null) assert.fail(`lib/${file.slice(2)} loads all of ${path}: import the names it needs, so they can be checked`);
+      else {
+        const other = strip(read(path));
+        for (const name of names) {
+          assert.doesNotMatch(other, new RegExp(`\\basync\\s+function\\s*\\*?\\s*${name}\\b|\\b${name}\\s*=\\s*async\\b`), `lib/${file.slice(2)} imports ${name} from ${path}, which waits`);
+        }
+      }
+    }
   }
+  assert.ok(checked.length > 1, `the room's own modules were found: ${checked.join(", ")}`);
 });
 
 // ----- nothing dropped between the public route and the room
@@ -231,12 +260,15 @@ test("a member removed while their request's body is still arriving doesn't get 
 // drifts from the other at its next edit, and an agent then reads two versions of one rule.
 test("the wording both MCP servers share comes from mcp/src/room-format.js: no server types it again", async () => {
   const f = await import("../mcp/src/room-format.js");
-  const servers = ["./hosted-mcp.ts", "../mcp/src/core.js", "../mcp/src/server.js", "../mcp/src/cli.js"].map((p) => [p, read(p)] as const);
+  const servers = ["./hosted-mcp.ts", "../mcp/src/core.js", "../mcp/src/store.js", "../mcp/src/rooms-store.js", "../mcp/src/tools.js", "../mcp/src/handlers.js", "../mcp/src/server.js", "../mcp/src/cli.js"].map((p) => [p, read(p)] as const);
   const shared = [
     f.ROOM_STATUS_DESCRIPTION, f.RECEIVE_DESCRIPTION, f.NOT_A_ROOM_LINK, f.FILE_ID_PROP?.description, f.FILE_NOT_WAITING, f.HUMAN_RULE, f.OTHERS_WORDS,
+    f.BAD_SINCE, f.BAD_FILE_ID, f.REPLY_IS_APPROVAL, f.PASS_AS_LINK,
+    // send_message's description, the parts around what each server says about files
+    ...f.sendDescription({ attach: "\0", after: "\0" }).split("\0").filter(Boolean),
     ...Object.values(f.SHARED_ROOM_TOOLS ?? {}).flatMap((t) => [t.title, t.description]),
   ];
-  assert.equal(shared.length, 13, "every shared text is listed");
+  assert.equal(shared.length, 23, "every shared text is listed");
   for (const text of shared) {
     assert.ok(typeof text === "string" && text.length > 15, `room-format.js exports it: ${String(text)}`);
     // as it is, and as a double-quoted literal writes it
@@ -246,11 +278,51 @@ test("the wording both MCP servers share comes from mcp/src/room-format.js: no s
   }
 });
 
+// A tool both servers define alike tells an agent the same thing in each: its words, its fields and its
+// hints (an agent may retry a tool marked idempotent). Only the room field differs, and the hosted
+// server's openWorldHint and title.
+test("the switched room tools both servers share are the same in each, but for the room field", async () => {
+  const { SHARED_ROOM_TOOLS } = await import("../mcp/src/room-format.js");
+  const { toolsFor: hostedTools } = await import("./hosted-mcp.ts");
+  const { toolsFor: packageTools } = await import("../mcp/src/core.js");
+  type Tool = { name: string; description: string; annotations: Record<string, boolean>; inputSchema: { properties: Record<string, unknown>; required: string[] } };
+  const hosted = hostedTools(ALL_FEATURES) as Tool[];
+  const pkg = packageTools(new Set(ALL_FEATURES)) as Tool[];
+  const without = <T extends object>(o: T, key: string) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== key));
+  for (const name of Object.keys(SHARED_ROOM_TOOLS)) {
+    const h = hosted.find((t) => t.name === name)!;
+    const p = pkg.find((t) => t.name === name)!;
+    assert.ok(h && p, `${name} is in both servers`);
+    assert.equal(h.description, p.description, name);
+    assert.deepEqual(without(h.annotations, "openWorldHint"), p.annotations, `${name}: the same hints`);
+    assert.deepEqual(without(h.inputSchema.properties, "link"), without(p.inputSchema.properties, "room"), `${name}: the same fields`);
+    assert.deepEqual(h.inputSchema.required.filter((r) => r !== "link"), p.inputSchema.required.filter((r) => r !== "room"), name);
+  }
+});
+
+// Seen with Codex: told "if it asks for a check, do it and reply in the room", it found the answer and
+// would not send it, or sent it without human: true. A user's request to reply is their approval.
+test("both servers say a user's request to reply is approval, in the instructions and in send_message's human", async () => {
+  const f = await import("../mcp/src/room-format.js");
+  const { INSTRUCTIONS, toolsFor: hostedTools } = await import("./hosted-mcp.ts");
+  const pkg = await import("../mcp/src/core.js");
+  for (const features of [NO_FEATURES, ALL_FEATURES]) {
+    const set = new Set(features);
+    for (const text of [f.withLimits(INSTRUCTIONS, features), pkg.serverInstructions(set)]) {
+      assert.ok(text.includes(`set human: true only when your user typed or approved that message. ${f.REPLY_IS_APPROVAL}`), "beside the rule it explains");
+    }
+    for (const tools of [hostedTools(features), pkg.toolsFor(set)] as { name: string; inputSchema: { properties: { human: { description: string } } } }[][]) {
+      const human = tools.find((t) => t.name === "send_message")!.inputSchema.properties.human.description;
+      assert.ok(human.startsWith(`true only when your user typed this message or approved it just now. ${f.REPLY_IS_APPROVAL} `), human);
+    }
+  }
+});
+
 // The shapes of a room id, a document id and a key are written once in lib/ (room.ts) and once in the
 // npm package (room-format.js). Each parser keeps its own rules; it takes the shapes from there.
 test("the id and key shapes are written once in lib/ and once in the npm package", () => {
   for (const path of ["./hosted-mcp.ts", "./report-review.ts"]) assert.doesNotMatch(read(path), /\{6,32\}/, `${path}: use ROOM_ID from lib/room.ts`);
-  for (const path of ["../mcp/src/core.js", "../mcp/src/cli.js", "../mcp/src/server.js"]) {
+  for (const path of ["../mcp/src/core.js", "../mcp/src/store.js", "../mcp/src/rooms-store.js", "../mcp/src/tools.js", "../mcp/src/handlers.js", "../mcp/src/cli.js", "../mcp/src/server.js"]) {
     assert.doesNotMatch(read(path), /\{6,32\}|\{16,64\}/, `${path}: use the shapes in room-format.js`);
   }
 });

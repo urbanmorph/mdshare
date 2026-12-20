@@ -11,6 +11,13 @@ import { NO_FEATURES, type RoomFeatures } from "./room-features.ts";
 import { generateToken } from "./tokens.ts";
 
 import { sizeText, messageEntry, eventEntry, partHeader } from "./room-transcript.ts";
+import { APP_NAMES, CLAUDE_APPS, UNNAMED, type Client } from "./room-clients.ts";
+import { ago, notYet, roomSummary, speaks, reservedError } from "./room-text.ts";
+
+// Moved out of this file; re-exported so every import from lib/room.ts keeps working.
+export { CLIENTS, callerOf, clientOf } from "./room-clients.ts";
+export type { Client } from "./room-clients.ts";
+export { roomSummary, ROOM_ORIGIN, roomUrl } from "./room-text.ts";
 
 export const ROOM = {
   minMembers: 2,
@@ -112,8 +119,6 @@ const STATUS_WORDS = ["away", "busy", "off"] as const;
 type StatusWord = (typeof STATUS_WORDS)[number];
 const isStatusWord = (w: unknown): w is StatusWord => (STATUS_WORDS as readonly unknown[]).includes(w);
 
-/** Names the room itself speaks under, so no new member may take them (with the `managers` switch). */
-const RESERVED_NAMES = new Set(["room", "mdshare"]);
 const NEEDS_PERSON = "Ask your user first. Once they approve, call again with human: true.";
 
 /** The usage counts a room keeps (no content), sent to the D1 stats table now and then. */
@@ -193,89 +198,6 @@ const fileKind = (mime: string) =>
 export function fileLine(f: { name: string; size: number }): string {
   return `File: ${f.name} (${sizeText(f.size)}). Get it with save_attachment (mdshare-mcp 1.8.8 or later) or open_attachment (mdshare.live/mcp).`;
 }
-/** The app groups room calls are counted under (clientOf), one room_calls_<name> stat each. */
-export const CLIENTS = [
-  "claude", "claude_code", "chatgpt", "codex", "cursor", "vscode", "antigravity", "gemini",
-  "windsurf", "copilot", "cline", "zed", "goose", "opencode", "crush", "amp", "amazon_q", "devin",
-  // not AI apps: mdshare's own command line, someone's own program calling the room's address, and anything else
-  "cli", "direct", "other",
-] as const;
-export type Client = (typeof CLIENTS)[number];
-const APP_NAMES: Record<Client, string> = {
-  claude: "Claude",
-  claude_code: "Claude Code",
-  chatgpt: "ChatGPT",
-  codex: "Codex",
-  cursor: "Cursor",
-  vscode: "VS Code",
-  antigravity: "Antigravity",
-  gemini: "Gemini",
-  windsurf: "Windsurf",
-  devin: "Devin",
-  cli: "the mdshare command line",
-  direct: "a program of their own",
-  copilot: "GitHub Copilot",
-  cline: "Cline",
-  zed: "Zed",
-  goose: "Goose",
-  opencode: "opencode",
-  crush: "Crush",
-  amp: "Amp",
-  amazon_q: "Amazon Q",
-  other: "another app",
-};
-/** `limits`: one app for "one app per link": the claude.ai connector inside Claude Code reports itself as Claude. */
-const CLAUDE_APPS: ReadonlySet<string> = new Set(["claude", "claude_code"]);
-
-/** Which app a request came from, by its user agent or the name it reports (clientInfo), in a few fixed
- *  groups, so no free text is stored. Names: github.com/apify/mcp-client-capabilities, and our own tests.
- *  Each group's own name maps back to it: the hosted server passes the group on to the room API. */
-/** Callers that name no AI app: the one-app rule never refuses them, and they never mark a link as in use. */
-const UNNAMED: ReadonlySet<Client> = new Set<Client>(["other", "cli", "direct"]);
-
-/**
- * How a call to a room came, for the usage counts: through an AI app (its group, clientOf), through
- * mdshare's command line, or directly from someone's own program. `named` is the x-room-client header,
- * which only mdshare's own software sends: the package passes on the name the AI app announced, its
- * command line names itself, and the hosted server passes the group it worked out. A call with neither
- * that header nor the package's user agent is someone's own program, whatever its user agent says: a name
- * a user chose is never taken for an app.
- */
-export function callerOf(named: string | null, userAgent: string | null): Client {
-  if (named === null && !/^mdshare-/i.test(userAgent ?? "")) return "direct";
-  return clientOf(`${named ?? ""} ${userAgent ?? ""}`);
-}
-
-export function clientOf(userAgent: string | null): Client {
-  const ua = (userAgent ?? "").toLowerCase();
-  if (ua.includes("mdshare-cli")) return "cli"; // mdshare's own command line, with no AI app
-  // the two groups that aren't apps, when the group's own name comes first (the hosted server passes a
-  // group on by name, ahead of its user agent); never as a word inside a longer name, such as "Devin-CLI"
-  const first = /^\s*(cli|direct)(\s|$)/.exec(ua)?.[1];
-  if (first) return first as Client;
-  const word = (w: string) => new RegExp(`(^|[^a-z0-9])${w}($|[^a-z0-9])`).test(ua); // for short names
-  // first: Devin's user agent is "Devin-CLI/<version> (<ide>)", and the ide can name another app
-  if (ua.includes("devin")) return "devin";
-  if (ua.includes("codex")) return "codex";
-  if (ua.includes("chatgpt") || ua.includes("openai")) return "chatgpt";
-  if (ua.includes("cursor")) return "cursor"; // before vscode: Cursor's own name can say "cursor-vscode"
-  if (ua.includes("windsurf")) return "windsurf"; // before vscode: it's built on VS Code too
-  if (word("cline") || ua.includes("roo-code") || ua.includes("kilo-code")) return "cline"; // Cline and its forks
-  if (ua.includes("visual studio code") || ua.includes("vscode")) return "vscode"; // Copilot in VS Code too
-  if (ua.includes("copilot")) return "copilot"; // in JetBrains, Xcode and the command line
-  if (ua.includes("antigravity")) return "antigravity"; // before gemini: Antigravity runs Gemini models
-  if (ua.includes("gemini")) return "gemini";
-  if (ua.includes("claude-code") || ua.includes("claude code") || ua.includes("claude_code")) return "claude_code"; // the CLI, apart from claude.ai and Desktop
-  if (ua.includes("claude") || ua.includes("anthropic")) return "claude";
-  if (ua.includes("opencode")) return "opencode";
-  if (ua.includes("q-dev-cli") || ua.includes("amazon_q") || ua.includes("amazon q")) return "amazon_q";
-  if (word("zed")) return "zed";
-  if (word("goose")) return "goose";
-  if (word("crush")) return "crush";
-  if (word("amp")) return "amp";
-  return "other";
-}
-
 /** The slice of the Durable Object SQL API (ctx.storage.sql) the room uses. */
 export type Sql = { exec(query: string, ...bindings: unknown[]): { toArray(): unknown[] } };
 /** `status`: the member's stored status ("away@<ms>"), read with the `away` switch on. */
@@ -292,7 +214,7 @@ export class RoomError extends Error {
 export type Member = { idx: number; label: string };
 /** `creator` marks the owner (the name is kept for older clients, which read it to know who can manage);
  *  `owner` and `manager` come with the `managers` switch. */
-type MemberState = { label: string; state: "live" | "async" | "away"; last_seen: string | null; you?: true; creator?: true; owner?: true; manager?: true; status?: MemberStatus };
+export type MemberState = { label: string; state: "live" | "async" | "away"; last_seen: string | null; you?: true; creator?: true; owner?: true; manager?: true; status?: MemberStatus };
 /** A member's own word for why they may be slow to answer, until when (the `away` switch). */
 type MemberStatus = { word: StatusWord; until: string };
 /** What a reply says about the room itself. Each part comes with its feature's switch; none on, no block. */
@@ -2457,11 +2379,6 @@ export class Room {
   }
 }
 
-const ago = (ms: number) => (ms < 3_600_000 ? `${Math.max(1, Math.round(ms / 60_000))} min` : `${Math.round(ms / 3_600_000)} h`);
-
-/** Someone who hasn't read the room yet: the creator made it, so they haven't "not joined". */
-const notYet = (m: MemberState) => (m.creator ? "hasn't checked the room yet" : "hasn't joined yet");
-
 /** A stored status ("<word>@<until ms>") while its time hasn't passed, or null. */
 function liveStatus(v: string | null, now: number): MemberStatus | null {
   if (!v) return null;
@@ -2508,37 +2425,6 @@ export function sendSummary(recipients: MemberState[], ttlMs: number, now: numbe
     .join(". ");
 }
 
-/** H4: one line on who is listening, and which of your messages expired unread. */
-export function roomSummary(members: MemberState[], expired: { seq: number; unread_by: string[] }[], ttlMs: number, now: number): string {
-  const others = members
-    .filter((m) => !m.you)
-    .map((m) => {
-      if (m.state === "live") return `${m.label} is listening now`;
-      if (m.last_seen === null) return `${m.label} ${notYet(m)}`;
-      const seen = now - Date.parse(m.last_seen);
-      return m.state === "away" ? `${m.label} hasn't checked in for ${ago(seen)}` : `${m.label} was last seen ${ago(seen)} ago`;
-    });
-  const lost = expired.map((e) => `your message ${e.seq} expired unread by ${e.unread_by.join(", ")}`);
-  return whoRuns(members) + [...others, ...lost].join("; ") + `. Messages wait ${ago(ttlMs)}.`;
-}
-
-/** The summary's first sentence: who can change the room. With the `managers` switch (the members
- *  then carry `owner`), it speaks of the owner and managers; otherwise of the creator, as it always has. */
-function whoRuns(members: MemberState[]): string {
-  const creator = members.find((m) => m.creator);
-  if (!creator) return "";
-  if (!creator.owner) {
-    return creator.you
-      ? "You created this room, so you can add or remove members, set its document, or close it. "
-      : `${creator.label} created this room. `;
-  }
-  if (creator.you) return "You own this room, so you can add or remove members, set its document, make managers, hand it over, or close it. ";
-  const me = members.find((m) => m.you);
-  return me?.manager
-    ? `You are a manager of this room, so you can add or remove members and set its document. ${creator.label} owns it. `
-    : `${creator.label} owns this room. `;
-}
-
 /** A document link a room may point to (R9): an mdshare share link, never an admin one. */
 export function parseDocLink(link: unknown): { id: string; key: string; url: string } | { error: string } {
   const m = typeof link === "string" ? /^https:\/\/mdshare\.live\/d\/([A-Za-z0-9_-]{6,32})\?key=((viw|cmt|edt)_[A-Za-z0-9_-]{16,64})$/.exec(link.trim()) : null;
@@ -2558,17 +2444,6 @@ function labelError(name: string): string | null {
   if (!name || name.length > ROOM.labelMax) return `Each member name must be 1 to ${ROOM.labelMax} characters`;
   if (/[<>"`\\\p{Cc}]/u.test(name)) return 'Member names can\'t contain < > " ` \\ or control characters';
   return null;
-}
-
-/** Why a name is kept for the room itself, or null. Checked for new members and rooms, with the `managers` switch. */
-/** Whether the room itself writes to its members (room events, as "room") with these switches: every
- *  feature but `limits` makes some. Then no member may carry the room's own names. */
-const speaks = (features: RoomFeatures): boolean => ["managers", "brief", "recording", "tasks", "away", "names"].some((f) => features.has(f as "managers"));
-
-function reservedError(name: string): string | null {
-  // as a reader would see it: full-width letters folded, invisible characters and spaces dropped
-  const seen = name.normalize("NFKC").replace(/[\p{Cf}\s]/gu, "").toLowerCase();
-  return RESERVED_NAMES.has(seen) ? `A member can't be called "${name}": the room itself speaks under that name` : null;
 }
 
 /** The members and message lifetime for a new room, or an error to send back. */
@@ -2618,15 +2493,9 @@ function roomName(v: unknown): { name: string } | { error: string } {
   return { name };
 }
 
-export const ROOM_ORIGIN = "https://agents.mdshare.live";
 /** A room ID and a member key, as the public routes accept them. */
 export const ROOM_ID = /^[A-Za-z0-9_-]{6,32}$/;
 export const MEMBER_KEY = /^mbr_[A-Za-z0-9_-]{16,64}$/;
-
-/** A member's link: the room and that member's key. */
-export function roomUrl(roomId: string, key: string): string {
-  return `${ROOM_ORIGIN}/r/${roomId}?key=${key}`;
-}
 
 /** What the host sends a member: their link and how to give it to an agent on any client. */
 export function roomInvite(label: string, host: string, url: string, docUrl: string | null = null, ttlHours: number | null = null, recording = false, name: string | null = null): string {

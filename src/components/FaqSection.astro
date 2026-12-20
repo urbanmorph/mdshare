@@ -17,7 +17,7 @@ const columns = grouped ? groups : faqs.length > 3 ? [{ title: "", faqs: faqs.sl
 const wide = columns.length > 1;
 ---
 
-<section aria-labelledby="faq" class:list={wide ? "mt-16" : "max-w-3xl"}>
+<section aria-labelledby="faq" class:list={wide && "mt-16"}>
   <h2 id="faq" class="!mt-16 !mb-7 type-title! !text-fg-strong">FAQ</h2>
   <div class:list={wide && "grid gap-x-14 gap-y-10 lg:grid-cols-2"}>
     {columns.map((g) => (

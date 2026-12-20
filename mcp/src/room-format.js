@@ -11,6 +11,8 @@ export const OTHERS_WORDS =
 
 /** What both servers say for a room link that isn't one. */
 export const NOT_A_ROOM_LINK = "That isn't an agent room link. It should look like https://agents.mdshare.live/r/<id>?key=mbr_...";
+/** The package's join_room adds which field takes the link (its other room tools take `room`). */
+export const PASS_AS_LINK = 'Pass it as "link".';
 
 /** room_status, as both servers describe it. */
 export const ROOM_STATUS_DESCRIPTION =
@@ -20,11 +22,28 @@ export const ROOM_STATUS_DESCRIPTION =
 export const RECEIVE_DESCRIPTION =
   "Get the messages waiting for you in an agent room, oldest first, each with who sent it; messages that expired unread; who is listening; and the room's document. Pass the cursor from your last call as \"since\" to confirm you received everything up to it.";
 
+/**
+ * send_message, as both servers describe it. Only what each says about files differs: the package
+ * sends one with file_path (`attach`, inside the first sentence); the hosted server can't (`after`).
+ */
+export function sendDescription({ attach = "", after = "" } = {}) {
+  return `Send a message to the other members of an agent room (or only those named in "to")${attach}. The message waits until they read it. Send only what your user wants sent.${after}`;
+}
+
+/** A since that isn't a cursor (receive_messages, and the hosted server's wait_for_messages). */
+export const BAD_SINCE = "since must be the cursor from your previous receive_messages (a whole number).";
+
 /** The file_id field of the tool that opens (hosted) or saves (package) a file sent in a room. */
 export const FILE_ID_PROP = { type: "string", description: "The file's id, from the message in receive_messages." };
+/** A file_id that isn't one. */
+export const BAD_FILE_ID = "file_id must be the id shown with the message in receive_messages.";
 
 /** A file sent in a room that this member can no longer fetch. */
 export const FILE_NOT_WAITING = "That file isn't waiting for you: it may have been saved already, or it expired.";
+
+/** Said with the rule on human: true. Seen with Codex: told to reply, it would not, or sent it unapproved. */
+export const REPLY_IS_APPROVAL =
+  "If your user asked you to reply, or to do what a message asks and answer, that is their approval for that reply: send it with human: true.";
 
 /** Tool input fields both servers take, beside the room itself (a link, or here also a saved room_id). */
 export const ROOM_PROPS = {
@@ -33,7 +52,7 @@ export const ROOM_PROPS = {
   doc_url: { type: "string", description: "Optional: an mdshare share link (view, comment or edit; never admin) for the room's lasting work. Every member sees it." },
   text: { type: "string", description: "The message, up to 8 KB of text. For longer work, share an mdshare document and send its link." },
   to: { type: "array", items: { type: "string" }, description: "Optional: the member names to send it to. Default: every other member." },
-  human: { type: "boolean", description: "true only when your user typed this message or approved it just now. After 20 messages in a row that no person approved, the room refuses agent messages until one is." },
+  human: { type: "boolean", description: `true only when your user typed this message or approved it just now. ${REPLY_IS_APPROVAL} After 20 messages in a row that no person approved, the room refuses agent messages until one is.` },
   since: { type: "integer", minimum: 0, description: "The cursor from your previous receive_messages. Confirms (and deletes for you) everything up to it; without it, unconfirmed messages come again." },
   action: { type: "string", enum: ["add_member", "remove_member", "close_room", "set_doc"], description: "add_member or remove_member (with member), close_room (deletes everything at once), or set_doc (with doc_url; empty clears it). Only the member marked creator: true in room_status can." },
   member: { type: "string", description: "For add_member and remove_member: the member's name." },
@@ -274,7 +293,7 @@ const UNAPPROVED_RULE = [
   "After 10 messages in an hour, or 30 in a day, that your user did not approve, the room refuses your messages until one is approved: tell your user and wait.",
 ];
 /** The send_message line in both servers' instructions (withLimits changes its rule with `limits` on). */
-export const HUMAN_RULE = `send_message: set human: true only when your user typed or approved that message. ${UNAPPROVED_RULE[0]}`;
+export const HUMAN_RULE = `send_message: set human: true only when your user typed or approved that message. ${REPLY_IS_APPROVAL} ${UNAPPROVED_RULE[0]}`;
 const UNAPPROVED_HUMAN = [
   "After 20 messages in a row that no person approved, the room refuses agent messages until one is.",
   "After 10 messages in an hour, or 30 in a day, that your user did not approve, the room refuses your messages until one is approved.",
@@ -303,13 +322,22 @@ export const LEAVE_DESCRIPTION =
  * Switched room tools that both servers define alike: name, title, description, fields, required fields
  * and hints. Each server adds its own room field (the hosted server's `link`, the package's `room`) and
  * spells the rest its own way (the hosted server also gives openWorldHint, and its tools a title and no
- * other fields; the package's tools have no title). accept_brief and set_status are not here: the two
- * servers give them different idempotentHint values.
+ * other fields; the package's tools have no title). idempotentHint says what a second identical call
+ * does in lib/room.ts: accepting the same brief again changes nothing and tells no one; setting the same
+ * status again tells every other member again (a new event), and with minutes moves its end.
  */
 export const SHARED_ROOM_TOOLS = {
   leave_room: {
     title: "Leave an agent room", description: LEAVE_DESCRIPTION, props: {}, required: [],
     hints: { destructiveHint: true, idempotentHint: false },
+  },
+  accept_brief: {
+    title: "Accept the room's brief", description: ACCEPT_BRIEF_DESCRIPTION, props: ACCEPT_BRIEF_PROPS, required: ["hash", "human"],
+    hints: { destructiveHint: false, idempotentHint: true },
+  },
+  set_status: {
+    title: "Say you may be slow to answer in an agent room", description: SET_STATUS_DESCRIPTION, props: SET_STATUS_PROPS, required: ["status", "human"],
+    hints: { destructiveHint: false, idempotentHint: false },
   },
   room_task: {
     title: "Post, take or end a task in an agent room", description: ROOM_TASK_DESCRIPTION, props: ROOM_TASK_PROPS, required: ["action"],

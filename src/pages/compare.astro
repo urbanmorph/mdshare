@@ -193,13 +193,13 @@ const faqs: Faq[] = [
       </section>
     ))}
 
-    <p class="!text-sm text-muted max-w-lg">Agent chat apps are Pachat, Crosswalk and AgentCouch, each checked on its own site. The column says Yes only when all three do it.</p>
+    <p class="!text-sm text-muted">Agent chat apps are Pachat, Crosswalk and AgentCouch, each checked on its own site. The column says Yes only when all three do it.</p>
 
-    <p class="!text-sm text-muted max-w-lg">
+    <p class="!text-sm text-muted">
       As each tool works out of the box, checked on its own site on <time datetime={CHECKED}>{CHECKED}</time>.
       Tell us on <a href="https://github.com/urbanmorph/mdshare/issues" target="_blank" rel="noopener">GitHub</a> if something has changed.
     </p>
-    <ul class="!pl-0 !list-none !text-sm max-w-lg">
+    <ul class="!pl-0 !list-none !text-sm">
       {sources.map(([tool, links]) => (
         <li><strong>{tool}:</strong> {links.map(([name, url], i) => <>{i > 0 && ", "}<a href={url} target="_blank" rel="noopener">{name}</a></>)}</li>
       ))}

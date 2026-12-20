@@ -10,6 +10,8 @@ import { ROOM_FEATURE_NAMES } from "../mcp/src/room-format.js";
 import { DOCS_MARKDOWN, renderDocsHtml } from "./docs-content.ts";
 import { toolsFor as hostedToolsFor } from "./hosted-mcp.ts";
 import { roomFeatures } from "./room-features.ts";
+import { ROOM, ROOM_ORIGIN } from "./room.ts";
+import { FILE_LIMITS } from "./room-files.ts";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const json = (p: string) => JSON.parse(read(p));
@@ -106,7 +108,8 @@ test("the README's MCP tool table lists every tool", () => {
 test("the README's MCP tools section names the current version and source file", () => {
   const intro = read("README.md").split("## MCP tools")[1]?.split("\n").find((l) => l.trim()) ?? "";
   assert.match(intro, new RegExp(`\\(v${VERSION.replace(/\./g, "\\.")}\\)`));
-  assert.match(intro, /mcp\/src\/core\.js/);
+  // the tool definitions live in mcp/src/tools.js (core.js re-exports them)
+  assert.match(intro, /mcp\/src\/tools\.js/);
 });
 
 const page = renderDocsHtml();
@@ -305,4 +308,77 @@ test("the AI page names every tool the package has, and no admin link from gener
   const page = read("src/pages/share-markdown-with-ai.astro");
   for (const name of toolNames) assert.ok(page.includes(`<code>${name}</code>`) || page.includes(`"${name}"`), `share-markdown-with-ai: ${name}`);
   assert.doesNotMatch(page, /edit\/admin link/);
+});
+
+// The README's top half is for people who land on the repository: the demo, then rooms, then documents.
+const readmeSection = (from: string, to: string) => {
+  const readme = read("README.md");
+  const start = readme.indexOf(from);
+  assert.ok(start >= 0, `README: ${from}`);
+  const end = readme.indexOf(to, start + from.length);
+  assert.ok(end > start, `README: ${to} after ${from}`);
+  return readme.slice(start, end);
+};
+
+test("the README opens with one line on both halves, then the rooms demo, then rooms, then documents", () => {
+  const readme = read("README.md");
+  assert.ok(existsSync(new URL("../docs/screenshots/rooms-demo.gif", import.meta.url)), "the demo is in the repository");
+  const top = readme.split("## Agent rooms")[0];
+  assert.match(top, /agent rooms/);
+  assert.match(top, /markdown documents/);
+  assert.match(top, /!\[[^\]]{40,}\]\(docs\/screenshots\/rooms-demo\.gif\)/, "the demo, with alt text that describes it");
+  assert.doesNotMatch(top, /img\.shields\.io/, "the badges come after the first screen");
+  assert.ok(readme.indexOf("## Agent rooms") < readme.indexOf("## Markdown documents"));
+  assert.ok(readme.indexOf("## Markdown documents") < readme.indexOf("## Run your own"));
+  assert.ok(readme.indexOf("## Run your own") < readme.indexOf("## MCP tools"));
+});
+
+test("the README's room figures are the room's own limits", () => {
+  const s = readmeSection("### What a room does\n", "### What a room does not do");
+  const MB = (b: number) => b / 1024 / 1024, HOUR = 3_600_000, DAY = 24 * HOUR;
+  const lifecycle = json("ops/room-files-lifecycle.json").rules[0].deleteObjectsTransition.condition.maxAge / 86_400;
+  for (const figure of [
+    `${ROOM.minMembers} to ${ROOM.maxMembers}`,
+    `up to ${ROOM.textMaxBytes / 1024} KB of text`,
+    `up to ${ROOM.maxPending} waiting`,
+    `after ${ROOM.ttlDefaultMs / HOUR} hours by default`,
+    `${ROOM.ttlMinMs / HOUR} hour to ${ROOM.ttlMaxMs / DAY} days`,
+    `up to ${MB(FILE_LIMITS.bytes)} MB, or ${MB(FILE_LIMITS.documentBytes)} MB for PDF and Office files`,
+    `up to ${ROOM.maxFiles} files and ${MB(ROOM.filesMaxBytes)} MB at once`,
+    `${lifecycle} days at most`,
+    `${ROOM.unapprovedPerHour} messages in an hour, or ${ROOM.unapprovedPerDay} in a day`,
+    `${ROOM.rec.docMs / DAY} days after it starts`,
+    `${ROOM.graceMs / DAY} more days`,
+  ]) assert.ok(s.includes(figure), `README: "${figure}"`);
+  assert.equal(ROOM.fileGraceMs, HOUR, "the README says a saved file goes about an hour later");
+  assert.match(s, /about an hour after everyone it was sent to has saved it/);
+});
+
+test("the README's Run your own names the secrets the Worker reads, its real scripts and the npm server's variable", () => {
+  const s = readmeSection("## Run your own", "## MCP tools");
+  const code = ["src", "lib", "worker"].flatMap((dir) =>
+    (readdirSync(new URL(`../${dir}`, import.meta.url), { recursive: true }) as string[]).map((f) => `${dir}/${f}`),
+  ).filter((f) => /\.(astro|tsx?)$/.test(f) && !f.endsWith(".test.ts"));
+  const read_ = new Set(code.flatMap((f) => [...read(f).matchAll(/env as \{ ([A-Z][A-Z0-9_]+)\?: string \}/g)].map((m) => m[1])));
+  const vars = Object.keys(JSON.parse(read("wrangler.jsonc").replace(/^\s*\/\/.*$/gm, "")).vars);
+  const secrets = [...read_].filter((n) => !vars.includes(n)).sort();
+  const rows = [...s.matchAll(/^\s*\| `([A-Z][A-Z0-9_]+)` \|/gm)].map((m) => m[1]).sort();
+  assert.deepEqual(rows, secrets, "the secrets table lists what the code reads");
+  for (const v of [...vars, "SITE_ORIGIN"]) assert.ok(s.includes(`\`${v}\``), `README: ${v}`);
+  assert.match(read("worker/agent-room.ts"), /this\.env\.SITE_ORIGIN \|\| "https:\/\/mdshare\.live"/, "without SITE_ORIGIN, transcript links name mdshare.live");
+
+  const scripts = Object.keys(json("package.json").scripts);
+  for (const m of read("README.md").matchAll(/npm run ([a-z:-]+)/g)) assert.ok(scripts.includes(m[1]), `npm run ${m[1]}`);
+  assert.doesNotMatch(json("package.json").scripts["db:migrate"], /--remote/, "the README says db:migrate is local in Wrangler 4");
+
+  const config = JSON.parse(read("wrangler.jsonc").replace(/^\s*\/\/.*$/gm, ""));
+  assert.ok(s.includes(`d1 create ${config.d1_databases[0].database_name}`));
+  assert.ok(s.includes(`r2 bucket create ${config.r2_buckets[0].bucket_name}`));
+  assert.ok(s.includes(`migrations apply ${config.d1_databases[0].database_name} --remote`));
+  assert.ok(s.includes(`\`${ROOM_ORIGIN}\``), "room links name this host");
+  // the file the README names for MDSHARE_URL is the one that reads it
+  const named = s.match(/address in `MDSHARE_URL` \(`(mcp\/src\/[a-z-]+\.js)`\)/)?.[1];
+  assert.ok(named, "README: the file that reads MDSHARE_URL");
+  assert.match(read(named), /process\.env\.MDSHARE_URL/, named);
+  assert.match(s, /"MDSHARE_URL": "https:\/\/mdshare\.example\.org"/);
 });

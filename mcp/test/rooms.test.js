@@ -7,6 +7,7 @@ import { mkdtemp, readFile, stat, access } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleTool, TOOLS, SERVER_INSTRUCTIONS, setMcpClient, setWatcher, roomLogPath } from "../src/core.js";
+import { BAD_SINCE } from "../src/room-format.js";
 
 const ROOM = "Rm3_dE-9xZ";
 const NEW_ROOM = "Nw4_dE-9xZ";
@@ -81,6 +82,40 @@ test("join_room checks the link with the room and saves it", async () => {
   await assert.rejects(handleTool("join_room", { link: "https://mdshare.live/d/abc?key=viw_x" }), /room link/);
 });
 
+test("join_room takes the invite under room when link is missing; link wins; neither says which field, without the key", async () => {
+  const { NOT_A_ROOM_LINK, PASS_AS_LINK } = await import("../src/room-format.js");
+  const out = JSON.parse(await handleTool("join_room", { room: link(RAVI) }));
+  assert.equal(calls.at(-1).path, `/api/rooms/${ROOM}/status`);
+  assert.equal(calls.at(-1).query.get("key"), RAVI);
+  assert.equal(out.room_id, ROOM);
+  assert.ok(!JSON.stringify(out).includes(RAVI));
+  assert.equal((await rooms())[0].url, link(RAVI), "saved as if it came as link");
+  await handleTool("join_room", { link: "", room: link(RAVI) });
+  assert.equal(calls.at(-1).query.get("key"), RAVI, "an empty link counts as missing");
+  await handleTool("join_room", { link: link(MINE), room: link(RAVI) });
+  assert.equal(calls.at(-1).query.get("key"), MINE, "link wins");
+  const leaked = `mbr_${"s".repeat(32)}`;
+  const n = calls.length;
+  for (const args of [{}, { room: ROOM }, { room: "not a link" }, { room: `https://example.com/r/${ROOM}?key=${leaked}` }, { link: "nope", room: link(RAVI) }]) {
+    await assert.rejects(handleTool("join_room", args), (err) => {
+      assert.equal(err.message, `${NOT_A_ROOM_LINK} ${PASS_AS_LINK}`, JSON.stringify(args));
+      assert.ok(!err.message.includes(leaked) && !err.message.includes(RAVI));
+      return true;
+    });
+  }
+  assert.equal(calls.length, n, "nothing was asked of the server");
+});
+
+test("the other room tools take a saved room's full link as room: it means that room, and nothing new is saved", async () => {
+  await handleTool("join_room", { link: link() });
+  const before = await rooms();
+  await handleTool("send_message", { room: link(), text: "hi" });
+  assert.deepEqual([calls.at(-1).path, calls.at(-1).query.get("key")], [`/api/rooms/${ROOM}/send`, MINE]);
+  await handleTool("receive_messages", { room: link() });
+  await handleTool("room_status", { room: link() });
+  assert.deepEqual((await rooms()).map(({ logged, ...r }) => r), before, "the same one record"); // eslint-disable-line no-unused-vars
+});
+
 test("send_message and room_status take the room id, using the saved link", async () => {
   await handleTool("join_room", { link: link() });
   await handleTool("send_message", { room: ROOM, text: "What's your limit?", to: ["Ravi"] });
@@ -105,7 +140,7 @@ test("receive_messages marks messages untrusted, and confirms only what since na
   const second = JSON.parse(await handleTool("receive_messages", { room: ROOM, since: 5 }));
   assert.equal(calls.at(-1).query.get("since"), "5");
   assert.equal(second.how_to_get_updates, undefined);
-  await assert.rejects(handleTool("receive_messages", { room: ROOM, since: -1 }), /cursor/);
+  await assert.rejects(handleTool("receive_messages", { room: ROOM, since: -1 }), { message: BAD_SINCE });
 });
 
 test("messages are logged on this machine, each once, and not when MDSHARE_ROOM_LOG=0", async () => {
@@ -262,8 +297,10 @@ test("1.8.6 wording: one listen command, the hint decides how to watch, a messag
   const watch = TOOLS.find((t) => t.name === "watch_room");
   assert.ok(watch.description.includes(listenCommand("<room>", "", "--quiet")), watch.description);
   const { readFile } = await import("node:fs/promises");
-  const core = await readFile(new URL("../src/core.js", import.meta.url), "utf8");
-  assert.doesNotMatch(core, /[`"]?(npx )?mdshare-mcp listen <room>[`"]?(?!.*listenCommand)/, "a listen command typed by hand");
+  for (const file of ["core.js", "store.js", "rooms-store.js", "tools.js", "handlers.js"]) {
+    const src = await readFile(new URL(`../src/${file}`, import.meta.url), "utf8");
+    assert.doesNotMatch(src, /[`"]?(npx )?mdshare-mcp listen <room>[`"]?(?!.*listenCommand)/, `${file}: a listen command typed by hand`);
+  }
 });
 
 test("ROOM_NOT_FOUND is unchanged for agents; its reasons are shared with the invite page", async () => {
