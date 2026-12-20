@@ -9,6 +9,8 @@
 // It never runs against the live site: a real room writes a summary row there, and the rule is no
 // test data in production tables. Add a step here with each piece of rooms work.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 
 const BASE = process.env.ROOM_E2E_BASE ?? "http://localhost:3737";
 const host = new URL(BASE).hostname;
@@ -426,6 +428,46 @@ if (namedRoom.data.name === undefined) {
     const gone = await room("manage", asha, { body: { action: "set_name", name: "", human: true } });
     assert.deepEqual(gone.data, { name: null });
     assert.equal("name" in ((await room("status", ravi)).data.room ?? {}), false);
+  });
+}
+await room("manage", asha, { body: { action: "close_room" } });
+
+// ----- MP3 files (the `audio` switch; local and staging have it on)
+
+const audioRoom = await call("/api/rooms", { body: { members: ["Asha", "Ravi"], message_ttl_hours: 1 } });
+assert.equal(audioRoom.status, 201, JSON.stringify(audioRoom.data));
+id = audioRoom.data.room_id;
+[asha, ravi] = audioRoom.data.members.map((m) => keyOf(m.url));
+// LAME, 0.5 s of a tone: an ID3v2.3 tag of 465 bytes (with cover art), 4842 bytes of frames, an ID3v1 tag
+const mp3 = new Uint8Array(readFileSync(new URL("../lib/test-fixtures/audio/tone-44k-stereo-vbr-id3v23-cover-id3v1.mp3", import.meta.url)));
+const upload = (bytes, name) => fetch(`${BASE}/api/rooms/${id}/upload?key=${asha}`, { method: "POST", headers: { "x-file-name": encodeURIComponent(name) }, body: bytes });
+const firstTry = await upload(mp3, "jingle.mp3");
+if (firstTry.status === 415) {
+  assert.match((await firstTry.json()).error, /^This file isn't text, and only these can be sent: images .*Markdown\)\.$/, "off, refused as before");
+  console.log("skipped: the audio switch is off on this server (set ROOM_FEATURES)");
+} else {
+  await step("an MP3: its tags removed before it's stored; the other member saves exactly its frames, as an attachment", async () => {
+    assert.equal(firstTry.status, 201, await firstTry.clone().text());
+    const up = await firstTry.json();
+    assert.deepEqual([up.name, up.mime, up.size, up.tags_removed, up.location_removed], ["jingle.mp3", "audio/mpeg", 4842, true, false]);
+    const sent = await room("send", asha, { body: { text: "the jingle", file_id: up.file_id, human: true } });
+    assert.equal(sent.status, 201, JSON.stringify(sent.data));
+    const got = await room("receive", ravi);
+    assert.equal(got.data.messages[0].file.mime, "audio/mpeg");
+    const file = await fetch(`${BASE}/api/rooms/${id}/file?key=${ravi}&file=${up.file_id}`);
+    assert.equal(file.status, 200);
+    assert.deepEqual([file.headers.get("content-type"), file.headers.get("content-disposition"), file.headers.get("x-content-type-options")], ["audio/mpeg", "attachment; filename*=UTF-8''jingle.mp3", "nosniff"]);
+    const saved = new Uint8Array(await file.arrayBuffer());
+    // the frames alone, as an independent reading of the file's tags gives them (bytes 465 to 5307)
+    assert.equal(createHash("sha256").update(saved).digest("hex"), "63cd3defea2921479639dfc3be7def05b12924de2e039ff394502a0224abe4d9");
+  });
+
+  await step("an MP3 with data that is not audio after its frames is refused, and so is an MP3 under another name", async () => {
+    const zip = await upload(new Uint8Array([...mp3.subarray(465, 5307), ...new TextEncoder().encode("PK\u0005\u0006 the end of a zip")]), "jingle.mp3");
+    assert.deepEqual([zip.status, (await zip.json()).error], [415, "jingle.mp3 has data that is not audio. Export it again as MP3 and send that."]);
+    const named = await upload(mp3, "jingle.txt");
+    assert.equal(named.status, 415);
+    assert.match((await named.json()).error, /and MP3 audio\.$/);
   });
 }
 await room("manage", asha, { body: { action: "close_room" } });

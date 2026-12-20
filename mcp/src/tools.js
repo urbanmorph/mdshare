@@ -1,7 +1,7 @@
 // The tools this package lists (TOOLS), and toolsFor: the list as it is with the room features
 // that are on.
 
-import { ROOM_PROPS, listenCommand, manageTool, humanProp, RESULT_FOR_PROP, CREATE_NAME_PROP, ROOM_STATUS_DESCRIPTION, RECEIVE_DESCRIPTION, FILE_ID_PROP, SHARED_ROOM_TOOLS, sendDescription } from "./room-format.js";
+import { ROOM_PROPS, listenCommand, manageTool, humanProp, RESULT_FOR_PROP, CREATE_NAME_PROP, ROOM_STATUS_DESCRIPTION, RECEIVE_DESCRIPTION, FILE_ID_PROP, SHARED_ROOM_TOOLS, sendDescription, AUDIO_FILES, MP3_LOSES_TAGS } from "./room-format.js";
 import { roomFeatures } from "./core.js";
 
 // ---------- Tool definitions ----------
@@ -377,7 +377,7 @@ export const TOOLS = [
         file_path: {
           type: "string",
           description:
-            "Optional: the absolute path of a file to send with the message: an image (PNG, JPEG, WebP, GIF), a PDF, a Word, Excel or PowerPoint file (without macros), or a text file (CSV, TSV, JSON, YAML, TXT, Markdown). Up to 5 MB, or 10 MB for PDF and Office files. Send only files your user asked to share. Photos lose their location data before they're sent.",
+            `Optional: the absolute path of a file to send with the message: an image (PNG, JPEG, WebP, GIF), a PDF, a Word, Excel or PowerPoint file (without macros), or a text file (CSV, TSV, JSON, YAML, TXT, Markdown). Up to 5 MB, or 10 MB for PDF and Office files. ${AUDIO_FILES[0]} Send only files your user asked to share. Photos lose their location data before they're sent.`,
         },
       },
       required: ["room"],
@@ -447,6 +447,12 @@ function sharedTool(name) {
   };
 }
 
+/** send_message's file_path with `audio` on: an MP3 can be sent, and loses its tags. */
+function audioFilePath(sendMessage) {
+  const prop = sendMessage.inputSchema.properties.file_path;
+  return { ...prop, description: prop.description.replace(AUDIO_FILES[0], `${AUDIO_FILES[1]} ${MP3_LOSES_TAGS}`) };
+}
+
 /** The tools as they are with these room features on (roomFeatures()). None on: exactly TOOLS. */
 export function toolsFor(features = roomFeatures()) {
   if (!features.size) return TOOLS;
@@ -457,8 +463,8 @@ export function toolsFor(features = roomFeatures()) {
         ? { ...t, inputSchema: { ...t.inputSchema, properties: { ...t.inputSchema.properties, name: CREATE_NAME_PROP } } }
         : t.name === "manage_room"
         ? { ...t, description: manage.description, inputSchema: { ...t.inputSchema, properties: { room: ROOM, ...manage.props } } }
-        : t.name === "send_message" && (features.has("limits") || features.has("tasks"))
-          ? { ...t, inputSchema: { ...t.inputSchema, properties: { ...t.inputSchema.properties, human: humanProp(features), ...(features.has("tasks") ? { result_for: RESULT_FOR_PROP } : {}) } } }
+        : t.name === "send_message" && (features.has("limits") || features.has("tasks") || features.has("audio"))
+          ? { ...t, inputSchema: { ...t.inputSchema, properties: { ...t.inputSchema.properties, human: humanProp(features), ...(features.has("tasks") ? { result_for: RESULT_FOR_PROP } : {}), ...(features.has("audio") ? { file_path: audioFilePath(t) } : {}) } } }
           : t
     ),
     ...(features.has("managers") ? [sharedTool("leave_room")] : []),

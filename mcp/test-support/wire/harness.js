@@ -19,6 +19,44 @@ function normalize(text, { home, port, repo }) {
     .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/g, "$TIME");
 }
 
+/** What stands for the server's prose in a transcript (see maskProse). */
+export const PROSE = "<prose>";
+
+/** Replaces every non-empty string under a "description" key, at any depth. */
+function maskDescriptions(v) {
+  if (Array.isArray(v)) return v.map(maskDescriptions);
+  if (!v || typeof v !== "object") return v;
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === "description" && typeof x === "string" && x ? PROSE : maskDescriptions(x)]));
+}
+
+/**
+ * A line with the server's prose replaced: an initialize answer's instructions, and in a tools/list
+ * answer each tool's description and every description inside its inputSchema. The wire cases compare
+ * protocol behaviour; the wording is pinned elsewhere (the freeze, the shared fixtures, the tests of
+ * each sentence). Only a non-empty string is replaced, so a missing text still shows. A line that isn't
+ * such an answer, or isn't JSON, is kept byte for byte.
+ */
+export function maskProse(line) {
+  let m;
+  try {
+    m = JSON.parse(line);
+  } catch {
+    return line;
+  }
+  const r = m?.result;
+  if (!r || typeof r !== "object") return line;
+  if (typeof r.instructions === "string" && r.instructions) return JSON.stringify({ ...m, result: { ...r, instructions: PROSE } });
+  if (Array.isArray(r.tools)) {
+    const tools = r.tools.map((t) => ({
+      ...t,
+      ...(typeof t?.description === "string" && t.description ? { description: PROSE } : {}),
+      ...(t?.inputSchema ? { inputSchema: maskDescriptions(t.inputSchema) } : {}),
+    }));
+    return JSON.stringify({ ...m, result: { ...r, tools } });
+  }
+  return line;
+}
+
 /** A long line as its hash, so the transcript stays small; equal hashes mean equal bytes. */
 function shorten(line) {
   if (line.length <= 4000) return line;
@@ -44,7 +82,7 @@ async function runGroup(group, { repo, standIn, node }) {
       partial = partial.subarray(i + 1);
       lines.push(line);
       // a sync ping's answer only says the server got this far: it is not part of the case
-      if (!/^\{"result":\{\},"jsonrpc":"2\.0","id":"sync-\d+"\}$/.test(line)) events.push(["out", shorten(norm(line))]);
+      if (!/^\{"result":\{\},"jsonrpc":"2\.0","id":"sync-\d+"\}$/.test(line)) events.push(["out", shorten(norm(maskProse(line)))]);
     }
   });
   child.stdout.on("error", () => {});

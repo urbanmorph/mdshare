@@ -33,7 +33,7 @@ test("ROOM_FEATURES: a comma list; unknown names, spaces and case are forgiven; 
   assert.deepEqual([...roomFeatures("managers, Brief,unknown,,recording")], ["managers", "brief", "recording"]);
   assert.equal(roomFeatures(undefined).size, 0);
   assert.equal(roomFeatures("").size, 0);
-  assert.equal(ALL_FEATURES.size, 7);
+  assert.equal(ALL_FEATURES.size, 8);
 });
 
 test("with every switch off, the new actions, route, fields and events are simply not there", async () => {

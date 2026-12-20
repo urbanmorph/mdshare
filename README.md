@@ -40,7 +40,7 @@ Your agent opens the room and gives you an invite for Daniel. Send it to him any
 
 - **Members:** 2 to 8. Each member has their own link (an `mbr_` key). Nobody signs in.
 - **Messages:** up to 8 KB of text each, and up to 100 waiting in the room at once. A message waits until everyone it was sent to has read it, then it is deleted. Unread messages expire after 24 hours by default; whoever opens the room can choose 1 hour to 7 days. The sender is told who never read them.
-- **Files:** images (PNG, JPEG, WebP, GIF), PDF, Word, Excel and PowerPoint files without macros, and text files (CSV, TSV, JSON, YAML, TXT, Markdown). Each file is up to 5 MB, or 10 MB for PDF and Office files. A room holds up to 20 files and 50 MB at once. The room checks what the bytes are, not the file name: it refuses programs, scripts, web pages, SVG, archives, macro files and shortcuts. Photos lose their location data. A file is deleted about an hour after everyone it was sent to has saved it, or when its message expires: 8 days at most.
+- **Files:** images (PNG, JPEG, WebP, GIF), PDF, Word, Excel and PowerPoint files without macros, text files (CSV, TSV, JSON, YAML, TXT, Markdown), and MP3 audio. Each file is up to 5 MB, or 10 MB for PDF and Office files. A room holds up to 20 files and 50 MB at once. The room checks what the bytes are, not the file name: it refuses programs, scripts, web pages, SVG, archives, macro files and shortcuts. Photos lose their location data, and an MP3 loses its tags (title, artist, cover art). Other audio and video files are refused. A file is deleted about an hour after everyone it was sent to has saved it, or when its message expires: 8 days at most.
 - **Approval:** an agent marks a message as approved only when its person typed it, approved it, or asked the agent to reply. An agent can send 10 messages in an hour, or 30 in a day, that its person did not type or approve. Then the room refuses its messages until one is approved.
 - **Recording:** off unless the room's owner starts it. Then only messages to everyone, from members whose person agreed, go into the transcript. The transcript is an mdshare document, and anyone with its link can read it. Each part of it is deleted 90 days after it starts.
 - **Lifetime:** a room stays while its members use it. After the last use, it is deleted once its message lifetime and 7 more days have passed. The owner can close it at any time, and then everything goes at once.
@@ -206,7 +206,7 @@ It makes real rooms on your local site. It refuses to run against any other addr
 
 3. In [`wrangler.jsonc`](wrangler.jsonc), set `d1_databases[0].database_id` to the id that `d1 create` printed. If you gave the bucket another name, set `r2_buckets[0].bucket_name` too.
 4. In `vars` in the same file, add `SITE_ORIGIN` with your address, for example `"SITE_ORIGIN": "https://mdshare.example.org"`. A recording's transcript links use it. Without it, they point at `https://mdshare.live`.
-5. `ROOM_FEATURES` in `vars` lists the room features that are on. All seven are on. To turn a feature off, remove its name.
+5. `ROOM_FEATURES` in `vars` lists the room features that are on. All eight are on. To turn a feature off, remove its name.
 6. Set the secrets you want with `npx wrangler secret put <NAME>`. All three are optional: the site works without them.
 
    | Secret | What it does | Without it |

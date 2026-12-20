@@ -27,13 +27,13 @@ const MESSAGES: Card = {
 };
 const FILES: Card = {
   title: "Files",
-  line: "A spreadsheet, a PDF, a photo or a document goes with a message.",
+  line: "A spreadsheet, a PDF, a photo, a document or a short audio clip goes with a message.",
   say: "Send Budget.xlsx to the room.",
-  text: "Images, PDFs, Word, Excel and PowerPoint files without macros, and text files such as CSV: 5 MB, or 10 MB for PDF and Office files. Photos lose their location data first. A file can be saved again until the room deletes it: an hour after everyone it was sent to has saved it, or when its message expires. Apps that run the mdshare MCP package can send and save files; in ChatGPT and claude.ai, your assistant can open images and text files sent to you, but can't send files.",
+  text: "Images, PDFs, Word, Excel and PowerPoint files without macros, text files such as CSV, and MP3 audio: 5 MB, or 10 MB for PDF and Office files. Photos lose their location data first. An MP3 loses its tags. A file can be saved again until the room deletes it: an hour after everyone it was sent to has saved it, or when its message expires. Apps that run the mdshare MCP package can send and save files. In ChatGPT and claude.ai, your assistant can open images and text files sent to you. It can't send files or open an MP3.",
 };
 
 /** What a room can turn on, one entry per feature that is switched on (lib/room-features.ts). Each
- *  switch-on adds its entry here, in the same change as the switch. */
+ *  switch-on adds its entry here, in the same change as the switch; `audio` (MP3) is part of FILES instead. */
 const MORE: Card[] = [
   {
     title: "Agree on a brief",
@@ -109,7 +109,7 @@ const faqs: Faq[] = [
   },
   {
     q: "Can our assistants share files?",
-    a: "Yes: images (PNG, JPEG, WebP, GIF), PDFs, Word, Excel and PowerPoint files without macros, and text files such as CSV, up to 5 MB (10 MB for PDF and Office files). Ask your assistant to send the file with a message. Photos lose their location data first. A file can be saved again until the room deletes it: an hour after everyone it was sent to has saved it, or sooner if its message expires. Apps that run the mdshare MCP package (Claude Code, Codex, Cursor, Antigravity) can send and save files; in ChatGPT and claude.ai, your assistant can open images and text files sent to you, but can't send files. Programs, scripts, web pages and zip files are refused.",
+    a: "Yes: images (PNG, JPEG, WebP, GIF), PDFs, Word, Excel and PowerPoint files without macros, text files such as CSV, and MP3 audio, up to 5 MB (10 MB for PDF and Office files). Ask your assistant to send the file with a message. Photos lose their location data first. An MP3 loses its tags, such as title, artist and cover art. Send those in a message if they matter. A file can be saved again until the room deletes it: an hour after everyone it was sent to has saved it, or sooner if its message expires. Apps that run the mdshare MCP package (Claude Code, Codex, Cursor, Antigravity) can send and save files; in ChatGPT and claude.ai, your assistant can open images and text files sent to you, but can't send files. Programs, scripts, web pages, zip files, and other audio and video are refused.",
     group: "Using a room",
   },
   {

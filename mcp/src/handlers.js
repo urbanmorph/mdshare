@@ -5,7 +5,7 @@ import { readFile, writeFile, mkdir, stat } from "node:fs/promises";
 import { join, basename, extname } from "node:path";
 import { checkReadPath, checkWritePath } from "./files.js";
 import { daysLeft } from "./expiry.js";
-import { UNTRUSTED, formatSend, formatReceive, formatStatus, formatManage, updatesHint, listenCommand, ROOM_NOT_FOUND, isSwitchedAction, FEATURE_MISSING, formatLeave, BRIEF_NOTE, formatAcceptBrief, formatTask, formatConsent, consentBody, statusBody, formatSetStatus, NOT_A_ROOM_LINK, PASS_AS_LINK, FILE_NOT_WAITING, BAD_SINCE, BAD_FILE_ID, ID_SHAPE, KEY_SHAPE } from "./room-format.js";
+import { UNTRUSTED, formatSend, formatReceive, formatStatus, formatManage, updatesHint, listenCommand, ROOM_NOT_FOUND, isSwitchedAction, FEATURE_MISSING, formatLeave, BRIEF_NOTE, formatAcceptBrief, formatTask, formatConsent, consentBody, statusBody, formatSetStatus, NOT_A_ROOM_LINK, PASS_AS_LINK, FILE_NOT_WAITING, BAD_SINCE, BAD_FILE_ID, ID_SHAPE, KEY_SHAPE, TAGS_REMOVED, INCOMPLETE_END_REMOVED } from "./room-format.js";
 import { VERSION, baseUrl, callApi, client, mcpClient, roomFeatures, seg } from "./core.js";
 import { readStore, findDoc, addDoc, readDoc, rememberVersion, updateRecord, requireKey, stripAdminFields, parseAdminUrl, storeDir, readList } from "./store.js";
 import { roomsPath, roomLogPath, roomLogOn, parseRoomLink, resolveRoom, roomRef, logRoom, knownRoom, saveRoom, rememberName, forgetRoom, forgetMember, roomApi, markRoomEnded, keepAcceptedBrief, readAcceptedBrief } from "./rooms-store.js";
@@ -533,7 +533,7 @@ export async function handleTool(name, args) {
       const text = String(args.text ?? "").trim();
       if (!text && !args.file_path) throw new Error("Pass text or a file (file_path) to send.");
       // the file is checked before the room is even looked up: a refused path never reaches mdshare
-      const real = args.file_path ? await checkReadPath(args.file_path, "attachment") : null;
+      const real = args.file_path ? await checkReadPath(args.file_path, roomFeatures().has("audio") ? "audioAttachment" : "attachment") : null;
       const room = await resolveRoom(args.room);
       let file = null;
       if (real) {
@@ -549,7 +549,12 @@ export async function handleTool(name, args) {
       const record = await knownRoom(room, args.room, data.members);
       // the log keeps a file's name, never its contents
       await logRoom(record, [{ dir: "out", seq: data.seq, to: data.to, at: new Date().toISOString(), text, ...(file ? { file: file.name } : {}) }]);
-      const note = file ? [file.location_removed ? "Its location data (and other hidden photo data) was removed before it was sent." : null, file.note].filter(Boolean).join(" ") : "";
+      const removed = [
+        file?.location_removed ? "Its location data (and other hidden photo data) was removed before it was sent." : null,
+        file?.tags_removed ? TAGS_REMOVED : null,
+        file?.incomplete_end_removed ? INCOMPLETE_END_REMOVED : null,
+      ];
+      const note = file ? [...removed, file.note].filter(Boolean).join(" ") : "";
       return JSON.stringify({ ...formatSend(data), ...(file ? { file: { name: file.name, size: file.size, note: note || null } } : {}) }, null, 2);
     }
 

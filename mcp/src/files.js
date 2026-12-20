@@ -7,11 +7,14 @@
 import { realpath, stat, lstat } from "node:fs/promises";
 import { basename, dirname, extname, resolve, sep } from "node:path";
 
+// a file sent in an agent room: what a room accepts (the server checks the bytes too, lib/room-files.ts)
+const ATTACHMENT = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf", ".docx", ".xlsx", ".pptx", ".csv", ".tsv", ".json", ".yaml", ".yml", ".txt", ".md", ".markdown"];
 const TYPES = {
   document: [".md", ".markdown", ".mdx", ".txt", ".csv", ".tsv"],
   operations: [".json"],
-  // a file sent in an agent room: what a room accepts (the server checks the bytes too, lib/room-files.ts)
-  attachment: [".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf", ".docx", ".xlsx", ".pptx", ".csv", ".tsv", ".json", ".yaml", ".yml", ".txt", ".md", ".markdown"],
+  attachment: ATTACHMENT,
+  // with the `audio` room feature on (handlers.js send_message), an MP3 too
+  audioAttachment: [...ATTACHMENT, ".mp3"],
 };
 const WRITE_TYPES = [".md", ".markdown", ".mdx", ".txt"];
 // Folders that hold keys and credentials, wherever they are. Other dot folders (~/.claude/plans,
@@ -35,8 +38,9 @@ function refusal(path, types) {
 }
 
 /**
- * The real path of a file the tool may read, or an error. `kind`: "document" (markdown and text) or
- * "operations" (a JSON file of patch operations). Symlinks are followed first, so a harmless-looking
+ * The real path of a file the tool may read, or an error. `kind`: "document" (markdown and text),
+ * "operations" (a JSON file of patch operations), "attachment" (a file for a room) or "audioAttachment"
+ * (the same, with MP3). Symlinks are followed first, so a harmless-looking
  * name can't lead to a key.
  */
 export async function checkReadPath(path, kind) {
