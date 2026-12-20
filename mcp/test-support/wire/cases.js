@@ -1,6 +1,11 @@
 // The wire cases: what an MCP client can send the stdio server, byte for byte. Each group runs in one
 // process; a mark names the case that follows it, and `sync` (a ping) waits until the server has
 // answered everything before it, so a case's replies (or its silence) land under its own mark.
+//
+// Timing is part of a transcript: the order answers arrive in, and what lands before a sync. So no two
+// answers in a case are due less than 250 ms apart, a cancel goes 50 ms after a request due at 500 ms,
+// and a case waits until 250 ms past the last answer due. A busy machine delays timers by tens of ms;
+// with 80 ms between two answers, they once arrived swapped.
 
 const LINK = `https://agents.mdshare.live/r/Rm3_dE-9xZ?key=mbr_${"m".repeat(32)}`;
 const rpc = (id, method, params) => ({ jsonrpc: "2.0", id, method, ...(params !== undefined ? { params } : {}) });
@@ -96,7 +101,7 @@ export const GROUPS = [
       ...c("id true", { msg: rpc(true, "ping") }),
       ...c("missing id with a request's method", { msg: note("ping") }),
       ...c("missing id with tools/call", { msg: note("tools/call", { name: "list_my_documents", arguments: {} }) }),
-      ...c("two requests with the same id", { msg: slow(7, 200, "a") }, { msg: slow(7, 100, "b") }, { lines: 2 }),
+      ...c("two requests with the same id", { msg: slow(7, 500, "a") }, { msg: slow(7, 250, "b") }, { lines: 2 }),
       ...c("unicode in a string id", { msg: rpc("é😀", "ping") }),
     ],
   },
@@ -136,17 +141,17 @@ export const GROUPS = [
     name: "cancel",
     steps: [
       ...START,
-      ...c("cancel a running request", { msg: slow(1, 400) }, { wait: 50 }, { msg: note("notifications/cancelled", { requestId: 1, reason: "user" }) }, { wait: 600 }),
+      ...c("cancel a running request", { msg: slow(1, 500) }, { wait: 50 }, { msg: note("notifications/cancelled", { requestId: 1, reason: "user" }) }, { wait: 700 }),
       ...c("cancel a finished request", { msg: rpc(2, "ping") }, { lines: 1 }, { msg: note("notifications/cancelled", { requestId: 2 }) }),
-      ...c("cancel a running request with a string id", { msg: slow("s", 300) }, { wait: 50 }, { msg: note("notifications/cancelled", { requestId: "s" }) }, { wait: 450 }),
-      ...c("cancel a running request with id 0", { msg: slow(0, 300) }, { wait: 50 }, { msg: note("notifications/cancelled", { requestId: 0 }) }, { wait: 450 }),
-      ...c("cancel with the other id type", { msg: slow(3, 300) }, { wait: 50 }, { msg: note("notifications/cancelled", { requestId: "3" }) }, { wait: 450 }),
-      ...c("cancel without params", { msg: slow(4, 200) }, { wait: 50 }, { msg: note("notifications/cancelled") }, { wait: 350 }),
-      ...c("cancel without requestId", { msg: slow(5, 200) }, { wait: 50 }, { msg: note("notifications/cancelled", {}) }, { wait: 350 }),
-      ...c("cancel a request whose id is used twice", { msg: slow(6, 300, "a") }, { msg: slow(6, 200, "b") }, { wait: 50 }, { msg: note("notifications/cancelled", { requestId: 6 }) }, { wait: 450 }),
+      ...c("cancel a running request with a string id", { msg: slow("s", 500) }, { wait: 50 }, { msg: note("notifications/cancelled", { requestId: "s" }) }, { wait: 700 }),
+      ...c("cancel a running request with id 0", { msg: slow(0, 500) }, { wait: 50 }, { msg: note("notifications/cancelled", { requestId: 0 }) }, { wait: 700 }),
+      ...c("cancel with the other id type", { msg: slow(3, 500) }, { wait: 50 }, { msg: note("notifications/cancelled", { requestId: "3" }) }, { wait: 700 }),
+      ...c("cancel without params", { msg: slow(4, 500) }, { wait: 50 }, { msg: note("notifications/cancelled") }, { wait: 700 }),
+      ...c("cancel without requestId", { msg: slow(5, 500) }, { wait: 50 }, { msg: note("notifications/cancelled", {}) }, { wait: 700 }),
+      ...c("cancel a request whose id is used twice", { msg: slow(6, 750, "a") }, { msg: slow(6, 500, "b") }, { wait: 50 }, { msg: note("notifications/cancelled", { requestId: 6 }) }, { wait: 950 }),
       ...c("cancel an unknown request", { msg: note("notifications/cancelled", { requestId: 99 }) }),
-      ...c("cancel sent as a request", { msg: slow(8, 300) }, { wait: 50 }, { msg: rpc(9, "notifications/cancelled", { requestId: 8 }) }, { wait: 450 }),
-      ...c("cancel a request that throws", { msg: call(10, "read_document", { document_id: "fail-300", key: "k" }) }, { wait: 50 }, { msg: note("notifications/cancelled", { requestId: 10 }) }, { wait: 450 }),
+      ...c("cancel sent as a request", { msg: slow(8, 500) }, { wait: 50 }, { msg: rpc(9, "notifications/cancelled", { requestId: 8 }) }, { wait: 700 }),
+      ...c("cancel a request that throws", { msg: call(10, "read_document", { document_id: "fail-500", key: "k" }) }, { wait: 50 }, { msg: note("notifications/cancelled", { requestId: 10 }) }, { wait: 700 }),
     ],
   },
   {
@@ -199,7 +204,7 @@ export const GROUPS = [
       ...START,
       { mark: "read_document of 10 MB, with a ping behind it and the reader paused" },
       { msg: call(1, "read_document", { document_id: `big-${10 * 1024 * 1024}`, key: "k" }) },
-      { wait: 150 },
+      { wait: 400 },
       { msg: rpc(2, "ping") },
       { pauseStdout: 500 },
       { lines: 2, timeout: 5000 },
@@ -211,8 +216,8 @@ export const GROUPS = [
     steps: [
       ...START,
       { mark: "ten tools/call at once, different delays" },
-      { send: [720, 80, 400, 1040, 240, 880, 560, 1200, 160, 480].map((ms, i) => line(slow(i + 1, ms))).join("") },
-      { lines: 10, timeout: 4000 },
+      { send: [1750, 250, 1000, 2250, 750, 2000, 1500, 2500, 500, 1250].map((ms, i) => line(slow(i + 1, ms))).join("") },
+      { lines: 10, timeout: 6000 },
       { sync: true },
       { mark: "a fast request behind a slow one" },
       { send: line(slow(20, 300)) + line(rpc(21, "ping")) + line(call(22, "list_my_documents", {})) + line(rpc(23, "foo")) },
