@@ -9,7 +9,8 @@ import { apiUrl } from "../../lib/api-url";
 import { PermissionBadge } from "../../components/ui/badge";
 import { responseError } from "../../lib/response-error";
 import { useCopy } from "../../lib/use-copy";
-import { compactCount } from "../../lib/compact-count";
+import { docFigures, type DocFigure } from "../../lib/doc-figures";
+import { FACT_COMPACT_FIGURE, FACT_COMPACT_ITEM, FACT_COMPACT_LABEL, FACT_COMPACT_STRIP } from "../../lib/text-styles";
 import { prepareTurnstile, turnstileToken } from "../../lib/turnstile-client";
 import { TURNSTILE_HEADER } from "../../lib/turnstile-header";
 import { makeViewLink } from "../../components/ui/link-api";
@@ -97,14 +98,14 @@ export default function Home({ showStats = true }: { showStats?: boolean }) {
   // browser and shows only after the page starts, so the server never renders it.
   const [now] = useState(Date.now);
   const [showAllRecent, setShowAllRecent] = useState(false);
-  const [stats, setStats] = useState<{ documents_created: number; documents_shared: number; comments_posted: number; collaborators: number } | null>(null);
+  const [figures, setFigures] = useState<DocFigure[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!showStats) return;
     fetch("/api/stats")
-      .then(r => r.ok ? r.json() as Promise<{ documents_created: number; documents_shared: number; comments_posted: number; collaborators: number }> : null)
-      .then(data => { if (data) setStats(data); })
+      .then(r => r.ok ? r.json() : null)
+      .then(data => { if (data && typeof data === "object") setFigures(docFigures(data)); })
       .catch(() => {});
   }, [showStats]);
 
@@ -367,18 +368,12 @@ export default function Home({ showStats = true }: { showStats?: boolean }) {
         <RecentSync hasDocs={recentDocs.length > 0} />
       </div>
 
-      {stats && (stats.documents_created >= 10 || stats.comments_posted >= 10 || stats.collaborators >= 10) && (
-        <p className="text-center text-sm text-muted tracking-wide">
-          {stats.documents_created >= 10 && (
-            <><span className="text-fg-soft font-semibold">{compactCount(stats.documents_created)}</span> documents</>
-          )}
-          {stats.comments_posted >= 10 && (
-            <>{stats.documents_created >= 10 && <span className="text-ghost mx-1" aria-hidden="true">&middot;</span>}<span className="text-fg-soft font-semibold">{compactCount(stats.comments_posted)}</span> comments</>
-          )}
-          {stats.collaborators >= 10 && (
-            <>{(stats.documents_created >= 10 || stats.comments_posted >= 10) && <span className="text-ghost mx-1" aria-hidden="true">&middot;</span>}<span className="text-fg-soft font-semibold">{compactCount(stats.collaborators)}</span> collaborators</>
-          )}
-        </p>
+      {figures.length > 0 && (
+        <ul aria-label="mdshare documents in numbers" className={FACT_COMPACT_STRIP}>
+          {figures.map((f) => (
+            <li key={f.label} className={FACT_COMPACT_ITEM}><span className={FACT_COMPACT_FIGURE}>{f.figure}</span><span className={FACT_COMPACT_LABEL}>{f.label}</span></li>
+          ))}
+        </ul>
       )}
     </div>
   );
