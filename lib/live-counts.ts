@@ -3,6 +3,7 @@
 //   <span data-doc-count>4K+</span>          documents made (documents_created)
 //   <span data-comment-count>500+</span>     comments posted (comments_posted)
 //   <span data-message-count>200+</span>     room messages sent (rooms.messages.sent)
+//   <span data-file-count>30+</span>         files sent in rooms (rooms.files.sent)
 //   <li data-rooms-opened hidden> ... <span data-n="rooms">     rooms opened, shown from the baseline (lib/room-proof.ts)
 //   <p data-room-proof hidden> ... <strong data-n="conversations"> ... <strong data-n="replies">
 //     conversations between assistants, shown from the baseline
@@ -12,13 +13,20 @@ import { roomProof, roomsOpened } from "./room-proof.ts";
 type Stats = {
   documents_created?: unknown;
   comments_posted?: unknown;
-  rooms?: { created?: unknown; conversations?: unknown; replies?: unknown; messages?: { sent?: unknown } | null } | null;
+  rooms?: {
+    created?: unknown;
+    conversations?: unknown;
+    replies?: unknown;
+    messages?: { sent?: unknown } | null;
+    files?: { sent?: unknown } | null;
+  } | null;
 };
 
 const COUNTS: [string, (s: Stats) => unknown][] = [
   ["data-doc-count", (s) => s.documents_created],
   ["data-comment-count", (s) => s.comments_posted],
   ["data-message-count", (s) => s.rooms?.messages?.sent],
+  ["data-file-count", (s) => s.rooms?.files?.sent],
 ];
 const MARKS = [...COUNTS.map(([attr]) => `[${attr}]`), "[data-rooms-opened]", "[data-room-proof]"].join(", ");
 

@@ -182,10 +182,11 @@ test("agent rooms page: the conversation count stays hidden until the stats say 
   assert.match(read("src/components/LiveCounts.astro"), /fetch\("\/api\/stats"\)/);
 });
 
-test("home stats bar formats counts with the shared helper", () => {
+test("the /new row of figures formats counts with the shared helper", () => {
   const home = read("src/components/Home.tsx");
   assert.doesNotMatch(home, /notation: "compact"/);
-  assert.match(home, /compactCount\(/);
+  assert.match(home, /docFigures\(/);
+  assert.match(read("lib/doc-figures.ts"), /compactCount\(n\)/);
 });
 
 // Each rule of a stylesheet with the at-rules around it, comments removed.

@@ -236,22 +236,35 @@ test("the counts are the live ones, as a strip of figures on the home page: real
 
 // The live figures on 20 December 2026 (https://mdshare.live/api/stats). A fallback shows until the count
 // arrives, and when the API fails: it must never claim more than the site has done.
-const SEEN = { "data-doc-count": 4248, "data-comment-count": 581, "data-message-count": 228 };
+const SEEN = { "data-doc-count": 4248, "data-comment-count": 581, "data-message-count": 228, "data-file-count": 36 };
 
-test("each fallback in the strip is at or below the live count it stands for", async () => {
+test("each fallback in both strips is at or below the live count it stands for", async () => {
   const { fallbackFloor } = await import("../../lib/live-counts.ts");
-  for (const [attr, seen] of Object.entries(SEEN)) {
-    const fallback = INDEX.match(new RegExp(`<span ${attr} class=\\{FACT_FIGURE\\}>([^<]+)</span>`))?.[1];
-    assert.ok(fallback, attr);
-    assert.ok(fallbackFloor(fallback) > 0 && fallbackFloor(fallback) <= seen, `${attr}: ${fallback} is above ${seen}`);
+  const pages: [string, string, (keyof typeof SEEN)[]][] = [
+    ["home", INDEX, ["data-doc-count", "data-comment-count", "data-message-count"]],
+    ["rooms", read("src/pages/agent-rooms.astro"), ["data-message-count", "data-file-count"]],
+  ];
+  for (const [name, src, attrs] of pages) {
+    for (const attr of attrs) {
+      const fallback = src.match(new RegExp(`<span ${attr} class=\\{FACT_FIGURE\\}>([^<]+)</span>`))?.[1];
+      assert.ok(fallback, `${name}: ${attr}`);
+      assert.ok(fallbackFloor(fallback) > 0 && fallbackFloor(fallback) <= SEEN[attr], `${name}: ${attr}: ${fallback} is above ${SEEN[attr]}`);
+    }
   }
 });
 
-test("under the strip, the apps by name: the ones really used in a room, not a count", () => {
+test("under the strip, the apps by name: the ones really used in a room, not a count, from one place on both pages", () => {
   const strip = INDEX.slice(INDEX.indexOf('aria-label="mdshare in numbers"'), INDEX.indexOf('<section id="setup"'));
   const line = "Already used with Claude, Claude Code, OpenAI Codex, Google Antigravity and Devin CLI.";
-  assert.match(strip, new RegExp(`</ul>\\s*<p class="m-0 [^"]*type-body text-muted">${line.replace(/\./g, "\\.")}</p>`));
-  assert.equal(INDEX.split(line).length, 2, "once");
+  const used = read("src/components/UsedWith.astro");
+  assert.match(used, new RegExp(`<p class="m-0 [^"]*type-body text-muted">${line.replace(/\./g, "\\.")}</p>`));
+  assert.equal(used.split(line).length, 2, "once");
+  for (const [file, src] of [["src/pages/index.astro", INDEX], ["src/pages/agent-rooms.astro", read("src/pages/agent-rooms.astro")]]) {
+    assert.match(src, /import UsedWith from "..\/components\/UsedWith\.astro";/, file);
+    assert.equal(src.match(/<UsedWith \/>/g)?.length, 1, file);
+    assert.doesNotMatch(src, /Already used with/, `${file}: the sentence comes from the component`);
+  }
+  assert.match(strip, /<\/ul>\s*<UsedWith \/>\s*<\/section>/, "under the figures, inside the band");
   assert.match(INDEX, /Works with Claude, ChatGPT, Codex, Antigravity and others\./, "the steps' sentence stays");
 });
 
@@ -272,14 +285,38 @@ test("the two promises sit in the hero, right under the buttons, on both pages",
   }
 });
 
-test("the counts left the home page's sentences; /new keeps its stats line under the paste box", () => {
+test("the counts left the home page's sentences; /new shows its own row of figures under the paste box", () => {
   assert.doesNotMatch(INDEX, /documents have been made this way/);
   assert.doesNotMatch(INDEX, /data-room-proof/, "the home strip counts rooms opened; the rooms page keeps the conversations sentence");
   assert.match(INDEX, /<Home client:visible showStats=\{false\} \/>/);
   assert.match(read("src/pages/new.astro"), /<Home client:load \/>/, "on by default");
   assert.match(HOME, /export default function Home\(\{ showStats = true \}: \{ showStats\?: boolean \}\)/);
-  assert.match(HOME, /if \(!showStats\) return;\s*fetch\("\/api\/stats"\)/, "no request for a line that won't show");
+  assert.match(HOME, /if \(!showStats\) return;\s*fetch\("\/api\/stats"\)/, "no request for a row that won't show");
   assert.match(read("src/pages/agent-rooms.astro"), /<p data-room-proof hidden/, "the rooms page keeps its sentence");
+});
+
+// The owner, 20 Dec: the documents page shows the documents half of the home strip, in the same pattern,
+// smaller, so it does not compete with the paste box.
+test("/new: four figures in the home strip's pattern, compact, from one style; the dotted line is gone", () => {
+  assert.match(HOME, /import \{ docFigures, type DocFigure \} from "..\/..\/lib\/doc-figures";/);
+  assert.match(HOME, /import \{ FACT_COMPACT_FIGURE, FACT_COMPACT_ITEM, FACT_COMPACT_LABEL, FACT_COMPACT_STRIP \} from "..\/..\/lib\/text-styles";/);
+  const at = HOME.indexOf("{figures.length > 0 && (");
+  assert.ok(at > 0, "the row shows only when a figure has loaded");
+  const row = HOME.slice(at, HOME.indexOf("</ul>", at));
+  assert.match(row, /<ul aria-label="mdshare documents in numbers" className=\{FACT_COMPACT_STRIP\}>/);
+  assert.match(row, /<li key=\{f\.label\} className=\{FACT_COMPACT_ITEM\}><span className=\{FACT_COMPACT_FIGURE\}>\{f\.figure\}<\/span><span className=\{FACT_COMPACT_LABEL\}>\{f\.label\}<\/span><\/li>/);
+  assert.match(HOME, /const \[figures, setFigures\] = useState<DocFigure\[\]>\(\[\]\);/, "nothing until the numbers load");
+  assert.match(HOME, /setFigures\(docFigures\(data\)\)/, "the 10-or-more rule (lib/doc-figures.ts)");
+  // the old line, and copied class strings
+  assert.doesNotMatch(HOME, /&middot;|text-ghost mx-1|tracking-wide/);
+  assert.doesNotMatch(HOME, /font-mono text-\[\d+px\]/, "the look lives in lib/text-styles.ts");
+  // the compact style is the strip's, smaller
+  const styles = read("lib/text-styles.ts");
+  const style = (name: string) => styles.match(new RegExp(`export const ${name} = "([^"]+)"`))?.[1] ?? "";
+  assert.match(style("FACT_COMPACT_STRIP"), /\bflex\b.*\bflex-wrap\b/);
+  assert.match(style("FACT_COMPACT_ITEM"), /\bflex-\[1_1_\d+px\] flex-col\b/, "FACT_ITEM's even share of the row");
+  assert.match(style("FACT_COMPACT_FIGURE"), /^font-mono text-\[\d+px\] font-semibold leading-none tracking-\[-0\.03em\] text-accent$/, "FACT_FIGURE, smaller");
+  assert.match(style("FACT_COMPACT_LABEL"), /^text-sm leading-snug text-fg$/, "FACT_LABEL, smaller");
 });
 
 // Sathya, 19 Dec: "the mdshare room is like the branding". The words also tell the assistant which tool to use.

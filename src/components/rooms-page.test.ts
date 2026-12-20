@@ -50,12 +50,44 @@ test("the hero: one h1, the lead that keeps the old claims, the live count, and 
   assert.match(PAGE, /<Photo name="daniel-workshop"[^>]*eager/);
 });
 
-test("the facts, as figures: 2-8 people, 24 h, 5 MB and 10 MB; the promises are in the hero, not dressed as a 0", () => {
-  const strip = PAGE.slice(PAGE.indexOf("const FACTS"), PAGE.indexOf("];", PAGE.indexOf("const FACTS")));
-  assert.match(PAGE, /aria-label="A room in numbers"[\s\S]*\{FACTS\.map\(/);
-  for (const f of ['"2-8"', '"24 h"', '"5 MB"', "10 MB for a PDF or an Office file", "1 hour to 7 days"]) assert.ok(strip.includes(f), f);
-  assert.equal(strip.match(/\{ n: "/g)?.length, 3);
-  assert.doesNotMatch(strip, /n: "0"|messages kept|accounts/);
+// The owner, 20 Dec: every row of figures counts real use, in the same short words and look as the home
+// page's. The rooms page shows the rooms half; a room's limits are facts about a room, so they are a sentence.
+const BAND = PAGE.slice(PAGE.indexOf('aria-label="A room in numbers"'), PAGE.indexOf('<section id="rooms"'));
+
+test("the strip counts use, as the home page's does: messages passed, files sent, and rooms opened from 20", () => {
+  assert.ok(BAND.length > 0, "the band, between the hero and What a room carries");
+  const items = [...BAND.matchAll(/<li\b[\s\S]*?<\/li>/g)].map((m) => m[0]);
+  assert.equal(items.length, 3);
+  // the same live figures and fallbacks as the home page (lib/live-counts.ts)
+  assert.match(items[0], /<li class=\{FACT_ITEM\}><span data-message-count class=\{FACT_FIGURE\}>200\+<\/span><span class=\{FACT_LABEL\}>messages passed<\/span><\/li>/);
+  assert.match(items[1], /<li class=\{FACT_ITEM\}><span data-file-count class=\{FACT_FIGURE\}>30\+<\/span><span class=\{FACT_LABEL\}>files sent<\/span><\/li>/);
+  assert.match(items[2], /<li data-rooms-opened hidden class=\{FACT_ITEM\}><span data-n="rooms" class=\{FACT_FIGURE\}><\/span><span class=\{FACT_LABEL\}>rooms opened<\/span><\/li>/, "hidden in the HTML until 20");
+  assert.match(BAND, /<ul class=\{FACT_STRIP\}>/);
+  for (const label of BAND.matchAll(/<span class=\{FACT_LABEL\}>([^<]*)</g)) assert.ok(label[1].split(" ").length <= 2, `a short label: ${label[1]}`);
+  // no limit is dressed as a count any more
+  assert.doesNotMatch(PAGE, /const FACTS\b|FACTS\.map/);
+  assert.doesNotMatch(BAND, /2-8|24 h|MB\b|people|a message waits/);
+});
+
+test("under the strip, inside the band, the apps by name: the sentence the home page shows, from one place", () => {
+  assert.match(PAGE, /import UsedWith from "..\/components\/UsedWith\.astro";/);
+  assert.match(BAND, /<\/ul>\s*<UsedWith \/>\s*<\/section>/);
+  assert.doesNotMatch(PAGE, /Already used with/, "typed once, in the component");
+});
+
+test("the limits leave the strip as one sentence right under the band, built from the room's own constants", async () => {
+  const { ROOM_LIMITS } = await import("../../lib/room-facts.ts");
+  assert.equal(
+    ROOM_LIMITS,
+    "A room holds 2 to 8 people, each with their own assistant. A message waits 24 hours to be read, or from 1 hour to 7 days if the room's opener chooses. A file can be up to 5 MB, or 10 MB for a PDF or an Office file.",
+  );
+  assert.match(PAGE, /import \{ ROOM_LIMITS \} from "..\/..\/lib\/room-facts";/);
+  const after = PAGE.slice(PAGE.indexOf("</section>", PAGE.indexOf('aria-label="A room in numbers"')) + "</section>".length, PAGE.indexOf('<section id="rooms"'));
+  assert.match(after, /^\s*<p class="m-0 [^"]*type-body text-fg">\{ROOM_LIMITS\}<\/p>\s*$/, "directly under the band, in the body style");
+  // every number comes from the code: lib/room.ts ROOM and lib/room-files.ts FILE_LIMITS
+  const facts = read("lib/room-facts.ts");
+  for (const c of ["ROOM.minMembers", "ROOM.maxMembers", "ROOM.ttlDefaultMs", "ROOM.ttlMinMs", "ROOM.ttlMaxMs", "FILE_LIMITS.bytes", "FILE_LIMITS.documentBytes"]) assert.ok(facts.includes(c), c);
+  assert.doesNotMatch(facts, /2 to 8|24 hours|1 hour to|7 days|5 MB|10 MB/, "no number typed into the sentence");
   assert.doesNotMatch(PAGE, /twenty|up to 10 MB/, "a room holds 2 to 8; images and text files are 5 MB");
 });
 
