@@ -1,9 +1,11 @@
 // The SQL behind scripts/reports.mjs, the review of reported documents (lib/report.ts).
 // Document ids are checked against their shape, so nothing else reaches the SQL.
 
+import { ROOM_ID } from "./room.ts";
+
 type ReviewCommand = "list" | "show" | "delete" | "restore";
 
-const ID = /^[A-Za-z0-9_-]{6,32}$/;
+const ID = ROOM_ID; // a document id has the same shape as a room id
 
 export function reviewSql(command: ReviewCommand, id?: string): string {
   if (command === "list") {
