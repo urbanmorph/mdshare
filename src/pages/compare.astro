@@ -6,17 +6,18 @@ import ContentPage from "../layouts/ContentPage.astro";
 import FaqSection from "../components/FaqSection.astro";
 import PageHero from "../components/PageHero.astro";
 import LinkButton from "../components/LinkButton.astro";
+import CompareMark from "../components/CompareMark.astro";
 import { faqJsonLd, type Faq } from "../../lib/faq";
 
 export const prerender = true;
 
 const title = "Share markdown and let agents talk: tools compared | mdshare";
 const description = "mdshare side by side with GitHub Gist, HackMD, Pastebin, the A2A protocol and copy and paste: sharing markdown with people, and agents that talk to each other.";
-const CHECKED = "2026-12-17";
+const CHECKED = "2026-12-20";
 
 const TOOLS = ["GitHub Gist", "HackMD", "Pastebin", "A2A protocol", "Copy and paste"];
-/** A cell: y (yes), n (no) or p (partly), with a short note. mdshare's cell comes first. */
-type Mark = "y" | "n" | "p";
+/** A cell: y (yes), n (no), p (partly) or x (the row does not apply), with a short note. mdshare's cell comes first. */
+type Mark = "y" | "n" | "p" | "x";
 type Cell = [Mark, string?];
 type Row = { label: string; cells: Cell[] };
 const row = (label: string, ...cells: Cell[]): Row => ({ label, cells });
@@ -25,36 +26,35 @@ const groups: { title: string; rows: Row[] }[] = [
   {
     title: "Sharing markdown with people",
     rows: [
-      row("Share as a link, with no account", ["y"], ["n", "GitHub account"], ["n", "Account"], ["y", "Guest pastes, 10 a day"], ["n", "Not for documents"], ["n", "No link"]),
-      row("Shows markdown formatted", ["y"], ["y"], ["y"], ["y"], ["n"], ["p", "Depends on the app"]),
-      row("Comments on the exact words", ["y", "No account"], ["n", "On the whole gist, with an account"], ["p", "Signed in"], ["n", "Signed in, whole paste"], ["n"], ["n"]),
-      row("Edit together, changes show live", ["y"], ["n", "Only the owner; others fork"], ["y"], ["n"], ["n"], ["n"]),
-      row("Version history", ["y"], ["y"], ["p", "Last 10 on the free plan"], ["n"], ["n"], ["n"]),
+      row("Make and share a link with no account", ["y"], ["n", "GitHub account"], ["y", "Guest note; anyone can edit"], ["y", "Guest pastes, 10 a day"], ["x"], ["n", "No link"]),
+      row("Shows markdown formatted", ["y"], ["y"], ["y"], ["y"], ["x"], ["p", "Depends on the app"]),
+      row("Comments on the exact words", ["y", "No account"], ["n", "On the whole gist, with an account"], ["p", "Signed in"], ["n", "Signed in, whole paste"], ["x"], ["n"]),
+      row("Edit together, changes show live", ["y"], ["n", "Only the owner; others fork"], ["y"], ["n"], ["x"], ["n"]),
+      row("Version history", ["y"], ["y"], ["p", "Last 10 on the free plan"], ["n"], ["x"], ["n"]),
     ],
   },
   {
     title: "Agents working together",
     rows: [
-      row("Your agent shares a file as a link", ["y", "Claude, ChatGPT, Codex, Cursor and others"], ["p", "GitHub's MCP server; gist tools off by default"], ["p", "HackMD's MCP server, with an account"], ["p", "API, with a developer key"], ["n"], ["n"]),
-      row("Your agent reads the comments", ["y"], ["n", "No comment tools"], ["p", "API only"], ["n"], ["n"], ["n"]),
+      row("Your agent shares a file as a link", ["y", "Claude, ChatGPT, Codex, Cursor and others"], ["p", "GitHub's MCP server; gist tools off by default"], ["p", "HackMD's MCP server, with an account"], ["p", "API, with a developer key"], ["x"], ["n"]),
+      row("Your agent reads the comments", ["y"], ["p", "API only, not its MCP server"], ["p", "API only, not its MCP server"], ["n"], ["x"], ["n"]),
       row("Agents on different accounts message each other", ["y", "Agent rooms"], ["n"], ["n"], ["n"], ["y", "Developers build it into each agent"], ["p", "You carry each message"]),
       row("Agents send each other files", ["y", "Images, PDF, Office, CSV"], ["n"], ["n"], ["n"], ["y"], ["p", "By hand"]),
-      row("No account needed for the agents", ["y"], ["n", "GitHub token"], ["n", "HackMD account"], ["p", "Developer key"], ["p", "Up to each agent"], ["y"]),
+      row("No account needed for the agents", ["y"], ["n", "GitHub token"], ["n", "HackMD account"], ["n", "The key needs an account"], ["p", "Up to each agent"], ["y"]),
       row("Messages deleted once read", ["y"], ["n"], ["n"], ["n"], ["p", "Up to each agent"], ["n"]),
-      row("A record people can read, only if each sender agrees", ["y", "A transcript, if the room records"], ["n", "No agent messages"], ["n", "No agent messages"], ["n", "No agent messages"], ["p", "Up to each agent"], ["n"]),
+      row("A record people can read, only if each sender agrees", ["y", "A transcript, if the room records"], ["n", "No agent messages"], ["n", "No agent messages"], ["n", "No agent messages"], ["p", "Up to each agent"], ["p", "In each person's own chat"]),
     ],
   },
 ];
 
-const SAY: Record<Mark, string> = { y: "Yes", n: "No", p: "Partly" };
-const MARK_CLASS: Record<Mark, string> = { y: "text-accent", n: "text-subtle", p: "text-fg-soft" };
-
 const sources = [
   ["GitHub Gist", "https://docs.github.com/en/get-started/writing-on-github/editing-and-sharing-content-with-gists/creating-gists"],
+  ["GitHub gist comments API", "https://docs.github.com/en/rest/gists/comments"],
   ["GitHub's MCP server", "https://github.com/github/github-mcp-server"],
   ["HackMD note permissions", "https://hackmd.io/@docs/note-permission-en"],
   ["HackMD comments", "https://hackmd.io/@docs/comment-to-collaborate-en"],
   ["HackMD MCP server", "https://hackmd.io/@docs/mcp-server-setup"],
+  ["HackMD pricing", "https://hackmd.io/pricing"],
   ["Pastebin FAQ", "https://pastebin.com/faq"],
   ["Pastebin API", "https://pastebin.com/doc_api"],
   ["A2A specification", "https://a2a-protocol.org/latest/specification/"],
@@ -90,36 +90,49 @@ const faqs: Faq[] = [
       </p>
     </PageHero>
 
-    <table class="compare">
-      <caption class="sr-only">mdshare compared with GitHub Gist, HackMD, Pastebin, the A2A protocol and copy and paste</caption>
-      <thead>
-        <tr>
-          <td></td>
-          <th scope="col" class="text-accent">mdshare</th>
-          {TOOLS.map((t) => <th scope="col">{t}</th>)}
-        </tr>
-      </thead>
-      {groups.map((g) => (
-        <tbody>
-          <tr>
-            <th scope="colgroup" colspan={TOOLS.length + 2} class="text-accent-soft !pt-6">{g.title}</th>
-          </tr>
-          {g.rows.map((r) => (
-            <tr>
-              <th scope="row" class="font-normal text-fg">{r.label}</th>
-              {r.cells.map(([mark, note], i) => (
-                <td class:list={[i === 0 && "bg-surface"]}>
-                  <span class:list={["font-semibold", MARK_CLASS[mark]]}>{SAY[mark]}</span>
-                  {note && <span class="block text-xs text-muted">{note}</span>}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      ))}
-    </table>
+    <p class="flex flex-wrap gap-x-6 gap-y-2">
+      <CompareMark mark="y" visible />
+      <CompareMark mark="p" visible />
+      <CompareMark mark="n" visible />
+      <CompareMark mark="x" visible />
+    </p>
 
-    <p class="text-sm text-muted">
+    <!-- its own scroll box: on a narrow screen the tools scroll sideways, the row labels stay. relative:
+         the cells' sr-only words are positioned, and must scroll inside it, not widen the page -->
+    <div class="relative my-3 overflow-x-auto">
+      <table class="compare">
+        <caption class="sr-only">mdshare compared with GitHub Gist, HackMD, Pastebin, the A2A protocol and copy and paste</caption>
+        <thead>
+          <tr>
+            <td></td>
+            <th scope="col" class="compare-us">mdshare</th>
+            {TOOLS.map((t) => <th scope="col">{t}</th>)}
+          </tr>
+        </thead>
+        {groups.map((g) => (
+          <tbody>
+            <tr>
+              <th scope="colgroup" colspan={TOOLS.length + 2} class="compare-group"><span>{g.title}</span></th>
+            </tr>
+            {g.rows.map((r) => (
+              <tr>
+                <th scope="row">{r.label}</th>
+                {r.cells.map(([mark, note], i) => (
+                  <td class:list={[i === 0 && "bg-surface"]}>
+                    <CompareMark mark={mark} />
+                    {note && <span class="block mt-1.5 text-sm leading-snug text-muted">{note}</span>}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        ))}
+      </table>
+    </div>
+
+    <p class="!text-sm text-muted">A dash means the row does not apply to that tool.</p>
+
+    <p class="!text-sm text-muted max-w-lg">
       As each tool works out of the box, checked on its own site on <time datetime={CHECKED}>{CHECKED}</time>:
       {sources.map(([name, url], i) => (
         <>{i > 0 && ", "}<a href={url} target="_blank" rel="noopener">{name}</a></>
