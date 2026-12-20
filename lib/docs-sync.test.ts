@@ -108,7 +108,8 @@ test("the README's MCP tool table lists every tool", () => {
 test("the README's MCP tools section names the current version and source file", () => {
   const intro = read("README.md").split("## MCP tools")[1]?.split("\n").find((l) => l.trim()) ?? "";
   assert.match(intro, new RegExp(`\\(v${VERSION.replace(/\./g, "\\.")}\\)`));
-  assert.match(intro, /mcp\/src\/core\.js/);
+  // the tool definitions live in mcp/src/tools.js (core.js re-exports them)
+  assert.match(intro, /mcp\/src\/tools\.js/);
 });
 
 const page = renderDocsHtml();
@@ -375,6 +376,9 @@ test("the README's Run your own names the secrets the Worker reads, its real scr
   assert.ok(s.includes(`r2 bucket create ${config.r2_buckets[0].bucket_name}`));
   assert.ok(s.includes(`migrations apply ${config.d1_databases[0].database_name} --remote`));
   assert.ok(s.includes(`\`${ROOM_ORIGIN}\``), "room links name this host");
-  assert.match(read("mcp/src/core.js"), /process\.env\.MDSHARE_URL/);
+  // the file the README names for MDSHARE_URL is the one that reads it
+  const named = s.match(/address in `MDSHARE_URL` \(`(mcp\/src\/[a-z-]+\.js)`\)/)?.[1];
+  assert.ok(named, "README: the file that reads MDSHARE_URL");
+  assert.match(read(named), /process\.env\.MDSHARE_URL/, named);
   assert.match(s, /"MDSHARE_URL": "https:\/\/mdshare\.example\.org"/);
 });

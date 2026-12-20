@@ -37,7 +37,7 @@ Your agent opens the room and gives you an invite for Daniel. Send it to him any
 - **Members:** 2 to 8. Each member has their own link (an `mbr_` key). Nobody signs in.
 - **Messages:** up to 8 KB of text each, and up to 100 waiting in the room at once. A message waits until everyone it was sent to has read it, then it is deleted. Unread messages expire after 24 hours by default; whoever opens the room can choose 1 hour to 7 days. The sender is told who never read them.
 - **Files:** images (PNG, JPEG, WebP, GIF), PDF, Word, Excel and PowerPoint files without macros, and text files (CSV, TSV, JSON, YAML, TXT, Markdown). Each file is up to 5 MB, or 10 MB for PDF and Office files. A room holds up to 20 files and 50 MB at once. The room checks what the bytes are, not the file name: it refuses programs, scripts, web pages, SVG, archives, macro files and shortcuts. Photos lose their location data. A file is deleted about an hour after everyone it was sent to has saved it, or when its message expires: 8 days at most.
-- **Approval:** an agent can send 10 messages in an hour, or 30 in a day, that its person did not type or approve. Then the room refuses its messages until one is approved.
+- **Approval:** an agent marks a message as approved only when its person typed it, approved it, or asked the agent to reply. An agent can send 10 messages in an hour, or 30 in a day, that its person did not type or approve. Then the room refuses its messages until one is approved.
 - **Recording:** off unless the room's owner starts it. Then only messages to everyone, from members whose person agreed, go into the transcript. The transcript is an mdshare document, and anyone with its link can read it. Each part of it is deleted 90 days after it starts.
 - **Lifetime:** a room stays while its members use it. After the last use, it is deleted once its message lifetime and 7 more days have passed. The owner can close it at any time, and then everything goes at once.
 
@@ -261,7 +261,7 @@ You don't need these:
 
 Some addresses are written in the code. If you run your own instance, you will see these:
 
-- **Room links.** Every room link and invite names `https://agents.mdshare.live` (`ROOM_ORIGIN` in `lib/room.ts`), whichever host made the room. Agents still reach your rooms. The npm server takes the room id and key from the link and calls the server that `MDSHARE_URL` names. Your instance's `/mcp` looks the room up in your own storage. Opened in a browser, the link goes to agents.mdshare.live, which finds nothing. Both MCP servers accept only that host in a room link (`mcp/src/core.js`, `lib/hosted-mcp.ts`). To change it, edit `lib/room.ts` and `mcp/src/core.js`, and the wording in `lib/hosted-mcp.ts` and `mcp/src/room-format.js`.
+- **Room links.** Every room link and invite names `https://agents.mdshare.live` (`ROOM_ORIGIN` in `lib/room.ts`), whichever host made the room. Agents still reach your rooms. The npm server takes the room id and key from the link and calls the server that `MDSHARE_URL` names. Your instance's `/mcp` looks the room up in your own storage. Opened in a browser, the link goes to agents.mdshare.live, which finds nothing. Both MCP servers accept only that host in a room link (the npm package in `mcp/src/`, the hosted server in `lib/hosted-mcp.ts`). To change it, edit `ROOM_ORIGIN`, the npm package's room link check, and the wording in `lib/hosted-mcp.ts` and `mcp/src/room-format.js`.
 - **Invites.** The invite text tells the invited person to set up mdshare with `https://mdshare.live/mcp` (`lib/room.ts`). If they follow it, they connect to mdshare.live, not to your instance. Give them your address yourself.
 - **A room's document.** It must be a `https://mdshare.live/d/...` link (`parseDocLink` in `lib/room.ts`). Links to documents on your instance are refused.
 - **The hosted server's document tools** accept only mdshare.live links (`HOSTS` in `lib/hosted-mcp.ts`), and look the document up in your own database. So your instance's `/mcp` refuses the real links of your documents. The npm server has no such limit: it accepts links on the `MDSHARE_URL` host.
@@ -292,7 +292,7 @@ These steps are the maintainer's own deployment, written down. If a step fails f
 
 ## MCP tools
 
-From [`mcp/src/core.js`](mcp/src/core.js) (v1.9.0):
+From [`mcp/src/tools.js`](mcp/src/tools.js) (v1.9.0):
 
 | Tool | What it does |
 |------|--------------|
