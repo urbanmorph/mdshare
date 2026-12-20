@@ -35,6 +35,8 @@ type RoomStats = {
   conversations: number;
   /** turns (each change of sender) in those rooms */
   replies: number;
+  /** files sent with a message, and saves of them (lib/room.ts) */
+  files: { sent: number; saved: number };
   /** room calls by app group (lib/room.ts CLIENTS) */
   calls_by_app: Record<Client, number>;
 };
@@ -72,6 +74,7 @@ export async function getStats(db: D1Database): Promise<{
       throttled_calls: n("room_throttled"),
       conversations: t?.conversations ?? 0,
       replies: t?.replies ?? 0,
+      files: { sent: n("room_files_sent"), saved: n("room_files_saved") },
       calls_by_app: Object.fromEntries(CLIENTS.map((c) => [c, n(`room_calls_${c}`)])) as Record<Client, number>,
     },
   };
