@@ -263,8 +263,10 @@ test("1.8.6 wording: one listen command, the hint decides how to watch, a messag
   const watch = TOOLS.find((t) => t.name === "watch_room");
   assert.ok(watch.description.includes(listenCommand("<room>", "", "--quiet")), watch.description);
   const { readFile } = await import("node:fs/promises");
-  const core = await readFile(new URL("../src/core.js", import.meta.url), "utf8");
-  assert.doesNotMatch(core, /[`"]?(npx )?mdshare-mcp listen <room>[`"]?(?!.*listenCommand)/, "a listen command typed by hand");
+  for (const file of ["core.js", "store.js", "rooms-store.js", "tools.js", "handlers.js"]) {
+    const src = await readFile(new URL(`../src/${file}`, import.meta.url), "utf8");
+    assert.doesNotMatch(src, /[`"]?(npx )?mdshare-mcp listen <room>[`"]?(?!.*listenCommand)/, `${file}: a listen command typed by hand`);
+  }
 });
 
 test("ROOM_NOT_FOUND is unchanged for agents; its reasons are shared with the invite page", async () => {

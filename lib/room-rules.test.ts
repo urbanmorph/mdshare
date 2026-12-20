@@ -231,7 +231,7 @@ test("a member removed while their request's body is still arriving doesn't get 
 // drifts from the other at its next edit, and an agent then reads two versions of one rule.
 test("the wording both MCP servers share comes from mcp/src/room-format.js: no server types it again", async () => {
   const f = await import("../mcp/src/room-format.js");
-  const servers = ["./hosted-mcp.ts", "../mcp/src/core.js", "../mcp/src/server.js", "../mcp/src/cli.js"].map((p) => [p, read(p)] as const);
+  const servers = ["./hosted-mcp.ts", "../mcp/src/core.js", "../mcp/src/store.js", "../mcp/src/rooms-store.js", "../mcp/src/tools.js", "../mcp/src/handlers.js", "../mcp/src/server.js", "../mcp/src/cli.js"].map((p) => [p, read(p)] as const);
   const shared = [
     f.ROOM_STATUS_DESCRIPTION, f.RECEIVE_DESCRIPTION, f.NOT_A_ROOM_LINK, f.FILE_ID_PROP?.description, f.FILE_NOT_WAITING, f.HUMAN_RULE, f.OTHERS_WORDS,
     f.BAD_SINCE, f.BAD_FILE_ID,
@@ -275,7 +275,7 @@ test("the switched room tools both servers share are the same in each, but for t
 // npm package (room-format.js). Each parser keeps its own rules; it takes the shapes from there.
 test("the id and key shapes are written once in lib/ and once in the npm package", () => {
   for (const path of ["./hosted-mcp.ts", "./report-review.ts"]) assert.doesNotMatch(read(path), /\{6,32\}/, `${path}: use ROOM_ID from lib/room.ts`);
-  for (const path of ["../mcp/src/core.js", "../mcp/src/cli.js", "../mcp/src/server.js"]) {
+  for (const path of ["../mcp/src/core.js", "../mcp/src/store.js", "../mcp/src/rooms-store.js", "../mcp/src/tools.js", "../mcp/src/handlers.js", "../mcp/src/cli.js", "../mcp/src/server.js"]) {
     assert.doesNotMatch(read(path), /\{6,32\}|\{16,64\}/, `${path}: use the shapes in room-format.js`);
   }
 });
