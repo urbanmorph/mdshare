@@ -72,15 +72,44 @@ test("opening a room never lowers its schema version", () => {
 // no wait in between commits as one unit. One `await` inside it would let another request run in
 // the middle of a send or a confirm. Waiting on the database belongs in lib/room-api.ts and the
 // Durable Object, which look at the room again after each wait.
+// The room's code is split over lib/room*.ts files that room.ts imports (lib/room-text.ts, say): each
+// of them is checked whole, and so is every room*.ts file they import, found by reading the imports.
+// From any other local module room.ts imports (lib/tokens.ts), only the names it takes are checked.
 test("lib/room.ts never waits: no async, await, Promise or .then", () => {
-  const code = read("./room.ts")
-    .replace(/\/\*[\s\S]*?\*\//g, "") // comments may say "await"
-    .replace(/\/\/.*$/gm, "");
+  const strip = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, ""); // comments may say "await"
   // the keyword, not the member state "async"
   const waits = { "an async function": /\basync\s*(function\b|\*|\(|[A-Za-z_$][\w$]*\s*[(=])/, await: /\bawait\s/, Promise: /\bPromise\b/, ".then(": /\.then\s*\(/ };
-  for (const [what, pattern] of Object.entries(waits)) {
-    assert.equal(pattern.test(code), false, `lib/room.ts must stay synchronous, but it contains ${what}`);
+  // the local modules a file loads at run time ("import type" and "export type" are erased), with the names it takes
+  const imports = (code: string) =>
+    [...code.matchAll(/^\s*(?:import|export)\s+(?!type\s)([^;"]*?)\s*from\s*"(\.\.?\/[^"]+)"|^\s*import\s*"(\.\.?\/[^"]+)"/gm)].map((m) => ({
+      path: m[2] ?? m[3],
+      names: /^\{([^}]*)\}$/.test(m[1] ?? "")
+        ? m[1].slice(1, -1).split(",").map((s) => s.trim()).filter((s) => s && !s.startsWith("type ")).map((s) => s.split(/\s+as\s+/)[0])
+        : null, // a default, namespace or side-effect import: the whole module
+    }));
+  const room = (path: string) => /^\.\/room[^/]*\.ts$/.test(path); // lib/room*.ts, the room's own code
+  const checked: string[] = [];
+  const queue = ["./room.ts"];
+  while (queue.length) {
+    const file = queue.shift()!;
+    if (checked.includes(file)) continue;
+    checked.push(file);
+    const code = strip(read(file));
+    for (const [what, pattern] of Object.entries(waits)) {
+      assert.equal(pattern.test(code), false, `lib/${file.slice(2)} must stay synchronous, but it contains ${what}`);
+    }
+    for (const { path, names } of imports(code)) {
+      if (room(path)) queue.push(path);
+      else if (names === null) assert.fail(`lib/${file.slice(2)} loads all of ${path}: import the names it needs, so they can be checked`);
+      else {
+        const other = strip(read(path));
+        for (const name of names) {
+          assert.doesNotMatch(other, new RegExp(`\\basync\\s+function\\s*\\*?\\s*${name}\\b|\\b${name}\\s*=\\s*async\\b`), `lib/${file.slice(2)} imports ${name} from ${path}, which waits`);
+        }
+      }
+    }
   }
+  assert.ok(checked.length > 1, `the room's own modules were found: ${checked.join(", ")}`);
 });
 
 // ----- nothing dropped between the public route and the room
