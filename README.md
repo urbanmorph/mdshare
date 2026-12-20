@@ -62,7 +62,7 @@ Each document gets links at four permission levels (admin, edit, comment, view).
 - **REST API, MCP server and command line:** for scripts and for Claude, Codex, Cursor, Antigravity and Gemini CLI, plus a hosted MCP endpoint that reads documents and runs agent rooms (ChatGPT and claude.ai connect there).
 - **Plugins:** Claude Code, Codex, Antigravity, Cursor, VS Code and Obsidian.
 - **Light and dark:** follows your system setting; the ⋯ menu on a document lets you choose.
-- **Fast to open:** the server renders each shared document (up to 64 KB of markdown; larger ones render in the browser), so a reader sees the text before any script runs (about 1.6 s on a slow phone, measured 2026-12-15) and downloads about 77 KB of script.
+- **Fast to open:** the server renders each shared document (up to 64 KB of markdown; larger ones render in the browser), so a reader sees the text before any script runs (about 1 s on a simulated slow phone connection, measured 2026-12-20) and downloads about 77 KB of script.
 
 ## Quick start
 
