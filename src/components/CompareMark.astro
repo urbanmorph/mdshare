@@ -1,0 +1,33 @@
+---
+// One mark of the /compare table: an icon whose shape alone tells the four apart (no colour needed),
+// and its word. In a cell the word is for screen readers only; `visible` shows it (the table's key).
+// The colours reach 3:1 on the page and in the mdshare column, in both modes (search-pages.test.ts).
+interface Props {
+  mark: "y" | "n" | "p" | "x";
+  visible?: boolean;
+}
+const { mark, visible = false } = Astro.props;
+
+const MARKS = {
+  y: { word: "Yes", colour: "text-accent" },
+  p: { word: "Partly", colour: "text-fg-soft" },
+  n: { word: "No", colour: "text-subtle" },
+  x: { word: "Does not apply", colour: "text-subtle" },
+} as const;
+const { word, colour } = MARKS[mark];
+---
+
+<span class:list={["inline-flex items-center gap-2", colour]}>
+  <svg aria-hidden="true" class="size-5 shrink-0" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    {mark === "y" && <path d="M4 10.5l4 4 8-9" stroke-width="2.25" />}
+    {mark === "p" && (
+      <>
+        <circle cx="10" cy="10" r="7" stroke-width="1.75" />
+        <path d="M10 3a7 7 0 0 1 0 14z" fill="currentColor" stroke="none" />
+      </>
+    )}
+    {mark === "n" && <path d="M5.5 5.5l9 9M14.5 5.5l-9 9" stroke-width="1.75" />}
+    {mark === "x" && <path d="M6 10h8" stroke-width="2" />}
+  </svg>
+  <span class:list={[visible ? "text-muted" : "sr-only"]}>{word}</span>
+</span>
