@@ -203,10 +203,11 @@ export const GROUPS = [
     steps: [
       ...START,
       { mark: "read_document of 10 MB, with a ping behind it and the reader paused" },
+      // the reader pauses at once, so the 10 MB answer (written from about 100 to 200 ms) is held back by
+      // the full pipe; the ping goes 700 ms in, behind it, and its answer must come after the whole line
       { msg: call(1, "read_document", { document_id: `big-${10 * 1024 * 1024}`, key: "k" }) },
-      { wait: 400 },
+      { pauseStdout: 700 },
       { msg: rpc(2, "ping") },
-      { pauseStdout: 500 },
       { lines: 2, timeout: 5000 },
       { sync: true },
     ],
