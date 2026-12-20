@@ -1,5 +1,5 @@
 {
- "recorded": "@modelcontextprotocol/sdk 1.32.2 (Server + StdioServerTransport), mdshare-mcp 1.9.0 at d311df3, Node v22.22.2: node mcp/test/wire/harness.js <that checkout> <file>; the group \"pipelined initialize\" was recorded the same way, later. Recorded again on 2026-12-20, the same way at d311df3, with the prose masked (harness.js maskProse): every other event came out byte for byte as before",
+ "recorded": "@modelcontextprotocol/sdk 1.32.2 (Server + StdioServerTransport), mdshare-mcp 1.9.0 at d311df3, Node v22.22.2: node mcp/test/wire/harness.js <that checkout> <file>; the group \"pipelined initialize\" was recorded the same way, later. Recorded again on 2026-12-20, the same way at d311df3, with the prose masked (harness.js maskProse): every other event came out byte for byte as before. The groups ids, cancel and concurrency were recorded again the same way, with the stand-in's delays spread so no two answers are due less than 250 ms apart: only the delays in their stand-in paths changed",
  "groups": {
   "lifecycle": [
    [
@@ -544,8 +544,8 @@
    [
     "stand-in",
     [
-     "{\"api\":\"GET /api/d/slow-200-a\",\"client\":null}",
-     "{\"api\":\"GET /api/d/slow-100-b\",\"client\":null}"
+     "{\"api\":\"GET /api/d/slow-500-a\",\"client\":null}",
+     "{\"api\":\"GET /api/d/slow-250-b\",\"client\":null}"
     ]
    ]
   ],
@@ -791,16 +791,16 @@
    [
     "stand-in",
     [
-     "{\"api\":\"GET /api/d/slow-400-1\",\"client\":null}",
-     "{\"api\":\"GET /api/d/slow-300-s\",\"client\":null}",
-     "{\"api\":\"GET /api/d/slow-300-0\",\"client\":null}",
-     "{\"api\":\"GET /api/d/slow-300-3\",\"client\":null}",
-     "{\"api\":\"GET /api/d/slow-200-4\",\"client\":null}",
-     "{\"api\":\"GET /api/d/slow-200-5\",\"client\":null}",
-     "{\"api\":\"GET /api/d/slow-300-a\",\"client\":null}",
-     "{\"api\":\"GET /api/d/slow-200-b\",\"client\":null}",
-     "{\"api\":\"GET /api/d/slow-300-8\",\"client\":null}",
-     "{\"api\":\"GET /api/d/fail-300\",\"client\":null}"
+     "{\"api\":\"GET /api/d/slow-500-1\",\"client\":null}",
+     "{\"api\":\"GET /api/d/slow-500-s\",\"client\":null}",
+     "{\"api\":\"GET /api/d/slow-500-0\",\"client\":null}",
+     "{\"api\":\"GET /api/d/slow-500-3\",\"client\":null}",
+     "{\"api\":\"GET /api/d/slow-500-4\",\"client\":null}",
+     "{\"api\":\"GET /api/d/slow-500-5\",\"client\":null}",
+     "{\"api\":\"GET /api/d/slow-750-a\",\"client\":null}",
+     "{\"api\":\"GET /api/d/slow-500-b\",\"client\":null}",
+     "{\"api\":\"GET /api/d/slow-500-8\",\"client\":null}",
+     "{\"api\":\"GET /api/d/fail-500\",\"client\":null}"
     ]
    ]
   ],
@@ -1124,16 +1124,16 @@
    [
     "stand-in",
     [
-     "{\"api\":\"GET /api/d/slow-720-1\",\"client\":null}",
-     "{\"api\":\"GET /api/d/slow-80-2\",\"client\":null}",
-     "{\"api\":\"GET /api/d/slow-400-3\",\"client\":null}",
-     "{\"api\":\"GET /api/d/slow-1040-4\",\"client\":null}",
-     "{\"api\":\"GET /api/d/slow-240-5\",\"client\":null}",
-     "{\"api\":\"GET /api/d/slow-880-6\",\"client\":null}",
-     "{\"api\":\"GET /api/d/slow-560-7\",\"client\":null}",
-     "{\"api\":\"GET /api/d/slow-1200-8\",\"client\":null}",
-     "{\"api\":\"GET /api/d/slow-160-9\",\"client\":null}",
-     "{\"api\":\"GET /api/d/slow-480-10\",\"client\":null}",
+     "{\"api\":\"GET /api/d/slow-1750-1\",\"client\":null}",
+     "{\"api\":\"GET /api/d/slow-250-2\",\"client\":null}",
+     "{\"api\":\"GET /api/d/slow-1000-3\",\"client\":null}",
+     "{\"api\":\"GET /api/d/slow-2250-4\",\"client\":null}",
+     "{\"api\":\"GET /api/d/slow-750-5\",\"client\":null}",
+     "{\"api\":\"GET /api/d/slow-2000-6\",\"client\":null}",
+     "{\"api\":\"GET /api/d/slow-1500-7\",\"client\":null}",
+     "{\"api\":\"GET /api/d/slow-2500-8\",\"client\":null}",
+     "{\"api\":\"GET /api/d/slow-500-9\",\"client\":null}",
+     "{\"api\":\"GET /api/d/slow-1250-10\",\"client\":null}",
      "{\"api\":\"GET /api/d/slow-300-20\",\"client\":null}"
     ]
    ]
