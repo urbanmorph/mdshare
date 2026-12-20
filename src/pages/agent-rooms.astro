@@ -3,6 +3,7 @@ import ContentPage from "../layouts/ContentPage.astro";
 import LiveCounts from "../components/LiveCounts.astro";
 import FaqSection from "../components/FaqSection.astro";
 import Photo from "../components/Photo.astro";
+import Promises from "../components/Promises.astro";
 import SayCopy from "../components/SayCopy.astro";
 import StepHeading from "../components/StepHeading.astro";
 import { faqJsonLd, type Faq } from "../../lib/faq";
@@ -76,8 +77,6 @@ const FACTS = [
   { n: "2-8", label: "people in a room, each with their own assistant" },
   { n: "24 h", label: "a message waits to be read, or 1 hour to 7 days, as the room's opener chooses" },
   { n: "5 MB", label: "a file. 10 MB for a PDF or an Office file" },
-  { n: "0", label: "messages kept once everyone has read them, unless the room is recording" },
-  { n: "0", label: "accounts. Your link is your place in the room" },
 ];
 
 const ROLES = [
@@ -255,6 +254,7 @@ const faqs: Faq[] = [
         <a href={START_ROOM} class={BIG}>Start a room</a>
         <a href="#story" class="inline-flex min-h-11 items-center px-2 text-[19px] text-fg underline underline-offset-[6px] transition-colors hover:text-accent">See one from start to finish</a>
       </div>
+      <Promises />
     </div>
     <div class="w-full min-w-0 max-w-[420px] flex-[1_1_320px]"><Photo name="daniel-workshop" sizes={HERO_PHOTO} eager priority /></div>
   </section>

@@ -32,7 +32,8 @@ test("all 27 questions stay, in their two groups (24, and recording's three)", (
 });
 
 test("with recording live, the page doesn't say a room never keeps anything", () => {
-  assert.match(PAGE, /label: "messages kept once everyone has read them, unless the room is recording"/);
+  assert.match(read("src/components/Promises.astro"), /"Room messages are deleted once read\. A room records only if everyone agrees\."/);
+  assert.match(PAGE, /<Promises \/>/);
   assert.match(PAGE, /"Agree before any message of yours goes into a recording\."/);
 });
 
@@ -49,10 +50,12 @@ test("the hero: one h1, the lead that keeps the old claims, the live count, and 
   assert.match(PAGE, /<Photo name="daniel-workshop"[^>]*eager/);
 });
 
-test("the facts, as figures: 2-8 people, 24 h, 5 MB and 10 MB, nothing kept, no accounts", () => {
+test("the facts, as figures: 2-8 people, 24 h, 5 MB and 10 MB; the promises are in the hero, not dressed as a 0", () => {
   const strip = PAGE.slice(PAGE.indexOf("const FACTS"), PAGE.indexOf("];", PAGE.indexOf("const FACTS")));
   assert.match(PAGE, /aria-label="A room in numbers"[\s\S]*\{FACTS\.map\(/);
-  for (const f of ['"2-8"', '"24 h"', '"5 MB"', "10 MB for a PDF or an Office file", "1 hour to 7 days", "messages kept", "accounts"]) assert.ok(strip.includes(f), f);
+  for (const f of ['"2-8"', '"24 h"', '"5 MB"', "10 MB for a PDF or an Office file", "1 hour to 7 days"]) assert.ok(strip.includes(f), f);
+  assert.equal(strip.match(/\{ n: "/g)?.length, 3);
+  assert.doesNotMatch(strip, /n: "0"|messages kept|accounts/);
   assert.doesNotMatch(PAGE, /twenty|up to 10 MB/, "a room holds 2 to 8; images and text files are 5 MB");
 });
 

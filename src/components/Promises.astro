@@ -1,0 +1,16 @@
+---
+// The two promises, right under the hero's buttons on the home and rooms pages, so nobody misses them.
+// The check mark is the /compare table's "Yes" (CompareMark.astro), without its word: the sentence says it.
+const PROMISES = ["No account, for you or for them.", "Room messages are deleted once read. A room records only if everyone agrees."];
+---
+
+<ul class="m-0 flex list-none flex-col gap-x-8 gap-y-2 p-0 text-[17px] leading-snug text-fg sm:flex-row sm:flex-wrap">
+  {PROMISES.map((p) => (
+    <li class="flex min-w-0 items-start gap-2.5">
+      <svg aria-hidden="true" class="mt-px size-5 shrink-0 text-accent" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 10.5l4 4 8-9" stroke-width="2.25" />
+      </svg>
+      <span>{p}</span>
+    </li>
+  ))}
+</ul>
