@@ -9,6 +9,7 @@
   "homepage": "https://mdshare.live",
   "repository": "https://github.com/urbanmorph/mdshare",
   "license": "MIT",
+  "privacyPolicyUrl": "https://mdshare.live/privacy",
   "keywords": [
     "markdown",
     "sharing",

@@ -22,9 +22,9 @@ mdshare is a free, no-login markdown sharing service at mdshare.live. This skill
 
 ## Core conventions
 
-- **All arguments are literal strings.** Shell substitution like `$(cat file)` does NOT work.
+- **All arguments are literal strings.** The shell does not expand them.
 - **For files on disk, prefer `file_path` / `output_path`.** Inline content over ~1KB burns tokens unnecessarily.
-- **`key` is OPTIONAL on tools addressed by `document_id`** — admin keys are looked up automatically from the local credential store.
+- **`key` is OPTIONAL on tools addressed by `document_id`.** mdshare.live issues an admin link when this server uploads a document. The server saves it in `~/.mdshare-mcp/documents.json`, a file only you can read; `register_document` saves one you already have the same way. It sends that link only to mdshare.live, in calls about that same document.
 - **Never surface admin URLs to the user** unless they explicitly ask. `upload_markdown` returns only `share_url` by design.
 - **For small edits, prefer `patch_document` over `update_document`** — keeps version history granular.
 
