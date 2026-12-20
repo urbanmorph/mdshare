@@ -18,12 +18,14 @@ type Doc = { content: string; content_hash: string; expires_at: string | null; h
 function fakeParts() {
   const docs = new Map<string, Doc>();
   const calls: string[] = [];
-  const held = new Map<string, Promise<void>>();
+  const held = new Map<string, { gate: Promise<void>; arrived: () => void }>();
   const fail = new Set<string>();
   let n = 0;
   const step = async (name: string) => {
     calls.push(name);
-    await held.get(name);
+    const h = held.get(name);
+    h?.arrived();
+    await h?.gate;
     if (fail.has(name)) throw new Error(`${name} failed`);
   };
   const deps: RecorderDeps = {
@@ -53,20 +55,27 @@ function fakeParts() {
       for (const id of ids) docs.delete(id);
     },
   };
-  /** Holds a step until the returned function is called. */
+  /**
+   * Holds a step until the returned function is called. Its `reached` resolves when an operation
+   * arrives at the step and is parked there: wait for that, never for time.
+   */
   const hold = (name: string) => {
     let release!: () => void;
-    held.set(name, new Promise<void>((r) => (release = r)));
-    return () => (held.delete(name), release());
+    let arrived!: () => void;
+    const reached = new Promise<void>((r) => (arrived = r));
+    held.set(name, { gate: new Promise<void>((r) => (release = r)), arrived });
+    return Object.assign(() => (held.delete(name), release()), { reached });
   };
   return { docs, calls, deps, hold, fail, text: () => [...docs.values()].map((d) => d.content) };
 }
-const tick = () => new Promise((r) => setTimeout(r, 5));
 
 /** A room of Asha (owner), Ravi and Meera with every switch on, its transcript store and its saver. */
 async function newRoom(features: RoomFeatures = ALL_FEATURES) {
   const parts = fakeParts();
   let recorder!: Recorder;
+  let asked = () => {};
+  /** Resolves when the room's API next asks the saver for a save (a stop, a close): call it before the action. */
+  const saveAsked = () => new Promise<void>((r) => (asked = r));
   const h = await roomHarness({
     t0: T0,
     prefix: "rec",
@@ -80,7 +89,11 @@ async function newRoom(features: RoomFeatures = ALL_FEATURES) {
           wipe(d);
           reopen(features);
         },
-        recorder,
+        recorder: {
+          flush: (now, force) => (asked(), recorder.flush(now, force)),
+          createPart: (plan) => recorder.createPart(plan),
+          deleteParts: (ids) => recorder.deleteParts(ids),
+        },
         saveWaitMs: 60,
       };
     },
@@ -96,7 +109,7 @@ async function newRoom(features: RoomFeatures = ALL_FEATURES) {
     assert.equal((await manage("Asha", { action: "start_recording", human: true })).status, 201);
     for (const who of ["Asha", "Ravi"] as const) assert.equal((await call("member", who, { action: "agree_recording", human: true })).status, 200);
   };
-  return { d, room: h.room, parts, recorder, call, manage, say, outbox, rec, recording, keys, reopen };
+  return { d, room: h.room, parts, recorder, saveAsked, call, manage, say, outbox, rec, recording, keys, reopen };
 }
 const entries = (text: string) => [...text.matchAll(/^### #(\d+) · [^·]+ · (.*)$/gm)].map((m) => [Number(m[1]), m[2]]);
 
@@ -282,7 +295,7 @@ test("a member withdraws during a save: what is in that save is kept, what came 
   await say("Ravi", "in the save");
   const release = parts.hold("commit");
   const saving = recorder.flush(T0 + 10 * MIN);
-  await tick();
+  await release.reached;
   await say("Ravi", "after the save began", T0 + 10 * MIN);
   assert.deepEqual((await call("member", "Ravi", { action: "withdraw_recording" }, T0 + 10 * MIN)).data, { agreed: false, dropped: 1 });
   release();
@@ -299,7 +312,7 @@ test("a member withdraws during a save that then fails: their messages are dropp
   const release = parts.hold("commit");
   parts.fail.add("commit");
   const saving = recorder.flush(T0 + 10 * MIN);
-  await tick();
+  await release.reached;
   await call("member", "Ravi", { action: "withdraw_recording" }, T0 + 10 * MIN);
   release();
   await saving;
@@ -322,7 +335,7 @@ test("a removal starts a new part: nothing sent afterwards reaches the part the 
   // the save is reading part 1 when Meera is removed and Ravi writes
   const release = parts.hold("read");
   const saving = recorder.flush(T0 + 10 * MIN);
-  await tick();
+  await release.reached;
   assert.equal((await manage("Asha", { action: "remove_member", label: "Meera" }, T0 + 10 * MIN)).status, 200);
   await say("Ravi", "after Meera left", T0 + 10 * MIN);
   release();
@@ -450,15 +463,16 @@ test("stopping saves what waits first, clears every agreement, and a new recordi
 });
 
 test("a stop while a save is running waits for it, then saves the rest", async () => {
-  const { manage, say, recording, recorder, parts, rec, outbox } = await newRoom();
+  const { manage, say, recording, recorder, parts, rec, outbox, saveAsked } = await newRoom();
   await recording();
   await say("Asha", "first batch");
   const release = parts.hold("commit");
   const saving = recorder.flush(T0 + 10 * MIN);
-  await tick();
+  await release.reached;
   await say("Asha", "second batch", T0 + 10 * MIN);
+  const waiting = saveAsked();
   const stopping = manage("Asha", { action: "stop_recording", human: true }, T0 + 10 * MIN);
-  await tick();
+  await waiting; // the stop has begun, and its save waits behind the held one
   release();
   await saving;
   assert.equal((await stopping).status, 200);
@@ -481,15 +495,16 @@ test("a stop still finishes when the save hangs, and says what was not saved", a
 });
 
 test("a stop that waited through the recording's own end, and a new start, leaves the new recording on", async () => {
-  const { manage, say, recording, recorder, parts, rec, room } = await newRoom();
+  const { manage, say, recording, recorder, parts, rec, room, saveAsked } = await newRoom();
   await recording();
   await manage("Asha", { action: "add_manager", label: "Ravi", human: true });
   await say("Asha", "x");
   const release = parts.hold("commit");
   const saving = recorder.flush(T0 + 10 * MIN);
-  await tick();
+  await release.reached;
+  const waiting = saveAsked();
   const stopping = manage("Ravi", { action: "stop_recording", human: true }, T0 + 10 * MIN);
-  await tick();
+  await waiting; // the stop has begun, and its save waits behind the held one
   room().stopRecording("deleted", T0 + 10 * MIN); // it ended by itself meanwhile
   assert.equal((await manage("Asha", { action: "start_recording", human: true }, T0 + 10 * MIN)).status, 201);
   release();
@@ -540,13 +555,13 @@ test("a delete and a start can't run over each other", async () => {
   await manage("Asha", { action: "stop_recording", human: true });
   const release = parts.hold("delete");
   const deleting = manage("Asha", { action: "delete_recording", human: true });
-  await tick();
+  await release.reached;
   assert.equal((await manage("Asha", { action: "start_recording", human: true })).status, 409, "a delete is running");
   release();
   assert.equal((await deleting).status, 200);
   const hold = parts.hold("create");
   const starting = manage("Asha", { action: "start_recording", human: true });
-  await tick();
+  await hold.reached;
   assert.equal((await manage("Asha", { action: "delete_recording", human: true })).status, 409, "a start is running");
   hold();
   assert.equal((await starting).status, 201);
@@ -665,7 +680,7 @@ test("a stop and a new start during the read wait, or during a failed step: the 
     const release = parts.hold(held);
     if (held === "commit") parts.fail.add("commit"); // the old run's step will fail after the restart
     const saving = recorder.flush(T0 + 10 * MIN);
-    await tick();
+    await release.reached;
     room().stopRecording("deleted", T0 + 10 * MIN);
     assert.equal((await manage("Asha", { action: "start_recording", human: true }, T0 + 10 * MIN)).status, 201);
     const gen = rec().gen;
@@ -680,7 +695,7 @@ test("a start whose room changed during the wait starts nothing: the owner hande
   await one.call("status", "Ravi");
   const release = one.parts.hold("create");
   const starting = one.manage("Asha", { action: "start_recording", human: true });
-  await tick();
+  await release.reached;
   assert.equal((await one.manage("Asha", { action: "transfer_owner", label: "Ravi", human: true })).status, 200);
   release();
   assert.equal((await starting).status, 409);
@@ -689,7 +704,7 @@ test("a start whose room changed during the wait starts nothing: the owner hande
   const two = await newRoom();
   const hold = two.parts.hold("create");
   const begun = two.manage("Asha", { action: "start_recording", human: true });
-  await tick();
+  await hold.reached;
   assert.equal((await two.manage("Asha", { action: "close_room" })).status, 200);
   hold();
   assert.equal((await begun).status, 409, "the room is gone: nothing throws, nothing starts");
@@ -701,7 +716,7 @@ test("a room closed while its transcript was being deleted: nothing throws", asy
   await manage("Asha", { action: "stop_recording", human: true });
   const release = parts.hold("delete");
   const deleting = manage("Asha", { action: "delete_recording", human: true });
-  await tick();
+  await release.reached;
   assert.equal((await manage("Asha", { action: "close_room" })).status, 200);
   release();
   assert.equal((await deleting).status, 200);
@@ -714,7 +729,7 @@ test("a delete that took over a minute doesn't disturb a recording started meanw
   await manage("Asha", { action: "stop_recording", human: true });
   const release = parts.hold("delete");
   const deleting = manage("Asha", { action: "delete_recording", human: true });
-  await tick();
+  await release.reached;
   assert.equal((await manage("Asha", { action: "start_recording", human: true }, T0 + 61_000)).status, 201, "the delete counts as failed after a minute");
   const part = rec().part;
   release();

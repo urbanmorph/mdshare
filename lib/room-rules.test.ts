@@ -241,11 +241,13 @@ test("a member removed while their request's body is still arriving doesn't get 
 
   // Ravi's send: its body arrives only when we say so
   let arrive!: () => void;
+  let reading!: () => void;
   const arrived = new Promise<void>((r) => (arrive = r));
+  const atBodyRead = new Promise<void>((r) => (reading = r));
   const slow = post("send", "mbr_ravi", { text: "sent while being removed" });
-  Object.assign(slow, { json: async () => (await arrived, { text: "sent while being removed" }) });
+  Object.assign(slow, { json: async () => (reading(), await arrived, { text: "sent while being removed" }) });
   const sending = roomRequest(room, "r1", slow, T0 + 1000);
-  await new Promise((r) => setTimeout(r, 20)); // let it reach the body read
+  await atBodyRead; // it is waiting on the body read
 
   const removed = await roomRequest(room, "r1", post("manage", "mbr_host", { action: "remove_member", label: "Ravi" }), T0 + 2000);
   assert.equal(removed.status, 200);

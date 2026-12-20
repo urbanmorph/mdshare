@@ -91,8 +91,13 @@ test("listen --run commands don't inherit MDSHARE_ROOM (it holds the room key)",
     const done = run(["listen", "--run", `printf '%s' "\${MDSHARE_ROOM:-unset}" > ${out}`], io);
     for (let i = 0; i < 200 && !room; i++) await new Promise((r) => setTimeout(r, 10));
     room.onMessage({ seq: 1, from: "Ravi", at: "2026-12-14T00:00:00Z", text: "x" });
-    await new Promise((r) => setTimeout(r, 300));
-    assert.equal(await readFile(out, "utf-8"), "unset");
+    // the command runs in its own process: wait for what it writes, not for a fixed time
+    let wrote = "";
+    for (let i = 0; i < 500 && !wrote; i++) {
+      wrote = await readFile(out, "utf-8").catch(() => "");
+      if (!wrote) await new Promise((r) => setTimeout(r, 10));
+    }
+    assert.equal(wrote, "unset");
     room.onEnd("done");
     await done;
   } finally {
@@ -129,7 +134,7 @@ test("listen with another member's link logs nothing into the saved member's roo
   const done = run(["listen", `https://agents.mdshare.live/r/${ROOM}?key=mbr_${"t".repeat(32)}`], io);
   for (let i = 0; i < 200 && !room; i++) await new Promise((r) => setTimeout(r, 10));
   room.onMessage({ seq: 9, from: "Ravi", at: "2026-12-14T00:00:00Z", text: "for the other member" });
-  await new Promise((r) => setTimeout(r, 100));
+  await new Promise((r) => setTimeout(r, 100)); // a bounded wait for what must NOT happen: my log position moving
   const saved = JSON.parse(readFileSync(join(process.env.HOME, ".mdshare-mcp", "rooms.json"), "utf-8")).find((r) => r.id === ROOM);
   assert.equal(saved.url, mine);
   assert.equal(saved.logged, 5, "my log position untouched");
