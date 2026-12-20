@@ -272,7 +272,7 @@ src/pages/        Astro pages; src/pages/api/ holds the REST API
 src/components/   page islands (home, document) and the shared header, footer and cards
 src/styles/       globals.css: the colour tokens (dark, and light under [data-mode="light"])
 src/worker.ts     Worker entry: WebSocket routing, security headers, daily cleanup cron
-worker/           DocumentWebSocket Durable Object
+worker/           DocumentWebSocket and AgentRoom Durable Objects
 lib/              sanitization, tokens, permissions, D1 access, rate limits
 components/       Tiptap editor, toolbar, comments, link manager
 migrations/       D1 schema migrations
@@ -305,6 +305,7 @@ Optional: put `TOKEN_ENC_KEY` (a base64-encoded AES key, for example from `opens
 | `npm run build` | Build the site into `dist/` |
 | `npm test` | Run the unit tests (`node --test`) |
 | `npm run lint` | Run ESLint |
+| `npm run check` | Everything CI and the deploy run: lint, tests, build, types, the reader download limit and the CSP hashes |
 | `npx tsc --noEmit` | Type-check (after a build, which writes the `.astro/` types) |
 | `node scripts/reader-size.mjs` | After a build: the script a reader downloads before a shared document shows (CI fails above 85 KB) |
 | `npm run cf-typegen` | Regenerate `cloudflare-env.d.ts` from the Wrangler config |
@@ -324,7 +325,7 @@ npm run deploy       # astro build && wrangler deploy
 
 Issues and pull requests are welcome. Please open an issue first to discuss significant changes. mdshare is deliberately minimal: a feature should make upload, share and collaborate faster or clearer without adding UI clutter (see [CLAUDE.md](CLAUDE.md) for the design principles).
 
-Before opening a PR, run `npm test`, `npm run lint`, and after `npm run build`, `npx tsc --noEmit`. UI colours come from the tokens in `src/styles/globals.css`: use classes such as `bg-surface` and `text-muted`, not Tailwind palette classes (a test checks).
+Before opening a PR, run `npm run check` (what CI and the deploy run). UI colours come from the tokens in `src/styles/globals.css`: use classes such as `bg-surface` and `text-muted`, not Tailwind palette classes (a test checks).
 
 ## License
 

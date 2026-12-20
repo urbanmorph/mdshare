@@ -40,8 +40,8 @@ Returns `share_url`. Admin URL is stored locally; surface only if explicitly ask
 - `update_document(document_id, file_path)` — for whole-doc rewrites; pass file_path not content
 
 ### Generating links with specific permissions
-- `generate_link(document_id, permission)` — `permission` is one of `admin`, `edit`, `comment`, `view`
-- `revoke_link(token)` — invalidate a specific link
+- `generate_link(document_id, permission)` — `permission` is one of `edit`, `comment`, `view`
+- `revoke_link(document_id, link_token)` — invalidate a specific link
 - `list_links(document_id)` — see all active links
 - `set_expiry(document_id, expires_at)` — change when the document auto-deletes (a future ISO 8601 date, at most 1 year out; admin only)
 
@@ -75,6 +75,6 @@ Returns `share_url`. Admin URL is stored locally; surface only if explicitly ask
 
 ## Caveats
 
-- Documents expire after 90 days
+- Documents expire after 90 days by default
 - Anyone with a share link can access at the link's permission tier — don't paste sensitive content
 - Free service with no accounts; not a Google Docs replacement
