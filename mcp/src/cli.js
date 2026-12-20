@@ -215,6 +215,8 @@ const COMMANDS = {
     // off. One lookup runs at a time; messages arriving meanwhile ask for one more after it.
     const gapMs = io.quietGapMs ?? 60_000;
     const retryMs = io.quietRetryMs ?? 5_000;
+    // the clock and the timer quiet mode keeps time with: the real ones, or a test's (io.clock)
+    const clock = io.clock ?? { now: () => Date.now(), setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: (t) => clearTimeout(t) };
     let told = new Set();
     let lastLineAt = 0;
     let checking = null;
@@ -226,18 +228,18 @@ const COMMANDS = {
     let stoppedQuiet = false;
     // one timer: a new request replaces it only when due sooner (a long retry never delays a line)
     const later = (ms) => {
-      const due = Date.now() + ms;
+      const due = clock.now() + ms;
       if (stoppedQuiet || (timer && timerDue <= due)) return;
-      clearTimeout(timer);
+      clock.clearTimeout(timer);
       timerDue = due;
-      timer = setTimeout(() => {
+      timer = clock.setTimeout(() => {
         timer = null;
         checkUnread();
       }, ms);
     };
     const stopQuiet = () => {
       stoppedQuiet = true;
-      clearTimeout(timer);
+      clock.clearTimeout(timer);
       timer = null;
     };
     const checkUnread = () => {
@@ -259,10 +261,10 @@ const COMMANDS = {
               return finish(0);
             }
             if (fresh.length) {
-              const wait = lastLineAt + gapMs - Date.now();
+              const wait = lastLineAt + gapMs - clock.now();
               if (!told.size || wait <= 0) {
                 io.out(quietLine(room.id, lastFrom) + "\n");
-                lastLineAt = Date.now();
+                lastLineAt = clock.now();
                 fresh.forEach((s) => told.add(s));
               } else later(wait);
             }
