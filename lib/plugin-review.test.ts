@@ -1,7 +1,7 @@
 // The Claude Code plugin as Anthropic's plugin directory checks it (supporting-docs:
 // plugin-findings-rules-2026-12-20.md, from claude.com/docs/plugins/pre-submission-checklist):
-// the lockfile beside its package.json, the files in its folder, and a README that names
-// everything the plugin runs, sends and keeps.
+// no package.json or lockfile, the files in its folder, and a README that names everything
+// the plugin runs, sends and keeps.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
@@ -12,37 +12,16 @@ const root = fileURLToPath(new URL("../plugins/claude-code/", import.meta.url));
 const read = (p: string) => readFileSync(join(root, p), "utf8");
 const json = (p: string) => JSON.parse(read(p));
 
-test("the plugin's package.json lists only the launched package, in dependencies, under its own name", () => {
-  const pkg = json("package.json");
-  // "Naming your own package.json after the package doesn't count"
-  assert.notEqual(pkg.name, "mdshare-mcp");
-  assert.equal(pkg.private, true);
-  assert.equal(pkg.license, "MIT");
-  assert.deepEqual(Object.keys(pkg.dependencies), ["mdshare-mcp"]);
-  for (const list of ["devDependencies", "optionalDependencies", "peerDependencies", "bundleDependencies", "bundledDependencies", "overrides", "resolutions", "workspaces", "scripts"]) {
-    assert.equal(pkg[list], undefined, `package.json: no ${list}`);
+test("the plugin has no package.json and no lockfile", () => {
+  // Decided 2026-12-20. The lockfile version is on the branch plugin-lockfile-ready. The directory
+  // lists a missing lockfile as a warning only, and with one Claude Code downloads about 27 MB per
+  // install into its copy of the plugin, which the server never uses (npx fetches its own copy).
+  for (const f of ["package.json", "package-lock.json", "npm-shrinkwrap.json", "bun.lock", "bun.lockb", "yarn.lock", "pnpm-lock.yaml"]) {
+    assert.ok(!existsSync(join(root, f)), `no ${f}`);
   }
 });
 
-test("the plugin's lockfile: npm v2 or v3, every package from the npm registry with one sha512, no install scripts, under 2 MiB", () => {
-  assert.ok(statSync(join(root, "package-lock.json")).size < 2 * 1024 * 1024, "under 2 MiB");
-  const text = read("package-lock.json");
-  assert.doesNotMatch(text, /^(<<<<<<<|=======|>>>>>>>)/m, "no Git conflict marks");
-  const lock = JSON.parse(text);
-  assert.ok([2, 3].includes(lock.lockfileVersion), `lockfileVersion ${lock.lockfileVersion}`);
-  assert.equal(lock.name, json("package.json").name);
-  const packages = Object.entries(lock.packages as Record<string, Record<string, unknown>>).filter(([k]) => k !== "");
-  assert.ok(packages.length > 1, "the package and what it needs");
-  for (const [path, p] of packages) {
-    assert.match(String(p.resolved), /^https:\/\/registry\.npmjs\.org\//, `${path}: from the npm registry`);
-    assert.match(String(p.integrity), /^sha512-[A-Za-z0-9+/]+=*$/, `${path}: one sha512 hash`);
-    for (const flag of ["hasInstallScript", "inBundle", "bundleDependencies", "bundledDependencies", "link"]) {
-      assert.equal(p[flag], undefined, `${path}: ${flag}`);
-    }
-  }
-});
-
-test("the plugin folder holds only text and complete images: one lockfile, no node_modules or .npmrc", () => {
+test("the plugin folder holds only text and complete images, no node_modules or .npmrc", () => {
   const files: string[] = [];
   const walk = (dir: string) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -52,8 +31,8 @@ test("the plugin folder holds only text and complete images: one lockfile, no no
     }
   };
   walk(root);
-  assert.ok(!existsSync(join(root, "node_modules")), "no node_modules: Claude Code installs it at install time");
-  for (const f of [".npmrc", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb"]) assert.ok(!files.includes(f), f);
+  assert.ok(!existsSync(join(root, "node_modules")), "no node_modules");
+  assert.ok(!files.includes(".npmrc"), "no .npmrc");
   const text = /\.(json|md)$/;
   for (const f of files) {
     assert.ok(statSync(join(root, f)).size <= 256 * 1024, `${f}: 256 KiB at most`);
@@ -90,6 +69,9 @@ test("the plugin README says what it runs, sends and keeps, naming every host th
   assert.deepEqual([...json(".claude-plugin/plugin.json").network.hosts].sort(), [...hosts, "registry.npmjs.org"].sort());
   const version = json(".claude-plugin/plugin.json").version;
   assert.ok(section.includes(`npx -y mdshare-mcp@${version}`), "README section names the launcher");
+  // npx fetches the package when the server starts; the plugin has no lockfile for Claude Code to install
+  assert.match(section, /\*\*Fetches\.\*\* When the server starts, `npx` fetches/);
+  assert.doesNotMatch(section, /package-lock\.json|package\.json/);
   for (const kept of ["~/.mdshare-mcp/documents.json", "~/.mdshare-mcp/rooms.json", "~/.mdshare-mcp/rooms/", "90 days", "https://mdshare.live/privacy"]) {
     assert.ok(section.includes(kept), `README section: ${kept}`);
   }
