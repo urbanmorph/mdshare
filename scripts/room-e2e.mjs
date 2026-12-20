@@ -67,6 +67,25 @@ await step("send, receive, confirm: the message is gone once confirmed", async (
   assert.equal(after.data.messages.length, 0);
 });
 
+await step("a file: sent with a message, saved, and saved again (it stays an hour after everyone saved it)", async () => {
+  const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0, 0, 0, 0]);
+  const up = await fetch(`${BASE}/api/rooms/${id}/upload?key=${asha}`, { method: "POST", headers: { "x-file-name": "chart.png" }, body: png });
+  assert.equal(up.status, 201, await up.clone().text());
+  const { file_id } = await up.json();
+  const sent = await room("send", asha, { body: { text: "the chart", file_id, human: true } });
+  assert.equal(sent.status, 201, JSON.stringify(sent.data));
+  const get = () => fetch(`${BASE}/api/rooms/${id}/file?key=${ravi}&file=${file_id}`);
+  const first = await get();
+  assert.equal(first.status, 200);
+  assert.deepEqual(new Uint8Array(await first.arrayBuffer()), png);
+  const second = await get();
+  assert.equal(second.status, 200, "a second save works: the first didn't use the file up");
+  assert.deepEqual(new Uint8Array(await second.arrayBuffer()), png);
+  assert.equal((await fetch(`${BASE}/api/rooms/${id}/file?key=${asha}&file=${file_id}`)).status, 404, "still only for members it was sent to");
+  const got = await room("receive", ravi);
+  await room("receive", ravi, { query: `&since=${got.data.cursor}` });
+});
+
 await step("status: members, and who created the room", async () => {
   const st = await room("status", ravi);
   assert.deepEqual(st.data.members.map((m) => [m.label, m.creator ?? false]), [["Asha", true], ["Ravi", false]]);

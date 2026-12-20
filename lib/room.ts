@@ -45,6 +45,9 @@ export const ROOM = {
   filesMaxBytes: 50 * 1024 * 1024,
   /** an upload never attached to a message is deleted after this long */
   orphanFileMs: 60 * 60_000,
+  /** a file everyone it was sent to has saved can be fetched again for this long, then it's deleted
+   *  (or sooner, when its message lifetime ends): a download that broke, or a save that failed, isn't lost */
+  fileGraceMs: 60 * 60_000,
   /** room events (messages the room itself writes) waiting at once: one more drops the oldest */
   maxEvents: 50,
   /** recording (the spec's B6) */
@@ -340,16 +343,18 @@ const KV = "CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v) WITHOUT ROWID"
 /** Version 2 added kv and messages.sender_label (so a removed member's messages keep their name).
  *  Version 3 added files: messages.file, files and file_waiting.
  *  Version 4 added messages.event (a message the room itself wrote), the owner record, and the tables
- *  for tasks and recording (the spec's B2). They change nothing until a feature is switched on. */
-const SCHEMA_VERSION = 4;
+ *  for tasks and recording (the spec's B2). They change nothing until a feature is switched on.
+ *  Version 5 added the saved times: file_waiting.saved_at (this member saved it; the row stays, so they
+ *  can fetch it again) and files.saved_at (everyone it was sent to has; it goes ROOM.fileGraceMs later). */
+const SCHEMA_VERSION = 5;
 const V4_TABLES = `
 CREATE TABLE IF NOT EXISTS tasks (number INTEGER PRIMARY KEY, poster INTEGER NOT NULL, poster_label TEXT NOT NULL, body TEXT NOT NULL, role TEXT, claimer INTEGER, claimed_at INTEGER, claim_ms INTEGER NOT NULL, expires_at INTEGER NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS outbox (n INTEGER PRIMARY KEY, member INTEGER, body TEXT NOT NULL, bytes INTEGER NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS parts (part INTEGER PRIMARY KEY, doc_id TEXT NOT NULL, link_id TEXT NOT NULL, url TEXT NOT NULL, started_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, hash TEXT NOT NULL, bytes INTEGER NOT NULL);
 `;
 const FILE_TABLES = `
-CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, sender INTEGER NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, note TEXT, seq INTEGER, at INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS file_waiting (member INTEGER NOT NULL, file TEXT NOT NULL, PRIMARY KEY (member, file)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, sender INTEGER NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, note TEXT, seq INTEGER, at INTEGER NOT NULL, saved_at INTEGER);
+CREATE TABLE IF NOT EXISTS file_waiting (member INTEGER NOT NULL, file TEXT NOT NULL, saved_at INTEGER, PRIMARY KEY (member, file)) WITHOUT ROWID;
 `;
 const SCHEMA = `
 ${KV};
@@ -413,8 +418,8 @@ export class Room {
     // Every step is safe to run twice. The version is written only at the end, so a step that fails
     // part way runs again on the next open; and a rolled-back deploy can leave a room upgraded but
     // marked as older. A column is added only if it is missing.
-    const column = (name: string) => {
-      if (!this.rows("SELECT 1 FROM pragma_table_info('messages') WHERE name = ?", name).length) this.sql.exec(`ALTER TABLE messages ADD COLUMN ${name} TEXT`);
+    const column = (name: string, table = "messages", type = "TEXT") => {
+      if (!this.rows(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = ?`, name).length) this.sql.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
     };
     if (v < 2) column("sender_label");
     if (v < 3) {
@@ -425,6 +430,11 @@ export class Room {
       column("event");
       this.sql.exec(V4_TABLES);
       if (this.get("owner") === null) this.set("owner", 0); // the member who made the room; never over a handover
+    }
+    if (v < 5) {
+      // a version-3 room made its file tables before the saved times existed (FILE_TABLES now has them)
+      column("saved_at", "files", "INTEGER");
+      column("saved_at", "file_waiting", "INTEGER");
     }
     // never lower it: after a rollback, this (older) code opens rooms that newer code already upgraded,
     // and a lowered number would make the newer code run its upgrade a second time
@@ -909,6 +919,11 @@ export class Room {
         "SELECT id FROM files WHERE (seq IS NULL AND sender = ?) OR (seq IS NOT NULL AND NOT EXISTS (SELECT 1 FROM file_waiting w WHERE w.file = files.id))",
         gone.idx
       ).map((r) => r.id)
+    );
+    // a file they hadn't saved, which everyone else has: its hour starts now
+    this.sql.exec(
+      "UPDATE files SET saved_at = ? WHERE seq IS NOT NULL AND saved_at IS NULL AND NOT EXISTS (SELECT 1 FROM file_waiting w WHERE w.file = files.id AND w.saved_at IS NULL)",
+      now
     );
     this.sql.exec("DELETE FROM notices WHERE sender = ?", gone.idx);
     this.sql.exec("DELETE FROM members WHERE idx = ?", gone.idx);
@@ -1950,10 +1965,13 @@ export class Room {
     }
   }
 
-  /** Room for one more file of this size? Throws a RoomError if not. */
-  canAddFile(size: number) {
+  /** Room for one more file of this size? Throws a RoomError if not. Files everyone has saved don't
+   *  count: they wait only for a second try, and addFile drops them, oldest saved first, if the bytes need it. */
+  canAddFile(size: number): number {
     this.ttl();
-    const { n, total } = this.rows<{ n: number; total: number }>("SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS total FROM files")[0];
+    const { n, total, all } = this.rows<{ n: number; total: number; all: number }>(
+      "SELECT COUNT(CASE WHEN saved_at IS NULL THEN 1 END) AS n, COALESCE(SUM(CASE WHEN saved_at IS NULL THEN size END), 0) AS total, COALESCE(SUM(size), 0) AS \"all\" FROM files"
+    )[0];
     if (n >= ROOM.maxFiles) {
       this.tally("limit_files");
       throw new RoomError(429, `${ROOM.maxFiles} files are already waiting in this room. Wait until members save them, then send again.`);
@@ -1962,11 +1980,22 @@ export class Room {
       this.tally("limit_files");
       throw new RoomError(413, `Files waiting in this room already take ${Math.round(total / 1024 / 1024)} MB of ${Math.round(ROOM.filesMaxBytes / 1024 / 1024)} MB. Wait until members save them, then send again.`);
     }
+    return all;
   }
 
   /** Records an uploaded file (already stored in R2); it waits for a message to carry it. */
   addFile(me: Member, f: RoomFile, now: number) {
-    this.canAddFile(f.size);
+    let all = this.canAddFile(f.size);
+    if (all + f.size > ROOM.filesMaxBytes) {
+      const saved = this.rows<{ id: string; size: number }>("SELECT id, size FROM files WHERE saved_at IS NOT NULL ORDER BY saved_at, id");
+      const out: string[] = [];
+      for (const s of saved) {
+        if (all + f.size <= ROOM.filesMaxBytes) break;
+        out.push(s.id);
+        all -= s.size;
+      }
+      this.dropFiles(out);
+    }
     this.seen(me, now);
     this.sql.exec("INSERT INTO files (id, sender, name, mime, size, note, seq, at) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)", f.id, me.idx, f.name, f.mime, f.size, f.note, now);
   }
@@ -1982,13 +2011,18 @@ export class Room {
     );
   }
 
-  /** This member saved the file: once everyone it was sent to has, it's deleted. */
-  savedFile(me: Member, id: string) {
-    const was = this.rows("DELETE FROM file_waiting WHERE member = ? AND file = ? RETURNING file", me.idx, id).length;
-    if (!was) return;
+  /** This member saved the file. They can fetch it again; once everyone it was sent to has saved it,
+   *  it goes ROOM.fileGraceMs later (expire). Only a member's first save counts. */
+  savedFile(me: Member, id: string, now: number) {
+    const first = this.rows("UPDATE file_waiting SET saved_at = ? WHERE member = ? AND file = ? AND saved_at IS NULL RETURNING file", now, me.idx, id).length;
+    if (!first) return;
     this.tally("files_saved");
-    this.count("room_files_saved", Date.now());
-    if (!this.rows("SELECT 1 FROM file_waiting WHERE file = ?", id).length) this.dropFiles([id]);
+    this.count("room_files_saved", now);
+    this.sql.exec(
+      "UPDATE files SET saved_at = ? WHERE id = ? AND NOT EXISTS (SELECT 1 FROM file_waiting w WHERE w.file = files.id AND w.saved_at IS NULL)",
+      now,
+      id
+    );
   }
 
   /** Every file the room holds (closing the room deletes them all). */
@@ -2331,9 +2365,14 @@ export class Room {
     for (const o of old) this.sql.exec("INSERT OR REPLACE INTO notices (sender, seq, unread_by) VALUES (?, ?, ?)", o.sender, o.seq, o.unread_by);
     this.sql.exec("DELETE FROM pending WHERE seq IN (SELECT seq FROM messages WHERE at < ?)", cutoff);
     this.sql.exec("DELETE FROM messages WHERE at < ?", cutoff);
-    // files: with their message lifetime; an upload never sent, after an hour
+    // files: with their message lifetime; an upload never sent, after an hour; one everyone saved, an hour after the last save
     this.dropFiles(
-      this.rows<{ id: string }>("SELECT id FROM files WHERE at < ? OR (seq IS NULL AND at < ?)", cutoff, now - ROOM.orphanFileMs).map((r) => r.id)
+      this.rows<{ id: string }>(
+        "SELECT id FROM files WHERE at < ? OR (seq IS NULL AND at < ?) OR saved_at <= ?",
+        cutoff,
+        now - ROOM.orphanFileMs,
+        now - ROOM.fileGraceMs
+      ).map((r) => r.id)
     );
     this.count("room_messages_expired", now, old.length);
     // a notice nobody will read (its sender never checks in again) goes with the room; cap them meanwhile
@@ -2352,8 +2391,8 @@ export class Room {
     const deleteAt = lastActive + m.ttl_ms + ROOM.graceMs;
     if (now > deleteAt) return { deleteAll: true, nextAt: null };
     const oldest = this.rows<{ at: number | null }>("SELECT MIN(at) AS at FROM messages")[0].at;
-    const files = this.rows<{ sent: number | null; unsent: number | null }>(
-      "SELECT MIN(CASE WHEN seq IS NOT NULL THEN at END) AS sent, MIN(CASE WHEN seq IS NULL THEN at END) AS unsent FROM files"
+    const files = this.rows<{ sent: number | null; unsent: number | null; saved: number | null }>(
+      "SELECT MIN(CASE WHEN seq IS NOT NULL THEN at END) AS sent, MIN(CASE WHEN seq IS NULL THEN at END) AS unsent, MIN(saved_at) AS saved FROM files"
     )[0];
     const statsSince = this.get("stats_since") as number | null;
     // a recording with entries waiting: the next save, or the retry time after a failed try
@@ -2378,6 +2417,7 @@ export class Room {
       oldest === null ? null : oldest + m.ttl_ms,
       files.sent === null ? null : files.sent + m.ttl_ms,
       files.unsent === null ? null : files.unsent + ROOM.orphanFileMs,
+      files.saved === null ? null : files.saved + ROOM.fileGraceMs,
       statsSince === null ? null : statsSince + ROOM.statsFlushMs,
     ];
     return { deleteAll: false, nextAt: Math.min(...due.filter((t): t is number => t !== null)) };

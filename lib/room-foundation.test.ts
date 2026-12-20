@@ -96,16 +96,20 @@ function frozen(version: number) {
   return { d, f };
 }
 
-test("a room stored by version 3 upgrades to version 4: member 0 is its owner, and nothing waiting is lost", async () => {
+test("a room stored by version 3 upgrades to the current version: member 0 is its owner, its files gain saved times, and nothing waiting is lost", async () => {
   const { d, f } = frozen(3);
   const room = new Room(sqlite(d), MANAGERS);
   assert.equal(room.exists(), true);
-  assert.equal(Number(kv(d, "schema")), 4);
+  assert.equal(Number(kv(d, "schema")), 5);
   assert.strictEqual(kv(d, "owner"), 0, "the owner is written down, not assumed");
   const tables = (d.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((t) => t.name);
   for (const t of ["tasks", "outbox", "parts"]) assert.ok(tables.includes(t), `table ${t}`);
   const cols = (d.prepare("SELECT name FROM pragma_table_info('messages')").all() as { name: string }[]).map((c) => c.name);
   assert.ok(cols.includes("event"));
+  for (const t of ["files", "file_waiting"]) {
+    const c = (d.prepare(`SELECT name FROM pragma_table_info('${t}')`).all() as { name: string }[]).map((x) => x.name);
+    assert.ok(c.includes("saved_at"), `${t}.saved_at (version 5)`);
+  }
   const meera = room.member(await hashToken(f.keys.Meera))!;
   const got = room.receive(meera, 0, f.at + MIN);
   assert.deepEqual(got.messages.map((m) => [m.seq, m.from, "event" in m]), [[1, "Sathya", false], [3, "Sathya", false]]);
@@ -125,7 +129,7 @@ test("the upgrade is safe to run twice, and keeps an owner who was handed the ro
   d.prepare("UPDATE kv SET v = 3 WHERE k = 'schema'").run(); // as if the version had been lowered
   const again = new Room(sqlite(d), MANAGERS);
   assert.equal(again.exists(), true); // "duplicate column name" would throw here
-  assert.equal(Number(kv(d, "schema")), 4);
+  assert.equal(Number(kv(d, "schema")), 5);
   assert.equal(Number(kv(d, "owner")), ravi.idx);
 });
 
@@ -136,14 +140,14 @@ test("a room marked as an older version, with newer columns already there, still
     d.prepare("UPDATE kv SET v = ? WHERE k = 'schema'").run(marked); // version 3's columns exist, the version write never happened
     const room = new Room(sqlite(d), MANAGERS);
     assert.equal(room.exists(), true, `marked as version ${marked}`);
-    assert.equal(Number(kv(d, "schema")), 4);
+    assert.equal(Number(kv(d, "schema")), 5);
   }
 });
 
 test("a new room has an owner: the member who made it", async () => {
   const { d, call } = await newRoom();
   assert.strictEqual(kv(d, "owner"), 0, "the owner is written down, not assumed");
-  assert.equal(Number(kv(d, "schema")), 4);
+  assert.equal(Number(kv(d, "schema")), 5);
   const st = (await call("status", "Ravi")).data;
   assert.deepEqual(st.members.map((m: Json) => [m.label, m.creator ?? false, m.owner ?? false, m.manager ?? false]), [
     ["Asha", true, true, false], ["Ravi", false, false, false], ["Meera", false, false, false],

@@ -7,8 +7,8 @@ import { sqlite } from "./test-room-sql.ts";
 import { DatabaseSync } from "node:sqlite";
 
 // Files through the room's HTTP handler (lib/room-api.ts): upload (checked by lib/room-files.ts,
-// stored through effects.putFile), send with file_id, download once per recipient with the headers
-// that keep a browser from opening it, then deleted from storage once everyone has it.
+// stored through effects.putFile), send with file_id, download by each recipient with the headers
+// that keep a browser from opening it, then deleted from storage an hour after everyone has it.
 
 const T0 = Date.UTC(2026, 11, 17, 9);
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0, 0, 0, 0]);
@@ -43,8 +43,8 @@ async function setup() {
 const upload = (call: Awaited<ReturnType<typeof setup>>["call"], bytes: Uint8Array, name: string) =>
   call("upload", "mbr_host", { body: bytes, headers: { "x-file-name": encodeURIComponent(name) } });
 
-test("upload, send, download: the file arrives with its name and type, then it's deleted", async () => {
-  const { call, store, trash } = await setup();
+test("upload, send, download: the file arrives with its name and type; an hour after everyone saved it, it's deleted", async () => {
+  const { room, call, store, trash } = await setup();
   const up = await upload(call, PNG, "screen shot.png");
   assert.equal(up.status, 201);
   const f = (await up.json()) as { file_id: string; name: string; size: number; mime: string };
@@ -62,8 +62,11 @@ test("upload, send, download: the file arrives with its name and type, then it's
   assert.equal(dl.headers.get("x-content-type-options"), "nosniff");
   assert.match(dl.headers.get("content-security-policy") ?? "", /sandbox/);
   assert.deepEqual(new Uint8Array(await dl.arrayBuffer()), PNG);
-  assert.deepEqual(trash(), [f.file_id], "saved by everyone it was sent to: deleted");
-  assert.equal((await call("file", "mbr_ravi", { query: `?file=${f.file_id}` })).status, 404, "once saved, it's gone");
+  assert.deepEqual(trash(), [], "saved by everyone it was sent to: kept an hour for a second try");
+  assert.equal((await call("file", "mbr_ravi", { query: `?file=${f.file_id}` })).status, 200, "a second download works");
+  room.expire(T0 + 3_600_000);
+  assert.deepEqual(trash(), [f.file_id], "an hour later, deleted");
+  assert.equal((await call("file", "mbr_ravi", { query: `?file=${f.file_id}` })).status, 404, "then it's gone");
 });
 
 test("refused types never reach storage, and the summary counts why", async () => {

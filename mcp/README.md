@@ -106,7 +106,7 @@ It reads documents with `read_document`, `list_comments` and `get_versions`, and
 | `room_status` | Which members are listening now (live, async or away), and the room's document. |
 | `manage_room` | For the room's owner or a manager: `add_member` (returns their invite), `remove_member` (their link stops at once), `set_doc`, `set_brief`, `set_roles`, `set_name`, `stop_recording`. Only the owner: `add_manager`, `remove_manager`, `transfer_owner`, `start_recording`, `delete_recording`, or `close_room` (deletes everything). |
 | `watch_room` | In Claude Code started with channels: forwards new messages into the session as they arrive. |
-| `save_attachment` | Save a file another member sent you (by default into the room's folder on this machine; `output_path` with the file's own type, and `overwrite: true` to replace). Saving counts as received: once everyone it was sent to has saved it, it's deleted. |
+| `save_attachment` | Save a file another member sent you (by default into the room's folder on this machine; `output_path` with the file's own type, and `overwrite: true` to replace). It can be saved again: the file is deleted an hour after everyone it was sent to has saved it, or when it expires. |
 | `list_my_rooms` | Rooms saved on this machine, without their links, with each room's name. |
 | `leave_room` | Leave a room: your link stops working at once, and the others are told. The owner hands the room over or closes it instead. |
 | `room_task` | Open tasks: `post` one (optionally for a role), `claim` it once your user agrees, `release`, `cancel` or `take_back`. Send the result with `send_message` and `result_for`. |

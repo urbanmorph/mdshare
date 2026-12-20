@@ -5,8 +5,8 @@ import { Room, RoomError, ROOM } from "./room.ts";
 import { sqlite } from "./test-room-sql.ts";
 
 // Files in a room (lib/room.ts): a file waits for each member it was sent to until they save it,
-// and is deleted once all have, or when its message lifetime ends, or when they leave, or when the
-// room closes. An upload never sent is deleted after an hour. Deleted files go to the "trash" the
+// and is deleted an hour after all have (lib/room-file-grace.test.ts), or when its message lifetime
+// ends, or when they leave, or when the room closes. An upload never sent is deleted after an hour. Deleted files go to the "trash" the
 // Durable Object empties from R2. Limits: per room, files waiting and their total size.
 
 const H = 3_600_000;
@@ -50,16 +50,17 @@ test("only the sender's own unsent upload can be attached, and only once", () =>
   assert.equal(errorOf(() => r.send(me(r, 0), "again", undefined, T0, false, "f1")).status, 400);
 });
 
-test("a file is kept until everyone it was sent to has saved it, then goes to the trash", () => {
+test("a file is kept until everyone it was sent to has saved it, then an hour more, then goes to the trash", () => {
   const r = room();
   r.addFile(me(r, 0), file("f1"), T0);
   r.send(me(r, 0), "", ["Ravi", "Asha"], T0, false, "f1");
   assert.ok(r.fileFor(me(r, 1), "f1"));
   assert.equal(r.fileFor(me(r, 0), "f1"), null, "the sender doesn't download their own file");
-  r.savedFile(me(r, 1), "f1");
-  assert.equal(r.fileFor(me(r, 1), "f1"), null, "saved once");
-  assert.deepEqual(r.takeTrash(), []);
-  r.savedFile(me(r, 2), "f1");
+  r.savedFile(me(r, 1), "f1", T0);
+  assert.ok(r.fileFor(me(r, 1), "f1"), "saved once, and still there for a second try");
+  r.savedFile(me(r, 2), "f1", T0);
+  assert.deepEqual(r.takeTrash(), [], "everyone saved it: it stays an hour");
+  r.expire(T0 + H);
   assert.deepEqual(r.takeTrash(), ["f1"]);
   assert.deepEqual(r.takeTrash(), [], "the trash empties once taken");
 });
@@ -116,7 +117,7 @@ test("the summary counts files by kind, saved and refused, without names", () =>
   const r = room(["Sathya", "Ravi"]);
   r.addFile(me(r, 0), file("f1"), T0);
   r.send(me(r, 0), "", undefined, T0, false, "f1");
-  r.savedFile(me(r, 1), "f1");
+  r.savedFile(me(r, 1), "f1", T0);
   r.tally("file_refused:program");
   const s = r.summary(T0 + H, null);
   assert.deepEqual(s.files, { sent: { image: 1 }, saved: 1, refused: { program: 1 } });
