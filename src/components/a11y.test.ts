@@ -209,3 +209,13 @@ test("a refused save says why, not 'check your connection'", () => {
   const src = readFileSync(resolve(ROOT, "lib/use-document-sync.ts"), "utf8");
   assert.match(src, /if \(!res\.ok\) \{\s*showStatus\(refusedStatus\(res\.status\)\);/);
 });
+
+test("the screen after creating a document: each read-only field is named by its title and described by its caption", () => {
+  const src = read("src/components/Home.tsx");
+  // one field component, so the share link and the admin link are labelled the same way
+  assert.match(src, /<label htmlFor=\{id\} className="[^"]*">\{title\}<\/label>/);
+  assert.match(src, /<p id=\{`\$\{id\}-caption`\} className="[^"]*">\{caption\}<\/p>/);
+  assert.match(src, /<input\s+id=\{id\}\s+type="text"\s+readOnly\s+aria-describedby=\{`\$\{id\}-caption`\}/);
+  assert.match(src, /<CopyField\s+id="share-url"\s+title="Link to share"/);
+  assert.match(src, /<CopyField\s+id="admin-url"\s+title="Your admin link"/);
+});

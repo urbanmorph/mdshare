@@ -12,6 +12,7 @@ import { useCopy } from "../../lib/use-copy";
 import { compactCount } from "../../lib/compact-count";
 import { prepareTurnstile, turnstileToken } from "../../lib/turnstile-client";
 import { TURNSTILE_HEADER } from "../../lib/turnstile-header";
+import { makeViewLink } from "../../components/ui/link-api";
 
 // The Turnstile check on a create (lib/turnstile.ts): a header with the token, or none. It refuses
 // nothing yet, so it waits at most 3 seconds.
@@ -20,11 +21,17 @@ async function createCheck(): Promise<Record<string, string>> {
   return token ? { [TURNSTILE_HEADER]: token } : {};
 }
 
-interface CreateResult {
+/** What POST /api/documents answers. */
+interface Created {
   document_id: string;
   admin_key: string;
   admin_url: string;
   expires_at?: string;
+}
+
+/** The screen after a create: the document, and a view link made right after it (null when it couldn't be). */
+interface CreateResult extends Created {
+  share_url: string | null;
 }
 
 // The message for a failed create: the server's reason, or plain words for a lost
@@ -35,6 +42,35 @@ const failureText = (err: unknown) =>
     : err instanceof Error && !(err instanceof SyntaxError)
       ? err.message
       : "Couldn't create the document. Try again.";
+
+/** A link on the screen after a create: its title (the field's label), a caption that says what it
+ *  is for, the link in a read-only field, and Copy. */
+function CopyField({ id, title, caption, value, copied, copyLabel, onCopy, tone }: {
+  id: string; title: string; caption: string; value: string; copied: boolean; copyLabel: string; onCopy: () => void; tone: string;
+}) {
+  return (
+    <div>
+      <label htmlFor={id} className="block text-sm font-semibold text-fg-strong">{title}</label>
+      <p id={`${id}-caption`} className="mt-0.5 mb-2 text-[13px] text-muted">{caption}</p>
+      <div className="flex gap-2">
+        <input
+          id={id}
+          type="text"
+          readOnly
+          aria-describedby={`${id}-caption`}
+          value={value}
+          className="flex-1 min-w-0 bg-raised border border-line-strong rounded-lg px-3 py-2 text-sm font-mono text-fg-soft truncate"
+        />
+        <button
+          onClick={onCopy}
+          className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors min-w-[72px] ${copyTone(copied ? "copied" : "idle", tone)}`}
+        >
+          {copyLabel}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 /** The paste box. showStats: the counts line under it (/new); the home page shows them as its own strip. */
 export default function Home({ showStats = true }: { showStats?: boolean }) {
@@ -98,7 +134,7 @@ export default function Home({ showStats = true }: { showStats?: boolean }) {
         body: "# Untitled\n\n",
       });
       if (!res.ok) throw new Error(await responseError(res, "Couldn't create the document"));
-      const data: CreateResult = await res.json();
+      const data: Created = await res.json();
       window.location.href = `${data.admin_url}&new=1`;
     } catch (err) {
       setError(failureText(err));
@@ -122,8 +158,9 @@ export default function Home({ showStats = true }: { showStats?: boolean }) {
 
       if (!res.ok) throw new Error(await responseError(res, "Couldn't create the document"));
 
-      const data: CreateResult = await res.json();
-      setResult(data);
+      // The document exists now: its share link is made here, once, never in an effect.
+      const data: Created = await res.json();
+      setResult({ ...data, share_url: await makeViewLink(data.document_id, data.admin_key) });
     } catch (err) {
       setError(failureText(err));
     } finally {
@@ -164,6 +201,7 @@ export default function Home({ showStats = true }: { showStats?: boolean }) {
   );
 
   if (result) {
+    const shareUrl = result.share_url;
     return (
       <div className="flex justify-center">
         <div className="w-full max-w-lg space-y-6">
@@ -171,53 +209,35 @@ export default function Home({ showStats = true }: { showStats?: boolean }) {
             <h2 className="text-3xl font-bold text-fg-strong">Document created</h2>
           </div>
 
-          <div className="bg-surface rounded-xl border border-line p-4 sm:p-6 space-y-4">
-            <div>
-              <label className="block text-xs font-semibold text-muted uppercase tracking-wide mb-2">
-                Admin link: your master key
-              </label>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  readOnly
-                  value={result.admin_url}
-                  className="flex-1 bg-raised border border-line-strong rounded-lg px-3 py-2 text-sm font-mono text-fg-soft truncate"
-                />
-                <button
-                  onClick={() => copy(result.admin_url, "url")}
-                  className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors min-w-[72px] ${copyTone(copied("url") ? "copied" : "idle")}`}
-                >
-                  {copyLabel("url", "Copy")}
-                </button>
-              </div>
-            </div>
+          <div className="bg-surface rounded-xl border border-line p-4 sm:p-6 space-y-5">
+            {shareUrl ? (
+              <CopyField
+                id="share-url"
+                title="Link to share"
+                caption="Anyone with this link can read the document."
+                value={shareUrl}
+                copied={copied("share")}
+                copyLabel={copyLabel("share", "Copy")}
+                onCopy={() => copy(shareUrl, "share")}
+                tone={BUTTON_TONE.primary}
+              />
+            ) : (
+              <p className="text-sm text-muted">Couldn't make a share link. Open the document and use Links.</p>
+            )}
 
-            <div>
-              <label className="block text-xs font-semibold text-muted uppercase tracking-wide mb-2">
-                Admin key
-              </label>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  readOnly
-                  value={result.admin_key}
-                  className="flex-1 bg-raised border border-line-strong rounded-lg px-3 py-2 text-sm font-mono text-fg-soft truncate"
-                />
-                <button
-                  onClick={() => copy(result.admin_key, "key")}
-                  className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors min-w-[72px] ${copyTone(copied("key") ? "copied" : "idle", "bg-raised-hover hover:bg-raised-active text-fg-soft")}`}
-                >
-                  {copyLabel("key", "Copy")}
-                </button>
-              </div>
-            </div>
-
-            <p className="text-[11px] text-muted text-center">
-              Bookmark the admin link. The admin key is also under Share links in your document.
-            </p>
+            <CopyField
+              id="admin-url"
+              title="Your admin link"
+              caption="Keep this link. It is the only way to manage the document."
+              value={result.admin_url}
+              copied={copied("url")}
+              copyLabel={copyLabel("url", "Copy")}
+              onCopy={() => copy(result.admin_url, "url")}
+              tone={BUTTON_TONE.secondary}
+            />
 
             {result.expires_at && (
-              <p className="text-[11px] text-muted text-center">
+              <p className="text-[13px] text-muted text-center">
                 Document expires {new Date(result.expires_at).toLocaleDateString()}
               </p>
             )}

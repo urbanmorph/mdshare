@@ -32,3 +32,9 @@ test("the VS Code extension downloads as a .vsix attachment", () => {
 test("/docs/raw is served as markdown", () => {
   assert.equal(rule("/docs/raw")["content-type"], "text/markdown; charset=utf-8");
 });
+
+// The photos are placeholders that will be replaced under the same names, so a day, not 30 days;
+// after that a visitor sees the old one at once while the browser checks for a new one.
+test("photos are cached for a day, then served while the browser checks for a new one", () => {
+  assert.equal(rule("/img/*")["cache-control"], "public, max-age=86400, stale-while-revalidate=604800");
+});

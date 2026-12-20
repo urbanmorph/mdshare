@@ -1,13 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { boxFailedImages } from "./image-box";
-import { firstRender, needsParser, type Rendered } from "./viewer-state";
-
-type Render = (content: string) => string | null;
+import { firstRender, loadOnce, needsParser, type Rendered } from "./viewer-state";
 
 // The parser (unified, remark, rehype, highlight.js) loads only when this tab must render the
 // markdown itself: the document changed while open, or the server didn't render it.
-let parser: Promise<Render> | null = null;
-const loadParser = () => (parser ??= import("./markdown-html").then((m) => m.markdownToHtml));
+const loadParser = loadOnce(() => import("./markdown-html").then((m) => m.markdownToHtml));
 
 interface MarkdownViewerProps {
   content: string;
@@ -21,7 +18,11 @@ export function MarkdownViewer({ content, initialHtml, initialContent }: Markdow
   useEffect(() => {
     if (!needsParser(rendered, content)) return;
     let current = true;
-    loadParser().then((render) => current && setRendered({ content, html: render(content) }));
+    loadParser()
+      .then((render) => current && setRendered({ content, html: render(content) }))
+      .catch(() => {
+        // the parser didn't load: the old HTML stays, and the next change tries again
+      });
     return () => {
       current = false;
     };

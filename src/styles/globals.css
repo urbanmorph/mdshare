@@ -250,6 +250,11 @@
 /* Headings in the site's own pages are monospace: the site's second font, for its technical feel. Not in
    documents: most are in other scripts. The type-* utilities set their sizes. */
 :is(h1, h2, h3):not(.doc-prose *) { font-family: var(--font-mono), var(--font-sans); letter-spacing: -0.02em; }
+/* A heading's last line never holds one word alone. In the base layer, so a heading's own
+   utility wins (type-title and the h1s balance their lines). */
+@layer base {
+  h2, h3 { text-wrap: pretty; }
+}
 
 body {
   background: var(--color-canvas);
@@ -290,6 +295,17 @@ select:focus-visible {
 .prose-docs table { width: 100%; border-collapse: collapse; margin: 0.75rem 0; font-size: 0.875rem; display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .prose-docs th { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 2px solid var(--color-line-strong); color: var(--color-fg-soft); font-weight: 600; }
 .prose-docs td { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--color-line-subtle); color: var(--color-fg-soft); }
+/* /compare (src/pages/compare.astro): the table scrolls in its own box, so it is a table again. Fixed
+   layout: a label column, six equal tool columns, the whole table on one screen at 1440 px. On a narrow
+   screen the row labels stay while the tools scroll; at 360 px one and a half tool columns show. */
+table.compare { --compare-label: clamp(7.5rem, 22vw, 17rem); display: table; table-layout: fixed; width: 100%; min-width: calc(var(--compare-label) + 6 * 8rem); margin: 0; border-collapse: separate; border-spacing: 0; font-size: 1rem; line-height: 1.45; }
+table.compare :is(th, td) { vertical-align: top; padding: 0.875rem 0.75rem; }
+table.compare thead :is(th, td) { vertical-align: bottom; color: var(--color-fg); border-bottom: 2px solid var(--color-line-strong); }
+table.compare thead td { width: var(--compare-label); }
+table.compare thead .compare-us { color: var(--color-accent); }
+table.compare th[scope="row"] { font-weight: 400; color: var(--color-fg); border-bottom: 1px solid var(--color-line-subtle); }
+table.compare :is(th[scope="row"], thead td) { position: sticky; left: 0; z-index: 1; background: var(--color-canvas); border-right: 1px solid var(--color-line); }
+@media (max-width: 640px) { table.compare :is(th, td) { padding-inline: 0.625rem; } }
 .prose-docs strong { color: var(--color-fg); }
 
 /* Lists on every .prose-docs page: bullets, and the same size and colour as the paragraphs.
@@ -299,9 +315,13 @@ select:focus-visible {
 :where(.prose-docs) ol { list-style: decimal; }
 :where(.prose-docs) li { margin-bottom: 0.25rem; }
 /* Links in text: one rule, so no page writes the classes by hand. A link's own classes win
-   (LinkButton, cards), because :where() has no specificity. */
-:where(.prose-docs) a { color: var(--color-accent); text-decoration: underline; text-underline-offset: 2px; }
-:where(.prose-docs) a:hover { color: var(--color-accent-hover); }
+   (LinkButton, cards): the rule is in @layer components, below Tailwind's utilities. Outside a
+   layer it would beat every utility, whatever the specificity, and paint a LinkButton's text
+   orange on orange. */
+@layer components {
+  :where(.prose-docs) a { color: var(--color-accent); text-decoration: underline; text-underline-offset: 2px; }
+  :where(.prose-docs) a:hover { color: var(--color-accent-hover); }
+}
 
 /* /docs: the API reference rendered from markdown (lib/docs-content.ts). */
 .docs-md h1 + p { color: var(--color-fg); font-size: 1.05rem; }

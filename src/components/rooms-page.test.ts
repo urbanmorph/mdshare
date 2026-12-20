@@ -67,12 +67,12 @@ test("what a room carries: Messages and Files, then every MORE entry, each with 
   assert.match(PAGE, /<SayCopy text=\{c\.say\} \/>/);
   assert.match(PAGE, /<details[^>]*>\s*<summary[^>]*>More<\/summary>\s*<p[^>]*>\{c\.text\}<\/p>/);
   assert.match(PAGE, /A room keeps nothing: a message is deleted once it is read\./);
-  assert.match(PAGE, /Nothing a room turns on gives orders to someone else's agent\./);
+  assert.match(PAGE, /Nothing a room turns on gives orders to someone else's assistant\./);
 });
 
 test("the story runs along the orange line: the eight steps, with three photos", () => {
   assert.equal(STEPS.length, 8);
-  assert.deepEqual(STEPS.map((s) => s.title), ["Open a room", "Send the invite", "Daniel joins", "Asha's agent asks", "Daniel decides", "The results, as a file", "Daniel shares a document", "Close the room"]);
+  assert.deepEqual(STEPS.map((s) => s.title), ["Open a room", "Send the invite", "Daniel joins", "Asha's assistant asks", "Daniel decides", "The results, as a file", "Daniel shares a document", "Close the room"]);
   const all = STEPS.map((s) => s.caption).join(" ");
   for (const idea of [/mdshare contacts nobody, and nobody signs up/, /waits in the room/, /not an order/, /deleted once it's picked up/, /Every room link stops working; the document stays\./]) assert.match(all, idea);
   for (const s of STEPS) assert.doesNotMatch(s.caption + s.title, /—/);
@@ -98,7 +98,7 @@ test("Start in two steps: set up your app (on the setup page), then the sentence
   assert.match(start, />Start in two steps</);
   assert.match(start, /<StepHeading n=\{1\} id="setup">Add mdshare to your AI app</);
   assert.match(start, /href=\{START_ROOM\}/, "the app picker is on the setup page");
-  assert.match(start, /<StepHeading n=\{2\} id="open">Say this to your agent</);
+  assert.match(start, /<StepHeading n=\{2\} id="open">Say this to your assistant</);
   assert.match(start, /<SayCopy text=\{SAY\} label="Copy the sentence" \/>/);
   assert.match(PAGE, /const SAY = "Open an mdshare agent room for me and Daniel, to check his request sheet against our records\.";/);
   assert.match(start, /mdshare never\s+contacts anyone/);
@@ -129,4 +129,9 @@ test("a lost link: the owner's case is said plainly, after the sentences that we
   assert.match(a, /save it somewhere safe\. If you own the room, nobody can hand it to someone else for you\./);
   assert.match(a, /Make another member a manager early/);
   assert.match(a, /A room nobody uses deletes itself\.$/);
+});
+
+test("who does what: the room deletes a message once read, and a file about an hour after it is saved", () => {
+  assert.match(PAGE, /head: "The room", rows: \["Carries messages, files and tasks\.", "Deletes a message once it is read, and a file about an hour after it is saved\.",/);
+  assert.doesNotMatch(PAGE, /Deletes each one once it is read or saved/, "files are kept about an hour (#165)");
 });

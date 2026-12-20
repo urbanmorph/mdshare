@@ -34,6 +34,11 @@
 /fonts/*
   Cache-Control: public, max-age=2592000
 
+# The photos keep their names too, but they are placeholders that will be replaced under the same
+# names: a day, then the old copy shows at once while the browser checks for a new one (a week).
+/img/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
 /favicon.ico
   Cache-Control: public, max-age=2592000
 

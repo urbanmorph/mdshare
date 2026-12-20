@@ -89,5 +89,24 @@ test("the editor renders on its first pass, so the column never collapses", () =
 test("the reader view is written once: it is the editor's loading view and the view-only page", () => {
   const view = readFileSync(resolve(ROOT, "src/components/DocumentView.tsx"), "utf8");
   assert.equal(view.match(/<MarkdownViewer\b/g)?.length, 1);
-  assert.match(view, /<Suspense fallback=\{reader\}>/);
+  assert.match(view, /<Suspense fallback=\{editable \? <>\{toolbarSpace\}\{reader\}<\/> : reader\}>/);
+});
+
+test("an edit or admin link keeps the toolbar's space from the first paint, so the text never jumps down", () => {
+  const frame = readFileSync(resolve(ROOT, "components/editor/toolbar-frame.ts"), "utf8");
+  assert.match(frame, /export const TOOLBAR_FRAME = "/);
+  assert.match(frame, /export const TOOLBAR_ROW = "h-11 sm:h-8"/, "the buttons' height: 44 px on a phone, 32 px from 640 px");
+  // the toolbar and both placeholders take their height from the same two classes
+  const toolbar = readFileSync(resolve(ROOT, "components/editor/toolbar.tsx"), "utf8");
+  assert.match(toolbar, /role="toolbar"[\s\S]*?className=\{`[^`]*\$\{TOOLBAR_FRAME\}`\}/);
+  assert.match(toolbar, /className=\{`\$\{TOOLBAR_ROW\} /, "every button is the row's height");
+  assert.doesNotMatch(toolbar, /\bh-11 sm:h-8\b/, "the height is written once, in toolbar-frame.ts");
+  const view = readFileSync(resolve(ROOT, "src/components/DocumentView.tsx"), "utf8");
+  assert.match(view, /<Suspense fallback=\{editable \? <>\{toolbarSpace\}\{reader\}<\/> : reader\}>/, "comment links have no toolbar, so no space");
+  assert.match(view, /const toolbarSpace = <div aria-hidden="true" className=\{TOOLBAR_FRAME\}><div className=\{TOOLBAR_ROW\} \/><\/div>;/);
+  const page = readFileSync(resolve(ROOT, "src/pages/d/[id].astro"), "utf8");
+  assert.match(page, /const editable = permission === "admin" \|\| permission === "edit";/);
+  const fallback = page.slice(page.indexOf('<div slot="fallback"'), page.indexOf("</DocumentView>"));
+  // header (65 px), then the toolbar's space for an editable link, then the reading area's padding, as the island lays them out
+  assert.match(fallback, /<div aria-hidden="true" class="h-\[65px\] shrink-0" \/>\s*\{editable && <div aria-hidden="true" class=\{TOOLBAR_FRAME\}><div class=\{TOOLBAR_ROW\} \/><\/div>\}\s*<div class="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">/);
 });

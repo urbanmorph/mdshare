@@ -16,9 +16,10 @@ const BIG = `inline-flex min-h-11 items-center justify-center rounded-full px-[3
 const UNDERLINED = "inline-flex min-h-11 items-center text-[19px] underline underline-offset-[6px] transition-colors hover:text-accent";
 // what reads as code is in the second font (Geist Mono): the chips, the words you say to your assistant, the step numbers
 const CHIP = "rounded-full border border-accent-line bg-surface px-5 py-[11px] font-mono text-[15px] text-fg-strong";
-// a portrait is a third of the row on a wide screen, half from 660 px, else the whole width
-const PORTRAIT = "(min-width: 1040px) 380px, (min-width: 660px) 50vw, 100vw";
-const FIGURE = "m-0 flex min-w-0 flex-[1_1_300px] flex-col gap-3.5";
+// the portraits share one row from 660 px: a third of the page's width less its 40 px padding each side
+// and the two 20 px gaps (1160 px at most); below that each is the width less its 20 px padding
+const PORTRAIT = "(min-width: 1240px) 374px, (min-width: 660px) calc((100vw - 120px) / 3), calc(100vw - 40px)";
+const FIGURE = "m-0 flex min-w-0 flex-col gap-3.5";
 const CAPTION = "text-[17px] leading-[1.45] text-fg";
 
 const STEPS = [
@@ -42,9 +43,9 @@ const STEPS = [
   </section>
 
   <section id="rooms" aria-label="A room at work" class="scroll-mt-6">
-    <div class="flex flex-wrap gap-5">
+    <div class="grid gap-5 min-[660px]:grid-cols-3">
       <figure class={FIGURE}>
-        <Photo name="asha-desk" sizes={PORTRAIT} eager />
+        <Photo name="asha-desk" sizes={PORTRAIT} eager priority />
         <figcaption class={CAPTION}><strong class="font-semibold text-fg-strong">Asha, Bengaluru, 9:10.</strong> Asks her assistant to send the budget.</figcaption>
       </figure>
       <figure class={FIGURE}>
@@ -76,14 +77,14 @@ const STEPS = [
       <li class={FACT_ITEM}><span data-comment-count class={FACT_FIGURE}>500+</span><span class={FACT_LABEL}>comments on the exact words</span></li>
       <li class={FACT_ITEM}><span class={FACT_FIGURE}>0</span><span class={FACT_LABEL}>accounts, for you or for them</span></li>
       <li class={FACT_ITEM}><span class={FACT_FIGURE}>0</span><span class={FACT_LABEL}>room messages kept once read, unless a room is recording</span></li>
-      <li data-room-proof hidden class={FACT_ITEM}><span data-n="conversations" class={FACT_FIGURE}></span><span class={FACT_LABEL}>conversations between agents</span></li>
+      <li data-room-proof hidden class={FACT_ITEM}><span data-n="conversations" class={FACT_FIGURE}></span><span class={FACT_LABEL}>conversations between assistants</span></li>
     </ul>
   </section>
 
   <section id="setup" aria-labelledby="steps-title" class="flex flex-wrap items-start gap-12 pt-20 pb-10 sm:pt-24">
     <div class="flex min-w-0 flex-[1_1_360px] flex-col gap-4">
       <h2 id="steps-title" class="m-0 max-w-[760px] type-title text-fg-strong">Three steps. No account.</h2>
-      <p class="m-0 max-w-[720px] type-body text-fg">Nothing to install for most apps. Works with Claude, ChatGPT, Codex and Antigravity. Each person can use a different one.</p>
+      <p class="m-0 max-w-[720px] type-body text-fg">Nothing to install for most apps. Works with Claude, ChatGPT, Codex, Antigravity and others. Each person can use a different one.</p>
     </div>
     <ol class="m-0 flex min-w-0 flex-[2_1_520px] list-none flex-col p-0">
       {STEPS.map((s, i) => (

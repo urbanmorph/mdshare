@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { STYLESHEET, contrast, declarations, themeTokens } from "../../lib/test-theme-tokens.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (file: string) => readFileSync(resolve(ROOT, file), "utf8");
@@ -54,21 +55,91 @@ test("the convert page's recipes: each converter, a command, and the date it was
   assert.match(read("src/pages/api/documents.ts"), /admin_url:/);
 });
 
-test("/compare: mdshare against markdown sharing tools and agent messaging, in one table, each fact checked", () => {
+test("/compare: two tables, documents and assistants, each against the tools people use for it, each fact checked", () => {
   const page = read("src/pages/compare.astro");
-  assert.equal(titleOf(page), "Share markdown and let agents talk: tools compared | mdshare");
+  assert.equal(titleOf(page), "Share documents and let assistants talk, in one tool | mdshare");
   const description = descriptionOf(page);
   assert.ok(description.length >= 80 && description.length <= 200, `description ${description.length} characters`);
-  for (const tool of ["GitHub Gist", "HackMD", "Pastebin", "A2A protocol", "Copy and paste"]) assert.ok(page.includes(`"${tool}"`), tool);
-  // every cell says yes, no or partly; nothing left from the mockup's "check" markers
-  const rows = [...page.matchAll(/^\s*row\(/gm)].length;
-  assert.ok(rows >= 10, `${rows} rows`);
-  assert.doesNotMatch(page, /\[CHECK\]|"check"/i);
-  // checked on the tools' own sites, and the page says when and where
-  assert.match(page, /const CHECKED = "2026-12-17"/);
-  for (const source of ["docs.github.com", "github.com/github/github-mcp-server", "hackmd.io", "pastebin.com", "a2a-protocol.org"]) {
-    assert.ok(page.includes(`https://${source}`), source);
+  assert.match(page, /title="Share documents with people\. Let their assistants talk\. One tool does both\."/);
+  // a person's AI is their "assistant"; "agent" stays in "agent room" and in A2A's own notes
+  assert.doesNotMatch(page, /\b(your|their|my) agents?\b/i);
+  // two tables, each with its heading, its own scroll region and caption, and at least 10 rows
+  const docs = page.slice(page.indexOf('id: "documents"'), page.indexOf('id: "assistants"'));
+  const rooms = page.slice(page.indexOf('id: "assistants"'), page.indexOf("const sources"));
+  assert.ok(docs.length > 0 && rooms.length > 0, "both tables");
+  const tools = (t: string) => JSON.parse(/tools: (\[[^\]]*\])/.exec(t)?.[1] ?? "[]");
+  assert.deepEqual(tools(docs), ["Google Docs", "Claude Docs", "Notion", "ChatGPT shared link", "HackMD"]);
+  assert.deepEqual(tools(rooms), ["Copy and paste", "Slack with Claude or ChatGPT", "ChatGPT shared projects", "A2A protocol", "Agent chat apps"]);
+  for (const [t, heading, region] of [[docs, "Sharing a document with people", "Documents compared"], [rooms, "Letting assistants talk to each other", "Assistants compared"]]) {
+    assert.ok(t.includes(`heading: "${heading}"`) && t.includes(`region: "${region}"`), heading);
+    const rows = [...t.matchAll(/^\s*row\(/gm)].length;
+    assert.ok(rows >= 10, `${heading}: ${rows} rows`);
+    for (const r of [...t.matchAll(/^\s*row\(.*$/gm)]) assert.equal(r[0].match(/\["[ynpx]"/g)?.length, 6, r[0]);
   }
+  assert.match(page, /<h2 id=\{t\.id\}>\{t\.heading\}<\/h2>/);
+  assert.match(page, /href="#documents"/);
+  assert.match(page, /href="#assistants"/);
+  assert.match(page, /overflow-x-auto" role="region" aria-label=\{t\.region\} tabindex="0"/, "the keyboard can scroll each table");
+  assert.match(page, /<caption class="sr-only">mdshare compared with \{listOf\(t\.tools\)\}<\/caption>/);
+  assert.doesNotMatch(page, /compare-group|colspan/, "each table is one group; its h2 is the title");
+  assert.doesNotMatch(page, /\[CHECK\]|"check"/i);
+  // the rows where mdshare says No are there, shown like any other cell
+  const rowOf = (label: string) => page.split("\n").find((l) => l.trimStart().startsWith(`row("${label}"`)) ?? "";
+  const cellsOf = (label: string) => [...rowOf(label).matchAll(/\["([ynpx])"(?:, "([^"]*)")?\]/g)].map((m) => (m[2] ? `${m[1]}: ${m[2]}` : m[1]));
+  assert.equal(cellsOf("Private to named people who sign in")[0], "n: The link is the key");
+  assert.equal(cellsOf("Folders and search")[0], "n");
+  assert.equal(cellsOf("Inside your team's chat tool")[0], "n: Inside each person's AI app");
+  assert.equal(cellsOf("More than 8 in one conversation")[0], "n: Up to 8");
+  assert.equal(cellsOf("Make and share a link with no account")[5], "y: Guest note; anyone can edit", "HackMD makes guest notes");
+  assert.match(page, /Agent chat apps are Pachat, Crosswalk and AgentCouch, each checked on its own site\. The column says Yes only when all three do it\./);
+  assert.equal(page.match(/A dash means the row does not apply to that tool\./g)?.length, 1, "said once");
+  // checked on the tools' own sites, and the page says when and where
+  assert.match(page, /const CHECKED = "2026-12-20"/);
+  const urls = [...page.slice(page.indexOf("const sources"), page.indexOf("const faqs")).matchAll(/"(https:\/\/[^"]+)"/g)].map((m) => m[1]);
+  assert.equal(urls.length, 25, "every source");
+  for (const source of ["support.google.com", "claude.com/docs", "support.claude.com", "help.openai.com", "www.notion.com", "developers.notion.com", "hackmd.io", "slack.com", "a2a-protocol.org", "pachat.ai", "crosswalk.to", "agentcouch.dev"]) {
+    assert.ok(urls.some((u) => u.startsWith(`https://${source}`)), source);
+  }
+  for (const gone of ["GitHub Gist", "Pastebin", "pastebin.com", "docs.github.com"]) assert.ok(!page.includes(gone), gone);
+  // six questions; the JSON-LD comes from the same list
+  const faqs = page.slice(page.indexOf("const faqs"), page.indexOf("---", page.indexOf("const faqs")));
+  assert.equal(faqs.match(/^\s*q: "/gm)?.length, 6);
+  for (const q of ["What is an agent room?", "How is mdshare different from Google Docs, Claude Docs or Notion?", "How is an agent room different from Claude or ChatGPT in Slack?", "How is an agent room different from the A2A protocol?", "What does mdshare not do?", "Can people comment without an account?"]) {
+    assert.ok(faqs.includes(`q: "${q}"`), q);
+  }
+  // an icon for each mark, its word for screen readers, and a key that shows all four with their words
+  const mark = read("src/components/CompareMark.astro");
+  assert.match(mark, /aria-hidden="true"/);
+  assert.match(mark, /currentColor/);
+  assert.match(mark, /sr-only/);
+  for (const word of ["Yes", "No", "Partly", "Does not apply"]) assert.ok(mark.includes(`"${word}"`), word);
+  assert.match(page, /<CompareMark mark=\{mark\} \/>/, "each cell shows the icon");
+  assert.doesNotMatch(page, /\{SAY\[mark\]\}/, "no visible Yes/No word in the cells");
+  for (const m of ["y", "p", "n", "x"]) assert.match(page, new RegExp(`<CompareMark mark="${m}" visible />`), `the key shows ${m}`);
+  // the icon colours reach 3:1 (non-text), the notes 4.5:1, on the page and in the mdshare column, both modes
+  const CSS = STYLESHEET();
+  const DARK = themeTokens(CSS);
+  const LIGHT = new Map([...DARK, ...declarations(CSS, '[data-mode="light"]', "color-")]);
+  const colours = [...mark.matchAll(/text-([a-z-]+)/g)].map((m) => m[1]).filter((c) => DARK.has(c));
+  assert.ok(colours.length >= 3, `mark colours: ${colours}`);
+  for (const [mode, t] of [["dark", DARK], ["light", LIGHT]] as const) {
+    for (const bg of ["canvas", "surface"]) {
+      for (const c of colours) assert.ok(contrast(t.get(c)!, t.get(bg)!) >= 3, `${mode}: ${c} on ${bg}`);
+      assert.ok(contrast(t.get("muted")!, t.get(bg)!) >= 4.5, `${mode}: notes on ${bg}`);
+    }
+  }
+  // type size and reading: 16 px labels, 14 px notes, the label column fixed while the rest scrolls
+  const table = CSS.slice(CSS.indexOf("table.compare"), CSS.indexOf("/* Lists on every .prose-docs page"));
+  assert.ok(CSS.indexOf("table.compare") > CSS.indexOf(".prose-docs td {"), "after the .prose-docs td rule");
+  assert.match(table, /table\.compare \{[^}]*font-size: 1rem/);
+  assert.match(table, /vertical-align: top/);
+  assert.match(table, /position: sticky;[^}]*left: 0/);
+  assert.match(page, /<span class="block[^"]*text-sm[^"]*text-muted[^"]*">\{note\}/, "notes at 14 px, muted");
+  // the scroll box holds the cells' positioned sr-only words, so they never widen the page on a phone
+  assert.match(page, /<div class="relative[^"]*overflow-x-auto"[^>]*>\s*<table class="compare">/);
+  assert.match(page, /<caption class="sr-only">/);
+  assert.match(page, /<th scope="row"/);
+  assert.match(page, /<ul class="[^"]*max-w-lg[^"]*">/, "the sources list stays about 75 characters wide");
   assert.doesNotMatch(page, /\bthe only\b/i, "never claims to be the only one");
   assert.match(page, /<script type="application\/ld\+json" set:html=\{JSON\.stringify\(faqJsonLd\(faqs\)\)\}/);
   // found from the footer, the sitemap, robots.txt and llms.txt; not in the header
