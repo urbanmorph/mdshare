@@ -8,7 +8,7 @@ import Photo from "../components/Photo.astro";
 import LiveCounts from "../components/LiveCounts.astro";
 import { BUTTON_TONE } from "../../lib/button-tones";
 import { START_ROOM } from "../../lib/site-links";
-import { FACT_FIGURE, FACT_ITEM, FACT_LABEL, FACT_STRIP } from "../../lib/text-styles";
+import { CAPTION, FACT_FIGURE, FACT_ITEM, FACT_LABEL, FACT_STRIP } from "../../lib/text-styles";
 
 export const prerender = true;
 
@@ -20,7 +20,6 @@ const CHIP = "rounded-full border border-accent-line bg-surface px-5 py-[11px] f
 // and the two 20 px gaps (1160 px at most); below that each is the width less its 20 px padding
 const PORTRAIT = "(min-width: 1240px) 374px, (min-width: 660px) calc((100vw - 120px) / 3), calc(100vw - 40px)";
 const FIGURE = "m-0 flex min-w-0 flex-col gap-3.5";
-const CAPTION = "text-[17px] leading-[1.45] text-fg";
 
 const STEPS = [
   { title: "Ask your assistant to make a room", say: "Open an mdshare agent room called Budget review with Daniel and Helen." },

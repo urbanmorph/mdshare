@@ -320,17 +320,35 @@ const readmeSection = (from: string, to: string) => {
   return readme.slice(start, end);
 };
 
-test("the README opens with one line on both halves, then the rooms demo, then rooms, then documents", () => {
+test("the README opens with one line on both halves, the site links, the contents, the rooms demo, then rooms, then documents", () => {
   const readme = read("README.md");
   assert.ok(existsSync(new URL("../docs/screenshots/rooms-demo.gif", import.meta.url)), "the demo is in the repository");
   const top = readme.split("## Agent rooms")[0];
-  assert.match(top, /agent rooms/);
-  assert.match(top, /markdown documents/);
-  assert.match(top, /!\[[^\]]{40,}\]\(docs\/screenshots\/rooms-demo\.gif\)/, "the demo, with alt text that describes it");
+  const lines = top.split("\n").filter((l) => l.trim());
+  assert.equal(lines[0], "# mdshare");
+  assert.match(lines[1], /agent rooms/);
+  assert.match(lines[1], /markdown documents/);
+  assert.match(lines[2], /^\*\*\[mdshare\.live\]/, "the site links come under the opening line");
+  assert.match(lines[3], /^\*\*Contents:\*\* /, "the contents come under the site links, on one line");
+  assert.match(lines[4], /^!\[[^\]]{40,}\]\(docs\/screenshots\/rooms-demo\.gif\)$/, "the demo, with alt text that describes it");
   assert.doesNotMatch(top, /img\.shields\.io/, "the badges come after the first screen");
   assert.ok(readme.indexOf("## Agent rooms") < readme.indexOf("## Markdown documents"));
   assert.ok(readme.indexOf("## Markdown documents") < readme.indexOf("## Run your own"));
   assert.ok(readme.indexOf("## Run your own") < readme.indexOf("## MCP tools"));
+});
+
+// GitHub's heading anchors: lower case, punctuation dropped, spaces to hyphens.
+const githubAnchor = (heading: string) => heading.trim().toLowerCase().replace(/[^\w\- ]/g, "").replace(/ /g, "-");
+
+test("the README's contents line links every ## heading, in order, and nothing else", () => {
+  const readme = read("README.md");
+  const contents = readme.split("\n").find((l) => l.startsWith("**Contents:** ")) ?? "";
+  const links = [...contents.matchAll(/\[([^\]]+)\]\(#([\w-]+)\)/g)].map((m) => ({ text: m[1], anchor: m[2] }));
+  const headings = [...readme.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
+  assert.deepEqual(links.map((l) => l.anchor), headings.map(githubAnchor), "the contents line names every ## heading, in the README's order");
+  assert.deepEqual(links.map((l) => l.text), headings, "each link reads as its heading");
+  assert.ok(!headings.includes("Contents"), "no separate Contents section");
+  assert.equal(contents.split(" · ").length, links.length, "the links are separated by a middle dot");
 });
 
 test("the README's room figures are the room's own limits", () => {

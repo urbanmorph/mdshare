@@ -39,6 +39,12 @@
 /img/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
+# The rooms page's clip may be made again under the same name, as the photos are: the same rule.
+# The Worker answers /video/* (for Range), where this file doesn't apply: lib/video-route.ts sets the
+# same value, and lib/video-route.test.ts keeps the two equal.
+/video/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
 /favicon.ico
   Cache-Control: public, max-age=2592000
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { STEPS } from "../../lib/room-demo.ts";
@@ -134,4 +134,32 @@ test("a lost link: the owner's case is said plainly, after the sentences that we
 test("who does what: the room deletes a message once read, and a file about an hour after it is saved", () => {
   assert.match(PAGE, /head: "The room", rows: \["Carries messages, files and tasks\.", "Deletes a message once it is read, and a file about an hour after it is saved\.",/);
   assert.doesNotMatch(PAGE, /Deletes each one once it is read or saved/, "files are kept about an hour (#165)");
+});
+
+// The owner, 20 Dec: a real session at the top of the story. A plain <video>: nothing loads or moves
+// until the visitor presses play, and the five steps say in words what it shows.
+test("the story opens with the clip of a real session: a video that waits to be played, its caption, and what it shows in words", () => {
+  const story = PAGE.slice(PAGE.indexOf('<section id="story"'), PAGE.indexOf('<section aria-labelledby="who"'));
+  assert.equal(story.match(/<video\b/g)?.length, 1, "one video, in the story");
+  assert.equal(PAGE.match(/<video\b/g)?.length, 1);
+  const video = story.match(/<video\b([^>]*)>([\s\S]*?)<\/video>/);
+  assert.ok(video, "the video element");
+  const [, attrs, inner] = video!;
+  for (const a of [/\bcontrols\b/, /\bpreload="none"/, /\bplaysinline\b/, /\bmuted\b/, /\bposter="\/img\/rooms-demo-poster\.webp"/, /\bwidth="1280"/, /\bheight="720"/, /\baria-label="[^"]{20,}"/]) assert.match(attrs, a);
+  assert.doesNotMatch(attrs, /\bautoplay\b|\bloop\b/, "nothing moves unless the visitor starts it");
+  assert.match(inner, /<source src="\/video\/rooms-demo\.mp4" type="video\/mp4" \/>/);
+  assert.match(inner, /<a [^>]*href="\/video\/rooms-demo\.mp4"/, "a link to the file where the browser can't play it");
+  // the lead, the clip, its caption, what it shows, then the line and the eight steps, in that order
+  const order = ["Watch a real room, then follow one step by step.", "<video", "A real session, shortened: Claude Code and Codex, 20 December 2026.", "What the clip shows", "The orange line is the room. Follow it down.", "{STEPS.map("].map((s) => story.indexOf(s));
+  order.forEach((at, i) => assert.ok(at > 0 && (i === 0 || at > order[i - 1]), `in order: ${i}`));
+  const details = story.slice(story.indexOf("<details"), story.indexOf("</details>"));
+  assert.match(details, /<summary[^>]*min-h-11[^>]*>What the clip shows<\/summary>/, "a 44 px tap target");
+  assert.doesNotMatch(story.slice(0, story.indexOf("<details")), /<details[^>]*\bopen\b/, "closed");
+  assert.equal(details.match(/<li\b/g)?.length, 5, "five steps");
+  for (const s of [/Claude Code/, /Pricing review/, /pricing\.csv/, /invite/, /Codex/, /Stapler/, /12\.80 × 5 is 64\.00/, /64\.80/, /Anything new in the room\?/]) assert.match(details, s);
+  // the files: small enough to serve as they are
+  const mp4 = resolve(ROOT, "public/video/rooms-demo.mp4");
+  const poster = resolve(ROOT, "public/img/rooms-demo-poster.webp");
+  assert.ok(existsSync(mp4) && statSync(mp4).size < 1024 * 1024, "the video is under 1 MB");
+  assert.ok(existsSync(poster) && statSync(poster).size < 60 * 1024, "the poster is under 60 KB");
 });
