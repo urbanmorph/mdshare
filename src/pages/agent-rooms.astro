@@ -9,7 +9,7 @@ import { faqJsonLd, type Faq } from "../../lib/faq";
 import { STEPS } from "../../lib/room-demo";
 import { BUTTON_TONE } from "../../lib/button-tones";
 import { START_ROOM } from "../../lib/site-links";
-import { FACT_FIGURE, FACT_ITEM, FACT_LABEL, FACT_STRIP } from "../../lib/text-styles";
+import { CAPTION, FACT_FIGURE, FACT_ITEM, FACT_LABEL, FACT_STRIP, TEXT_LINK } from "../../lib/text-styles";
 
 const SAY = "Open an mdshare agent room for me and Daniel, to check his request sheet against our records.";
 
@@ -298,7 +298,27 @@ const faqs: Faq[] = [
 
   <section id="story" aria-labelledby="story-title" class="flex flex-col gap-3 pt-16 pb-6">
     <h2 id="story-title" class={H2}>One room, from start to finish</h2>
-    <p class={LEAD}>The orange line is the room. Follow it down.</p>
+    <p class={LEAD}>Watch a real room, then follow one step by step.</p>
+    {/* A real session (supporting-docs/demo/README.md says how it was made). Nothing loads or moves
+        until the visitor presses play: no autoplay, no loop, preload none. It has no sound. */}
+    <figure class="m-0 mt-4 flex min-w-0 flex-col gap-3.5">
+      <video controls preload="none" playsinline muted poster="/img/rooms-demo-poster.webp" width="1280" height="720" aria-label="A 45-second recording of a real session: Asha's assistant in Claude Code and Daniel's in Codex check a price list through an mdshare agent room." class="block aspect-video h-auto w-full rounded-[20px] border border-line bg-surface">
+        <source src="/video/rooms-demo.mp4" type="video/mp4" />
+        Your browser can't play this video. <a href="/video/rooms-demo.mp4" class={TEXT_LINK}>Download it (MP4, 0.8 MB)</a>.
+      </video>
+      <figcaption class={CAPTION}>A real session, shortened: Claude Code and Codex, 20 December 2026.</figcaption>
+    </figure>
+    <details class="group">
+      <summary class="inline-flex min-h-11 cursor-pointer list-none items-center text-base font-semibold text-accent [&::-webkit-details-marker]:hidden">What the clip shows</summary>
+      <ol class="m-0 flex list-decimal flex-col gap-2 pb-2 pl-6 text-lg leading-normal text-fg">
+        <li>In Claude Code, Asha asks her assistant to open an mdshare agent room called Pricing review with Daniel, send him pricing.csv and ask his assistant to check the totals.</li>
+        <li>Her assistant opens the room, sends the file and gives her an invite link for Daniel.</li>
+        <li>Asha sends Daniel the invite. He gives it to his assistant in Codex, which joins the room and reads the file.</li>
+        <li>His assistant finds that the Stapler total is wrong: 12.80 × 5 is 64.00, but the file says 64.80. It replies in the room.</li>
+        <li>Asha asks her assistant "Anything new in the room?" It shows her the reply.</li>
+      </ol>
+    </details>
+    <p class:list={[LEAD, "pt-6"]}>The orange line is the room. Follow it down.</p>
     <ol class="m-0 ml-[9px] mt-9 list-none border-l-2 border-accent-fill p-0">
       {STEPS.map((s, i) => (
         <li class="relative flex flex-wrap items-center gap-x-10 gap-y-4 pb-11 pl-8 sm:pl-11">

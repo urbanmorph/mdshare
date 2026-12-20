@@ -4,6 +4,9 @@
 export const TEXT_LINK =
   "text-accent hover:text-accent-hover underline underline-offset-2 decoration-accent/40 hover:decoration-accent-hover/70 transition-colors";
 
+/** The line under a photo or the rooms page's clip. */
+export const CAPTION = "text-[17px] leading-[1.45] text-fg";
+
 /** A strip of figures (the home page's numbers, the rooms page's "A room in numbers"): Geist Mono figures
  *  in orange, a short label under each. Flex, not grid, so an item still hidden (data-room-proof) leaves
  *  no gap: the others share the row. */

@@ -45,6 +45,18 @@ test("text tokens pass 4.5:1 on their backgrounds, in both modes", () => {
   }
 });
 
+// The keyboard focus ring: the same orange ring on every control, the native ones too (a disclosure's
+// summary, the rooms page's video, whose own controls sit inside it).
+test("one focus ring for every control, summary and video included", () => {
+  const rule = CSS.match(/((?:[\w[\]="-]+:focus-visible,\s*)*[\w[\]="-]+:focus-visible)\s*\{([^}]*)\}/);
+  assert.ok(rule, "the :focus-visible rule");
+  const selectors = rule![1].split(",").map((s) => s.trim().replace(":focus-visible", ""));
+  for (const el of ["a", "button", '[role="button"]', "input", "textarea", "select", "summary", "video"]) assert.ok(selectors.includes(el), el);
+  assert.match(rule![2], /outline: 2px solid var\(--color-accent-line\) !important;/);
+  // the clip keeps its own corners when focused (an unlayered border-radius would beat rounded-[20px])
+  assert.doesNotMatch(CSS, /(summary|video):focus-visible[^{]*\{[^}]*border-radius/);
+});
+
 test("editor colours pass 4.5:1 in both modes", () => {
   const ed = (sel: string) => declarations(CSS, sel, "ed-");
   const dark = new Map([...ed(".editor-area"), ["bg", DARK.get("canvas")!]]);

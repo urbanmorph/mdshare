@@ -38,3 +38,8 @@ test("/docs/raw is served as markdown", () => {
 test("photos are cached for a day, then served while the browser checks for a new one", () => {
   assert.equal(rule("/img/*")["cache-control"], "public, max-age=86400, stale-while-revalidate=604800");
 });
+
+// The rooms page's clip (public/video/) may be made again under the same name, as the photos are.
+test("the clip is cached like the photos", () => {
+  assert.equal(rule("/video/*")["cache-control"], rule("/img/*")["cache-control"]);
+});
