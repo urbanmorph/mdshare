@@ -122,7 +122,9 @@ test("the invite page folds step 1 into a Choose your app button, before Copy th
 });
 
 test("both home-page creates send a Turnstile token when one comes; the script loads on first use, not with the page", () => {
-  assert.equal(HOME.match(/\.\.\.\(await createCheck\(\)\)/g)?.length, 2, "blank and paste");
+  assert.equal(HOME.match(/\.\.\.\(await createCheck\(\)\)/g)?.length, 1, "in createDocument, which blank and paste both use");
+  assert.match(HOME.slice(HOME.indexOf("const handleBlank"), HOME.indexOf("const handleCreate")), /await createDocument\("# Untitled\\n\\n", \{ "X-Source": "blank" \}\)/);
+  assert.match(HOME.slice(HOME.indexOf("const handleCreate"), HOME.indexOf("const handleFile")), /await createDocument\(text\)/);
   assert.match(HOME, /turnstileToken\("create", \d+\)/);
   assert.match(HOME, /prepareTurnstile\("create"\)/);
   assert.match(HOME, /\{ once: true \}/);
@@ -306,7 +308,7 @@ test("text people read says assistant for their AI; agent stays in the product's
 test("after a create from the paste box, the card leads with a view link to share, then the admin link", () => {
   const create = HOME.slice(HOME.indexOf("const handleCreate"), HOME.indexOf("const handleFile"));
   // in the handler, after the create, so a re-render or strict mode never makes a second link
-  assert.match(create, /const data: Created = await res\.json\(\);\s*setResult\(\{ \.\.\.data, share_url: await makeViewLink\(data\.document_id, data\.admin_key\) \}\);/);
+  assert.match(create, /const data = await createDocument\(text\);\s*setResult\(\{ \.\.\.data, share_url: await makeViewLink\(data\.document_id, data\.admin_key\) \}\);/);
   assert.match(create, /finally \{\s*setLoading\(false\);/, "the button's loading state covers both requests");
   assert.doesNotMatch(HOME.slice(HOME.indexOf("const handleBlank"), HOME.indexOf("const handleCreate")), /makeViewLink/, "a blank page goes straight to the document");
   assert.equal(HOME.match(/makeViewLink\(/g)?.length, 1, "one call, in no effect");
