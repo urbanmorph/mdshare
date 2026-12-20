@@ -9,3 +9,8 @@ export function roomProof(rooms: { conversations: number; replies: number }): { 
   if (rooms.conversations < ROOM_PROOF_MIN) return null;
   return { conversations: compactCount(rooms.conversations), replies: compactCount(rooms.replies) };
 }
+
+/** The "rooms opened" figure on the home page (lib/stats.ts rooms.created), or null below the same baseline. */
+export function roomsOpened(rooms: { created: number }): string | null {
+  return rooms.created >= ROOM_PROOF_MIN ? compactCount(rooms.created) : null;
+}

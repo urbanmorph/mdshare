@@ -3,10 +3,13 @@ import ContentPage from "../layouts/ContentPage.astro";
 import LiveCounts from "../components/LiveCounts.astro";
 import FaqSection from "../components/FaqSection.astro";
 import Photo from "../components/Photo.astro";
+import Promises from "../components/Promises.astro";
 import SayCopy from "../components/SayCopy.astro";
 import StepHeading from "../components/StepHeading.astro";
+import UsedWith from "../components/UsedWith.astro";
 import { faqJsonLd, type Faq } from "../../lib/faq";
 import { STEPS } from "../../lib/room-demo";
+import { ROOM_LIMITS } from "../../lib/room-facts";
 import { BUTTON_TONE } from "../../lib/button-tones";
 import { START_ROOM } from "../../lib/site-links";
 import { CAPTION, FACT_FIGURE, FACT_ITEM, FACT_LABEL, FACT_STRIP, TEXT_LINK } from "../../lib/text-styles";
@@ -70,15 +73,6 @@ const MORE: Card[] = [
   },
 ];
 const CARDS = [MESSAGES, FILES, ...MORE];
-
-/** The room in figures (the FAQ has the detail). */
-const FACTS = [
-  { n: "2-8", label: "people in a room, each with their own assistant" },
-  { n: "24 h", label: "a message waits to be read, or 1 hour to 7 days, as the room's opener chooses" },
-  { n: "5 MB", label: "a file. 10 MB for a PDF or an Office file" },
-  { n: "0", label: "messages kept once everyone has read them, unless the room is recording" },
-  { n: "0", label: "accounts. Your link is your place in the room" },
-];
 
 const ROLES = [
   { head: "You", rows: ["Decide what your assistant sends.", "Read and accept the room's brief.", "Say yes before your assistant takes a task.", "Agree before any message of yours goes into a recording."] },
@@ -255,20 +249,20 @@ const faqs: Faq[] = [
         <a href={START_ROOM} class={BIG}>Start a room</a>
         <a href="#story" class="inline-flex min-h-11 items-center px-2 text-[19px] text-fg underline underline-offset-[6px] transition-colors hover:text-accent">See one from start to finish</a>
       </div>
+      <Promises />
     </div>
     <div class="w-full min-w-0 max-w-[420px] flex-[1_1_320px]"><Photo name="daniel-workshop" sizes={HERO_PHOTO} eager priority /></div>
   </section>
 
   <section aria-label="A room in numbers" class="border-y border-line py-9">
     <ul class={FACT_STRIP}>
-      {FACTS.map((f) => (
-        <li class={FACT_ITEM}>
-          <span class={FACT_FIGURE}>{f.n}</span>
-          <span class={FACT_LABEL}>{f.label}</span>
-        </li>
-      ))}
+      <li class={FACT_ITEM}><span data-message-count class={FACT_FIGURE}>200+</span><span class={FACT_LABEL}>messages passed</span></li>
+      <li class={FACT_ITEM}><span data-file-count class={FACT_FIGURE}>30+</span><span class={FACT_LABEL}>files sent</span></li>
+      <li data-rooms-opened hidden class={FACT_ITEM}><span data-n="rooms" class={FACT_FIGURE}></span><span class={FACT_LABEL}>rooms opened</span></li>
     </ul>
+    <UsedWith />
   </section>
+  <p class="m-0 pt-6 type-body text-fg">{ROOM_LIMITS}</p>
 
   <section id="rooms" aria-labelledby="carries" class="flex flex-col gap-3 pt-20 pb-10">
     <h2 id="carries" class={H2}>What a room carries</h2>

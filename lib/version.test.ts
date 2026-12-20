@@ -9,3 +9,8 @@ test("MCP_VERSION equals VERSION in mcp/src/core.js", () => {
   const core = readFileSync(new URL("../mcp/src/core.js", import.meta.url), "utf8");
   assert.equal(MCP_VERSION, core.match(/export const VERSION = "([^"]+)"/)?.[1]);
 });
+
+test("the Claude Code plugin runs the npm package at its exact version", () => {
+  const mcp = JSON.parse(readFileSync(new URL("../plugins/claude-code/.mcp.json", import.meta.url), "utf8"));
+  assert.deepEqual(mcp.mcpServers.mdshare.args, ["-y", `mdshare-mcp@${MCP_VERSION}`]);
+});
