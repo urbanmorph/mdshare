@@ -11,19 +11,15 @@ import { roomFeatures, NO_FEATURES, type RoomFeatures } from "./room-features.ts
 import { hashToken } from "./tokens.ts";
 import { sqlite } from "./test-room-sql.ts";
 import { Recorder, type RecorderDeps } from "./room-recorder.ts";
+import { roomHarness, NEEDS_PERSON, type Json } from "./test-room-harness.ts";
 import { formatManage, formatConsent, formatSend } from "../mcp/src/room-format.js";
 
 const T0 = Date.UTC(2026, 11, 18, 9);
 const MIN = 60_000;
 const REC = roomFeatures("managers,recording");
-const NEEDS_PERSON = "Ask your user first. Once they approve, call again with human: true.";
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Json = Record<string, any>;
 type Who = "Asha" | "Ravi" | "Meera";
 
-let rooms = 0;
 async function newRoom(features: RoomFeatures = REC) {
-  const room = new Room(sqlite(new DatabaseSync(":memory:")), features);
   // the real saver over documents kept in memory: the core's own tests cover its failures
   const docs = new Map<string, { content: string; content_hash: string; expires_at: string | null; hidden_at: string | null }>();
   let n = 0;
@@ -43,24 +39,12 @@ async function newRoom(features: RoomFeatures = REC) {
     },
     deleteParts: async (ids) => ids.forEach((docId) => docs.delete(docId)),
   };
-  const id = `rect${++rooms}`;
-  const keys: Record<Who, string> = { Asha: "mbr_asha", Ravi: "mbr_ravi", Meera: "mbr_meera" };
-  const members = await Promise.all(Object.entries(keys).map(async ([label, k]) => ({ label, key_hash: await hashToken(k) })));
-  const effects: Effects = { delivered() {}, removed() {}, closed: async () => {}, recorder: new Recorder(() => room, deps), saveWaitMs: 1000 };
-  const raw = (action: string, key: string, body?: unknown, now = T0) =>
-    roomRequest(room, id, new Request(`https://room/${action}`, { method: body === undefined ? "GET" : "POST", headers: { "x-room-key": key }, body: body === undefined ? undefined : JSON.stringify(body) }), now, effects);
-  await roomRequest(room, id, new Request("https://room/create", { method: "POST", body: JSON.stringify({ room_id: id, ttl_ms: 24 * 60 * MIN, members }) }), T0, effects);
-  const call = async (action: string, who: Who, body?: unknown, now = T0) => {
-    const res = await raw(action, keys[who], body, now);
-    return { status: res.status, data: (await res.json()) as Json };
-  };
+  const h = await roomHarness({ t0: T0, prefix: "rect", features, ttlMs: 24 * 60 * MIN, strictJson: true, effects: ({ room }) => ({ recorder: new Recorder(room, deps), saveWaitMs: 1000 }) });
+  const { call } = h;
   const manage = (who: Who, body: Json, now = T0) => call("manage", who, body, now);
   const consent = (who: Who, agree: boolean, human = true, now = T0) => call("member", who, { action: agree ? "agree_recording" : "withdraw_recording", human }, now);
-  const check = async (who: Who) => {
-    const res = await raw("check", keys[who]);
-    return { status: res.status, data: (await res.json()) as Json };
-  };
-  return { room, docs, call, manage, consent, check };
+  const check = (who: Who) => call("check", who);
+  return { room: h.room(), docs, call, manage, consent, check };
 }
 
 // ----- switched off, or not recording: nothing new

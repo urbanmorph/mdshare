@@ -4,11 +4,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { Room, RoomError, type Member } from "./room.ts";
-import { roomRequest, type Effects } from "./room-api.ts";
+import { RoomError, type Member } from "./room.ts";
 import { roomFeatures, NO_FEATURES, type RoomFeatures } from "./room-features.ts";
-import { hashToken } from "./tokens.ts";
-import { sqlite } from "./test-room-sql.ts";
+import { roomHarness, kv, type Json } from "./test-room-harness.ts";
 
 const T0 = Date.UTC(2026, 11, 18, 9);
 const MIN = 60_000;
@@ -17,40 +15,16 @@ const DAY = 24 * HOUR;
 const LIMITS = roomFeatures("limits");
 const HOURLY = "You sent 10 messages in the last hour with no person approving one. Ask your user: once they type or approve the next message, send it with human: true.";
 const DAILY = "You sent 30 messages in the last day with no person approving one. Ask your user: once they type or approve the next message, send it with human: true.";
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Json = Record<string, any>;
 type Who = "Asha" | "Ravi" | "Meera";
 const SENT = 201;
 
-let rooms = 0;
 /** A room of Asha (its owner), Ravi and Meera. `call` goes through the room's API, as a real call does. */
 async function newRoom(features: RoomFeatures = LIMITS, ttlMs = 7 * DAY) {
-  const d = new DatabaseSync(":memory:");
-  const room = new Room(sqlite(d), features);
-  const id = `lim${++rooms}`; // its own id: the per-member rate limits are keyed by room
-  const keys: Record<Who, string> = { Asha: "mbr_asha", Ravi: "mbr_ravi", Meera: "mbr_meera" };
-  const members = await Promise.all(Object.entries(keys).map(async ([label, k]) => ({ label, key_hash: await hashToken(k) })));
-  const effects: Effects = { delivered() {}, removed() {}, closed: async () => {} };
-  const raw = (action: string, key: string, body?: unknown, now = T0, app?: string) =>
-    roomRequest(
-      room,
-      id,
-      new Request(`https://room/${action}`, {
-        method: body === undefined ? "GET" : "POST",
-        headers: { "x-room-key": key, ...(app ? { "x-room-client": app } : {}) },
-        body: body === undefined ? undefined : JSON.stringify(body),
-      }),
-      now,
-      effects
-    );
-  const created = await roomRequest(room, id, new Request("https://room/create", { method: "POST", body: JSON.stringify({ room_id: id, ttl_ms: ttlMs, members }) }), T0, effects);
-  assert.equal(created.status, 201);
-  const call = async (action: string, who: Who, body?: unknown, now = T0, app?: string) => {
-    const res = await raw(action, keys[who], body, now, app);
-    return { status: res.status, data: (await res.json().catch(() => ({}))) as Json };
-  };
+  const h = await roomHarness({ t0: T0, prefix: "lim", features, ttlMs });
+  const { d, member } = h;
+  const room = h.room();
+  const call = (action: string, who: Who, body?: unknown, now = T0, app?: string) => h.call(action, who, body, now, { client: app });
   const send = (who: Who, now = T0, more: Json = {}, app?: string) => call("send", who, { text: "hi", ...more }, now, app);
-  const member = async (who: Who) => room.member(await hashToken(keys[who])) as Member;
   const all = await Promise.all((["Asha", "Ravi", "Meera"] as Who[]).map(member));
   /** Sends straight to the room (many sends, without the per-minute rate limit), then the others read
    *  and confirm it, so nothing piles up and everyone stays active. The status: 200 or the refusal's. */
@@ -70,7 +44,6 @@ async function newRoom(features: RoomFeatures = LIMITS, ttlMs = 7 * DAY) {
   };
   return { d, room, call, send, member, direct, autoOf, all };
 }
-const kv = (d: DatabaseSync, k: string) => (d.prepare("SELECT v FROM kv WHERE k = ?").get(k) as { v: unknown } | undefined)?.v ?? null;
 const lastSeen = (d: DatabaseSync, label: string) => (d.prepare("SELECT last_seen FROM members WHERE label = ?").get(label) as { last_seen: number | null }).last_seen;
 
 // ----- switched off: today's rules, unchanged

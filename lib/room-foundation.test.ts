@@ -5,51 +5,27 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { Room, ROOM, parseCreate } from "./room.ts";
-import { roomRequest, push, type Effects } from "./room-api.ts";
+import { push, type Effects } from "./room-api.ts";
 import { roomFeatures, ALL_FEATURES, NO_FEATURES, type RoomFeatures } from "./room-features.ts";
 import { hashToken } from "./tokens.ts";
 import { sqlite } from "./test-room-sql.ts";
+import { roomHarness, kv, type Json } from "./test-room-harness.ts";
 import { formatStatus, formatReceive, formatSend } from "../mcp/src/room-format.js";
 
 const T0 = Date.UTC(2026, 11, 18, 9);
 /** These tests are about this piece's switch alone; other features add their own parts to replies. */
 const MANAGERS = roomFeatures("managers");
 const MIN = 60_000;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Json = Record<string, any>;
 
-let rooms = 0;
 /** A room of Asha (who made it), Ravi and Meera, with its calls; what the room pushed is recorded. */
 async function newRoom(features: RoomFeatures = MANAGERS, more: Partial<Effects> = {}) {
-  const d = new DatabaseSync(":memory:");
-  const room = new Room(sqlite(d), features);
-  const id = `f${++rooms}`; // its own id: the per-member rate limits are keyed by room
-  const keys = { Asha: "mbr_asha", Ravi: "mbr_ravi", Meera: "mbr_meera" };
-  const members = await Promise.all(Object.entries(keys).map(async ([label, k]) => ({ label, key_hash: await hashToken(k) })));
-  const pushed: number[] = [];
-  const removed: number[] = [];
-  const effects: Effects = { delivered: (seq) => void pushed.push(seq), removed: (idx) => void removed.push(idx), closed: async () => {}, ...more };
-  const raw = (action: string, key: string | null, body?: unknown, now = T0, query = "") =>
-    roomRequest(
-      room,
-      id,
-      new Request(`https://room/${action}${query}`, {
-        method: body === undefined ? "GET" : "POST",
-        headers: key ? { "x-room-key": key } : {},
-        body: body === undefined ? undefined : JSON.stringify(body),
-      }),
-      now,
-      effects
-    );
-  assert.equal((await raw("create", null, { room_id: id, ttl_ms: 60 * MIN, members })).status, 201);
-  const call = async (action: string, who: keyof typeof keys, body?: unknown, now = T0, query = "") => {
-    const res = await raw(action, keys[who], body, now, query);
-    return { status: res.status, data: (await res.json().catch(() => ({}))) as Json };
-  };
+  const h = await roomHarness({ t0: T0, prefix: "f", features, ttlMs: 60 * MIN, effects: () => more });
+  const { keys } = h;
+  const raw = (action: string, key: string | null, body?: unknown, now = T0, query = "") => h.raw(action, key, body, now, { query });
+  const call = (action: string, who: keyof typeof keys, body?: unknown, now = T0, query = "") => h.call(action, who, body, now, { query });
   const manage = (who: keyof typeof keys, body: Json, now = T0) => call("manage", who, body, now);
-  return { d, room, keys, call, manage, raw, pushed, removed };
+  return { d: h.d, room: h.room(), keys, call, manage, raw, pushed: h.pushed, removed: h.removed };
 }
-const kv = (d: DatabaseSync, k: string) => (d.prepare("SELECT v FROM kv WHERE k = ?").get(k) as { v: unknown } | undefined)?.v ?? null;
 
 // ----- the switches
 

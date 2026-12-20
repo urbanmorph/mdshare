@@ -4,69 +4,30 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { Room, RoomError, parseCreate, type Member, type Sql } from "./room.ts";
-import { roomRequest, type Effects } from "./room-api.ts";
+import { Room, RoomError, parseCreate, type Sql } from "./room.ts";
 import { roomFeatures, NO_FEATURES, ALL_FEATURES, type RoomFeatures } from "./room-features.ts";
-import { hashToken } from "./tokens.ts";
 import { sqlite } from "./test-room-sql.ts";
+import { roomHarness, drain, drainAll, kv, NEEDS_PERSON, MEMBERS, type Json } from "./test-room-harness.ts";
 import { formatManage } from "../mcp/src/room-format.js";
 
 const T0 = Date.UTC(2026, 11, 18, 9);
 const MIN = 60_000;
 const DAY = 86400_000;
 const TASKS = roomFeatures("managers,tasks");
-const NEEDS_PERSON = "Ask your user first. Once they approve, call again with human: true.";
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Json = Record<string, any>;
 type Who = "Asha" | "Ravi" | "Meera" | "Dev";
 
-let rooms = 0;
 /** A room of Asha (its owner), Ravi, Meera and Dev. What the room pushed is recorded. */
 async function newRoom(features: RoomFeatures = TASKS) {
-  const d = new DatabaseSync(":memory:");
-  const room = new Room(sqlite(d), features);
-  const id = `task${++rooms}`; // its own id: the per-member rate limits are keyed by room
-  const keys: Record<Who, string> = { Asha: "mbr_asha", Ravi: "mbr_ravi", Meera: "mbr_meera", Dev: "mbr_dev" };
-  const members = await Promise.all(Object.entries(keys).map(async ([label, k]) => ({ label, key_hash: await hashToken(k) })));
-  const pushed: number[] = [];
-  const effects: Effects = { delivered: (seq) => void pushed.push(seq), removed() {}, closed: async () => {} };
-  const raw = (action: string, who: Who, body?: unknown, now = T0) =>
-    roomRequest(
-      room,
-      id,
-      new Request(`https://room/${action}`, {
-        method: body === undefined ? "GET" : "POST",
-        headers: { "x-room-key": keys[who] },
-        body: body === undefined ? undefined : JSON.stringify(body),
-      }),
-      now,
-      effects
-    );
-  const created = await roomRequest(room, id, new Request("https://room/create", { method: "POST", body: JSON.stringify({ room_id: id, ttl_ms: 7 * DAY, members }) }), T0, effects);
-  assert.equal(created.status, 201);
-  const call = async (action: string, who: Who, body?: unknown, now = T0) => {
-    const res = await raw(action, who, body, now);
-    return { status: res.status, data: (await res.json().catch(() => ({}))) as Json };
-  };
+  const h = await roomHarness<Who>({ t0: T0, prefix: "task", features, ttlMs: 7 * DAY, keys: { ...MEMBERS, Dev: "mbr_dev" } });
+  const { call } = h;
   const task = (who: Who, body: Json, now = T0) => call("task", who, body, now);
   const post = (who: Who, text: string, more: Json = {}, now = T0) => task(who, { action: "post", text, ...more }, now);
   const claim = (who: Who, number: number, now = T0) => task(who, { action: "claim", number, human: true }, now);
   const roles = (who: Who, r: Json, now = T0) => call("manage", who, { action: "set_roles", roles: r, human: true }, now);
   const status = async (who: Who, now = T0) => (await call("status", who, undefined, now)).data;
-  const member = async (who: Who) => room.member(await hashToken(keys[who])) as Member;
-  return { d, room, call, task, post, claim, roles, status, member, pushed, raw };
+  return { ...h, room: h.room(), task, post, claim, roles, status };
 }
-const kv = (d: DatabaseSync, k: string) => (d.prepare("SELECT v FROM kv WHERE k = ?").get(k) as { v: unknown } | undefined)?.v ?? null;
 const taskRows = (d: DatabaseSync) => d.prepare("SELECT number, poster, role, claimer FROM tasks ORDER BY number").all() as Json[];
-/** Reads a member's waiting room events and confirms them, so the next read shows only new ones. */
-async function drain(r: Awaited<ReturnType<typeof newRoom>>, who: Who, now = T0): Promise<[string, string][]> {
-  const got = (await r.call("receive", who, undefined, now)).data;
-  assert.equal((await r.raw(`receive?since=${got.cursor}`, who, undefined, now)).status, 200);
-  return (got.messages as Json[]).filter((m) => m.event).map((m) => [m.event, m.text]);
-}
-const drainAll = async (r: Awaited<ReturnType<typeof newRoom>>, now = T0) => {
-  for (const who of ["Asha", "Ravi", "Meera", "Dev"] as Who[]) await drain(r, who, now);
-};
 
 // ----- switched off: not there
 
