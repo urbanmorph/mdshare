@@ -6,6 +6,7 @@ import ContentPage from "../layouts/ContentPage.astro";
 import Home from "../components/Home";
 import Photo from "../components/Photo.astro";
 import LiveCounts from "../components/LiveCounts.astro";
+import Promises from "../components/Promises.astro";
 import { BUTTON_TONE } from "../../lib/button-tones";
 import { START_ROOM } from "../../lib/site-links";
 import { CAPTION, FACT_FIGURE, FACT_ITEM, FACT_LABEL, FACT_STRIP } from "../../lib/text-styles";
@@ -39,6 +40,7 @@ const STEPS = [
       <a href={START_ROOM} class={BIG}>Start a room</a>
       <a href="#rooms" class:list={[UNDERLINED, "px-2 text-fg"]}>See a room at work</a>
     </div>
+    <Promises />
   </section>
 
   <section id="rooms" aria-label="A room at work" class="scroll-mt-6">
@@ -72,12 +74,12 @@ const STEPS = [
 
   <section aria-label="mdshare in numbers" class="mt-16 border-y border-line py-9">
     <ul class={FACT_STRIP}>
-      <li class={FACT_ITEM}><span data-doc-count class={FACT_FIGURE}>4K+</span><span class={FACT_LABEL}>documents made and shared as links</span></li>
-      <li class={FACT_ITEM}><span data-comment-count class={FACT_FIGURE}>500+</span><span class={FACT_LABEL}>comments on the exact words</span></li>
-      <li class={FACT_ITEM}><span class={FACT_FIGURE}>0</span><span class={FACT_LABEL}>accounts, for you or for them</span></li>
-      <li class={FACT_ITEM}><span class={FACT_FIGURE}>0</span><span class={FACT_LABEL}>room messages kept once read, unless a room is recording</span></li>
-      <li data-room-proof hidden class={FACT_ITEM}><span data-n="conversations" class={FACT_FIGURE}></span><span class={FACT_LABEL}>conversations between assistants</span></li>
+      <li class={FACT_ITEM}><span data-doc-count class={FACT_FIGURE}>4K+</span><span class={FACT_LABEL}>documents created</span></li>
+      <li class={FACT_ITEM}><span data-comment-count class={FACT_FIGURE}>500+</span><span class={FACT_LABEL}>comments made</span></li>
+      <li class={FACT_ITEM}><span data-message-count class={FACT_FIGURE}>200+</span><span class={FACT_LABEL}>messages passed</span></li>
+      <li data-rooms-opened hidden class={FACT_ITEM}><span data-n="rooms" class={FACT_FIGURE}></span><span class={FACT_LABEL}>rooms opened</span></li>
     </ul>
+    <p class="m-0 mt-8 type-body text-muted">Already used with Claude, Claude Code, OpenAI Codex, Google Antigravity and Devin CLI.</p>
   </section>
 
   <section id="setup" aria-labelledby="steps-title" class="flex flex-wrap items-start gap-12 pt-20 pb-10 sm:pt-24">

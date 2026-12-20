@@ -207,34 +207,74 @@ test("what reads as code is in Geist Mono: the room's chips, the words you say t
   assert.match(INDEX, /<span aria-hidden="true" class="[^"]*\bfont-mono\b[^"]*">\{i \+ 1\}<\/span>/);
 });
 
-test("the counts are the live ones, as a strip of figures on the home page", () => {
+test("the counts are the live ones, as a strip of figures on the home page: real counts only", () => {
   const strip = INDEX.slice(INDEX.indexOf('aria-label="mdshare in numbers"'), INDEX.indexOf('<section id="setup"'));
   assert.ok(strip.length > 0 && INDEX.indexOf("The orange line is the room.") < INDEX.indexOf('aria-label="mdshare in numbers"'), "after the sentence under the chips, before the steps");
   const items = [...strip.matchAll(/<li\b[\s\S]*?<\/li>/g)].map((m) => m[0]);
-  assert.equal(items.length, 5);
-  // in order: documents, comments, no accounts, nothing kept, conversations
-  assert.match(items[0], /<span data-doc-count class=\{FACT_FIGURE\}>4K\+<\/span>/, "a true number shows until the live one arrives");
-  assert.match(items[1], /<span data-comment-count class=\{FACT_FIGURE\}>500\+<\/span>[\s\S]*comments on the exact words/);
-  assert.match(items[2], />0<\/span>[\s\S]*accounts/);
-  assert.match(items[3], />0<\/span>[\s\S]*kept once read, unless a room is recording/);
-  assert.match(items[4], /<li data-room-proof hidden class=\{FACT_ITEM\}>/, "hidden in the HTML, so a site under the baseline never shows it");
-  assert.match(items[4], /data-n="conversations"/);
+  assert.equal(items.length, 4);
+  // in order: documents, comments, messages, and rooms opened (hidden until there are 20)
+  assert.match(items[0], /<span data-doc-count class=\{FACT_FIGURE\}>4K\+<\/span><span class=\{FACT_LABEL\}>documents created<\/span>/, "a true number shows until the live one arrives");
+  assert.match(items[1], /<span data-comment-count class=\{FACT_FIGURE\}>500\+<\/span><span class=\{FACT_LABEL\}>comments made<\/span>/);
+  assert.match(items[2], /<span data-message-count class=\{FACT_FIGURE\}>200\+<\/span><span class=\{FACT_LABEL\}>messages passed<\/span>/);
+  assert.match(items[3], /<li data-rooms-opened hidden class=\{FACT_ITEM\}><span data-n="rooms" class=\{FACT_FIGURE\}><\/span><span class=\{FACT_LABEL\}>rooms opened<\/span><\/li>/, "hidden in the HTML, so a site under the baseline never shows it");
+  // a promise is not a count: "0 accounts" and "0 messages kept" moved to the hero (<Promises />)
+  assert.doesNotMatch(strip, /FACT_FIGURE\}>0</);
+  assert.doesNotMatch(strip, /exact words|accounts|kept once read/);
+  for (const label of strip.matchAll(/<span class=\{FACT_LABEL\}>([^<]*)</g)) assert.ok(label[1].split(" ").length <= 2, `a short label, not a sentence: ${label[1]}`);
   assert.doesNotMatch(strip, /collaborat/i, "a small number beside thousands weakens the row");
   // one strip style, shared with the rooms page
   for (const src of [INDEX, read("src/pages/agent-rooms.astro")]) assert.match(src, /import \{[^}]*FACT_STRIP[^}]*\} from "..\/..\/lib\/text-styles"/);
   assert.match(read("lib/text-styles.ts"), /export const FACT_STRIP = "[^"]*flex-wrap/, "flex, so a hidden item leaves no gap");
+  assert.match(read("lib/text-styles.ts"), /export const FACT_ITEM = "[^"]*flex-\[1_1_/, "the items share the row evenly, three or four");
   assert.match(INDEX, /<LiveCounts \/>/);
   const counts = readFileSync(new URL("./LiveCounts.astro", import.meta.url), "utf8");
   assert.match(counts, /fetch\("\/api\/stats"\)/);
-  assert.match(counts, /roomProof\(/, "the one baseline rule (lib/room-proof.ts)");
-  assert.match(counts, /s\?\.comments_posted >= 10\) for \(const c of comments\) c\.textContent = compactCount\(s\.comments_posted\)/);
+  assert.match(counts, /fillCounts\(document, s\)/, "one rule for every figure (lib/live-counts.ts)");
+  assert.match(read("lib/live-counts.ts"), /roomsOpened\(/, "the one baseline (lib/room-proof.ts)");
   assert.match(readFileSync(new URL("../pages/agent-rooms.astro", import.meta.url), "utf8"), /<LiveCounts \/>/, "the rooms page uses the same script");
+});
+
+// The live figures on 20 December 2026 (https://mdshare.live/api/stats). A fallback shows until the count
+// arrives, and when the API fails: it must never claim more than the site has done.
+const SEEN = { "data-doc-count": 4248, "data-comment-count": 581, "data-message-count": 228 };
+
+test("each fallback in the strip is at or below the live count it stands for", async () => {
+  const { fallbackFloor } = await import("../../lib/live-counts.ts");
+  for (const [attr, seen] of Object.entries(SEEN)) {
+    const fallback = INDEX.match(new RegExp(`<span ${attr} class=\\{FACT_FIGURE\\}>([^<]+)</span>`))?.[1];
+    assert.ok(fallback, attr);
+    assert.ok(fallbackFloor(fallback) > 0 && fallbackFloor(fallback) <= seen, `${attr}: ${fallback} is above ${seen}`);
+  }
+});
+
+test("under the strip, the apps by name: the ones really used in a room, not a count", () => {
+  const strip = INDEX.slice(INDEX.indexOf('aria-label="mdshare in numbers"'), INDEX.indexOf('<section id="setup"'));
+  const line = "Already used with Claude, Claude Code, OpenAI Codex, Google Antigravity and Devin CLI.";
+  assert.match(strip, new RegExp(`</ul>\\s*<p class="m-0 [^"]*type-body text-muted">${line.replace(/\./g, "\\.")}</p>`));
+  assert.equal(INDEX.split(line).length, 2, "once");
+  assert.match(INDEX, /Works with Claude, ChatGPT, Codex, Antigravity and others\./, "the steps' sentence stays");
+});
+
+test("the two promises sit in the hero, right under the buttons, on both pages", () => {
+  const promises = read("src/components/Promises.astro");
+  assert.match(promises, /"No account, for you or for them\."/);
+  assert.match(promises, /"Room messages are deleted once read\. A room records only if everyone agrees\."/);
+  assert.match(promises, /<ul class="[^"]*list-none[^"]*">[\s\S]*<li\b/, "a list: a screen reader hears two items");
+  assert.match(promises, /<svg aria-hidden="true" class="[^"]*text-accent[^"]*"[^>]*stroke="currentColor"/, "the check mark is drawn in the accent, and not read out");
+  assert.match(promises, /<path d="M4 10\.5l4 4 8-9"/, "the /compare table's check (CompareMark.astro)");
+  assert.match(promises, /text-\[17px\][^"]*text-fg\b|text-fg\b[^"]*text-\[17px\]/, "between the lead and a caption, in the hero's colour");
+  for (const [file, second] of [["src/pages/index.astro", "See a room at work</a>"], ["src/pages/agent-rooms.astro", "See one from start to finish</a>"]]) {
+    const src = read(file);
+    assert.match(src, /import Promises from "..\/components\/Promises\.astro";/, file);
+    assert.equal(src.match(/<Promises \/>/g)?.length, 1, file);
+    const hero = src.slice(src.indexOf("<h1"), src.indexOf("</section>", src.indexOf("<h1")));
+    assert.match(hero, new RegExp(`>Start a room</a>\\s*<a [^>]*>${second}\\s*</div>\\s*<Promises />`), `${file}: the buttons, then the promises, in the hero`);
+  }
 });
 
 test("the counts left the home page's sentences; /new keeps its stats line under the paste box", () => {
   assert.doesNotMatch(INDEX, /documents have been made this way/);
-  assert.doesNotMatch(INDEX, /<p data-room-proof/);
-  assert.equal(INDEX.match(/data-room-proof/g)?.length, 1, "only the strip's item");
+  assert.doesNotMatch(INDEX, /data-room-proof/, "the home strip counts rooms opened; the rooms page keeps the conversations sentence");
   assert.match(INDEX, /<Home client:visible showStats=\{false\} \/>/);
   assert.match(read("src/pages/new.astro"), /<Home client:load \/>/, "on by default");
   assert.match(HOME, /export default function Home\(\{ showStats = true \}: \{ showStats\?: boolean \}\)/);
