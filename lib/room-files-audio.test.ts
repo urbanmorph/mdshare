@@ -52,9 +52,9 @@ const median = (f: () => unknown, runs = 9) => {
   }
   return times.sort((a, b) => a - b)[runs >> 1];
 };
-/** Times are compared on the same run, so a slow machine slows both sides. The 2 ms absorbs the timer's
- *  granularity and a busy machine's jitter when both are well under a millisecond. */
-const atMost = (times: number, base: number) => times * base + 2;
+/** Times are compared on the same run, so a slow machine slows both sides. The floor (2 ms unless given)
+ *  absorbs the timer's granularity and a busy machine's jitter when both are well under a millisecond. */
+const atMost = (times: number, base: number, floor = 2) => times * base + floor;
 
 // --- frames and tags, built byte by byte
 
@@ -327,17 +327,19 @@ test("size: at most 5 MB as it arrives, before the tags come off; an empty file 
 });
 
 // One pass over the headers: checking a 5 MB MP3 is timed against copying its 5 MB once (the copy that is
-// stored), on the same run. Here it takes 1.5 to 9 times the copy (under load), well under the limit;
-// work per frame that grows with the file (a copy of the rest at each frame) takes seconds. It doesn't
-// catch one more linear pass over the bytes (about 3 ms here): that isn't a risk, only a cost.
-test("one pass over the headers: checking a 5 MB MP3 takes no longer than 10 times copying it", (t) => {
+// stored), on the same run, and may take 50 times that plus 10 ms. It takes 1.5 to 10 times the copy
+// (under load: at most about 1 ms, against a limit near 15 ms), so a busy runner has a wide margin. The
+// failure it guards against, work per frame that grows with the file (a copy of the rest at each frame),
+// takes over 600 ms. It doesn't catch one more linear pass over the bytes (about 3 ms here): that isn't
+// a risk, only a cost.
+test("one pass over the headers: checking a 5 MB MP3 takes no longer than 50 times copying it, plus 10 ms", (t) => {
   const big = u8(id3v2("x".repeat(1000)), frames(12_500), ID3V1);
   ok(checkFile(big, "warm.mp3", ON));
   big.slice();
   const copy = median(() => big.slice(1010, big.length - 128));
   const took = median(() => checkFile(big, "big.mp3", ON));
   t.diagnostic(`a ${(big.length / 1024 / 1024).toFixed(1)} MB MP3: ${took.toFixed(3)} ms; copying its frames: ${copy.toFixed(3)} ms`);
-  assert.ok(took <= atMost(10, copy), `${took} ms, against ${copy} ms to copy it`);
+  assert.ok(took <= atMost(50, copy, 10), `${took} ms, against ${copy} ms to copy it`);
 });
 
 test("with `audio` on, the refusals that list what can be sent name MP3", () => {
