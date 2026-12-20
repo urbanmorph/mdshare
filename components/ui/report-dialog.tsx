@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { useDialog } from "../../lib/use-dialog";
+import { apiUrl } from "../../lib/api-url";
 import { REPORT_REASONS, REASON_LABELS, NOTE_MAX, type ReportReason } from "../../lib/report-reasons";
 import { prepareTurnstile, turnstileToken } from "../../lib/turnstile-client";
 import { responseError } from "../../lib/response-error";
@@ -29,7 +30,7 @@ export default function ReportDialog({ onClose }: { onClose: () => void }) {
       const id = page.pathname.split("/")[2];
       const key = page.searchParams.get("key") ?? "";
       const token = await turnstileToken("report", 8000);
-      const res = await fetch(`/api/d/${encodeURIComponent(id)}/report?key=${encodeURIComponent(key)}`, {
+      const res = await fetch(apiUrl(`/api/d/${encodeURIComponent(id)}/report`, key), {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(token ? { [TURNSTILE_HEADER]: token } : {}) },
         body: JSON.stringify({ reason, note }),

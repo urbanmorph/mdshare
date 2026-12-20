@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { commitContent, applyOperations } from "./commit.ts";
-import { titleFrom } from "./sanitize.ts";
+import { commitContent, applyOperations, prepareContent } from "./commit.ts";
+import { titleFrom, sanitizeMarkdown, contentHash } from "./sanitize.ts";
 import { sqliteD1, addDoc } from "./test-sqlite-d1.ts";
 
 // A save (PUT or PATCH) commits new content against the content it was based on. Two writers
@@ -156,4 +156,38 @@ test("keepVersion: false saves the content and keeps no copy of the old one; eve
   const now = d.prepare("SELECT content, content_hash FROM documents").get() as { content: string; content_hash: string };
   await commitContent(db, "doc1", opts(now, "# Doc doc1\n\na person's edit"));
   assert.equal((d.prepare("SELECT COUNT(*) AS n FROM versions").get() as { n: number }).n, 1);
+});
+
+test("content the sanitizer refuses is a 400 with its reason, and nothing is written or told", async () => {
+  const { d, db, current } = await setup();
+  const sent: unknown[] = [];
+  const r = await commitContent(db, "doc1", opts(current, "%PDF-1.4\nnot markdown", { broadcast: async (...a: unknown[]) => { sent.push(a); } }));
+  assert.equal(r.status, 400);
+  assert.deepEqual(await json(r), {
+    error: "Rejected: content is a PDF document, not markdown. Convert it first: https://mdshare.live/convert-and-share-markdown",
+  });
+  assert.equal(r.headers.get("server-timing"), null);
+  assert.equal(d.prepare("SELECT COUNT(*) AS n FROM versions").get()!.n, 0);
+  assert.deepEqual(d.prepare("SELECT content, content_hash FROM documents").get(), current);
+  assert.deepEqual(sent, []);
+});
+
+// Create (POST /api/documents) and save (commitContent) prepare new content the same way.
+test("prepareContent: the sanitized content, its hash and image note, and the time taken; a 400 with the reason when refused", async () => {
+  const raw = "# T\u202E\n\n![x](data:image/png;base64,AAAA)";
+  const p = await prepareContent(raw);
+  assert.ok(!(p instanceof Response));
+  assert.equal(p.content, await sanitizeMarkdown(raw));
+  assert.equal(p.hash, await contentHash(p.content));
+  assert.match(p.image_note!, /^1 image can't be shown/);
+  assert.ok(Number.isInteger(p.sanitizeMs) && p.sanitizeMs >= 0);
+  const plain = await prepareContent("# T");
+  assert.ok(!(plain instanceof Response));
+  assert.equal(plain.image_note, undefined);
+  const refused = await prepareContent("%PDF-1.4\nx");
+  assert.ok(refused instanceof Response);
+  assert.equal(refused.status, 400);
+  assert.deepEqual(await refused.json(), {
+    error: "Rejected: content is a PDF document, not markdown. Convert it first: https://mdshare.live/convert-and-share-markdown",
+  });
 });
