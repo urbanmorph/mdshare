@@ -57,6 +57,12 @@ test("a document id must look like one: nothing else reaches the SQL", () => {
   assert.throws(() => reviewSql("nuke" as "list"));
 });
 
+test("a document id is 6 to 32 of A-Z a-z 0-9 _ -", () => {
+  const id = (n: number) => "aZ0_-".repeat(7).slice(0, n);
+  for (const good of [id(6), id(32)]) assert.match(reviewSql("show", good), new RegExp(`WHERE id = '${good}'`));
+  for (const bad of [id(5), id(33), "abc.def1", "abcdef\n"]) assert.throws(() => reviewSql("show", bad), /Not a document id/);
+});
+
 test("delete and restore first say whether the document exists", () => {
   for (const c of ["delete", "restore"] as const) {
     assert.match(reviewSql(c, "spam123456"), /^SELECT COUNT\(\*\) AS found FROM documents WHERE id = 'spam123456';\n/);

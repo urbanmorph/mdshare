@@ -122,6 +122,16 @@ test("parseLink: refuses anything that isn't an mdshare share link", () => {
   }
 });
 
+test("parseLink: a document id is 6 to 32 of A-Z a-z 0-9 _ -, and a key 16 to 64 after its prefix", () => {
+  const id = (n: number) => "aZ0_-".repeat(7).slice(0, n);
+  for (const [i, k] of [[id(6), `viw_${"v".repeat(16)}`], [id(32), `edt_${"e".repeat(64)}`]]) {
+    assert.ok(!("error" in parseLink(link(k, i))), `accepted: ${i} ${k}`);
+  }
+  for (const [i, k] of [[id(5), VIEW], [id(33), VIEW], ["abc.def", VIEW], ["abc~def", VIEW], [ID, `viw_${"v".repeat(15)}`], [ID, `viw_${"v".repeat(65)}`], [ID, `mbr_${"m".repeat(32)}`]]) {
+    assert.ok("error" in parseLink(link(k, i)), `refused: ${i} ${k}`);
+  }
+});
+
 // ----- protocol -----
 
 test("initialize: a read-only server whose instructions say it reads by link and never takes an admin link", async () => {

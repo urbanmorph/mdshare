@@ -4,7 +4,7 @@
 
 import { readFile, writeFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
-import { ROOM_NOT_FOUND } from "./room-format.js";
+import { ROOM_NOT_FOUND, ROOM_ID } from "./room-format.js";
 import { daysLeft, withDaysLeft } from "./expiry.js";
 import { VERSION, setClient, handleTool, readDoc, readStore, parseDocLink, resolveRoom, roomApi, logRoom, saveRoom, baseUrl, savedRooms, forgetRooms, cleanupRooms, markRoomEnded, forgetAfter, roomLogFile, readRoomLog } from "./core.js";
 import { connectRoom } from "./live.js";
@@ -494,7 +494,7 @@ const COMMANDS = {
     const usage = "usage: mdshare-mcp rooms [clean | log <room-id|link> [--last N]]";
     if (pos[0] === "log") {
       // what this machine already received and sent in a room: a confirmed message is gone from the room, not from here
-      const id = /^[A-Za-z0-9_-]{6,32}$/.test(pos[1] ?? "") ? pos[1] : (await resolveRoom(pos[1] ?? "").catch(() => null))?.id;
+      const id = ROOM_ID.test(pos[1] ?? "") ? pos[1] : (await resolveRoom(pos[1] ?? "").catch(() => null))?.id;
       if (!id) throw new Usage(usage);
       const last = flags["--last"] === undefined ? 50 : Number(flags["--last"]);
       if (!Number.isInteger(last) || last < 1 || last > 10_000) throw new Usage("--last takes a number from 1 to 10000");
