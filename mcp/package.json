@@ -33,7 +33,7 @@
     "type": "git",
     "url": "https://github.com/urbanmorph/mdshare"
   },
-  "dependencies": {
+  "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2"
   }
 }
