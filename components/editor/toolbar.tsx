@@ -4,6 +4,7 @@ import { useEditorState, type Editor } from "@tiptap/react";
 import { ShortcutsHelp } from "@/components/ui/shortcuts-help";
 import { rovingIndex, toolbarButtons } from "../../lib/focus-keys";
 import { toolbarState, promptForLink, promptForImage } from "./toolbar-state";
+import { TOOLBAR_FRAME, TOOLBAR_ROW } from "./toolbar-frame";
 
 interface ToolbarProps {
   editor: Editor;
@@ -32,7 +33,7 @@ function ToolbarButton({
       title={title}
       aria-label={title}
       aria-pressed={active}
-      className={`min-w-[44px] h-11 sm:min-w-[32px] sm:h-8 shrink-0 flex items-center justify-center gap-1.5 px-1.5 rounded text-sm font-semibold transition-colors touch-manipulation ${
+      className={`${TOOLBAR_ROW} min-w-[44px] sm:min-w-[32px] shrink-0 flex items-center justify-center gap-1.5 px-1.5 rounded text-sm font-semibold transition-colors touch-manipulation ${
         active
           ? "bg-raised-hover text-fg-strong"
           : "text-muted hover:bg-raised hover:text-fg-strong active:bg-raised-hover"
@@ -110,7 +111,7 @@ export function Toolbar({ editor, isAdmin }: ToolbarProps) {
       aria-label="Formatting"
       ref={toolbarRef}
       {...toolbarKeys}
-      className="flex flex-nowrap items-center overflow-x-auto scrollbar-thin px-2 sm:px-4 py-1.5 sm:py-2 border-b border-line bg-canvas">
+      className={`flex flex-nowrap items-center overflow-x-auto scrollbar-thin ${TOOLBAR_FRAME}`}>
       <Group label="Text">
         <ToolbarButton
           onClick={() => editor.chain().focus().toggleBold().run()}

@@ -18,6 +18,7 @@ import { expiryNotice } from "../../lib/expiry-notice";
 import { useDialog } from "../../lib/use-dialog";
 import { switchLightDark } from "../../lib/color-mode";
 import { DocumentHeader, NewDocBanner, ConflictBanner, AccessEndedBanner, StatusBar, type Panel } from "./DocumentParts";
+import { TOOLBAR_FRAME, TOOLBAR_ROW } from "../../components/editor/toolbar-frame";
 
 // The editor is most of the page's JavaScript; view-only readers never download it.
 const TiptapEditor = lazy(() => import("../../components/editor/tiptap-editor").then(m => ({ default: m.TiptapEditor })));
@@ -173,6 +174,8 @@ export function DocumentView({ document: doc, permission, tokenKey, linkExpiresA
 
   // the document as read-only text: the view-only page, and what editors see while the editor loads
   const reader = <MarkdownViewer content={liveContent} initialHtml={initialHtml ?? undefined} initialContent={doc.content} />;
+  // the toolbar's box, empty, while the editor loads: the text then stays where the editor puts it
+  const toolbarSpace = <div aria-hidden="true" className={TOOLBAR_FRAME}><div className={TOOLBAR_ROW} /></div>;
 
   return (
     <div className="flex flex-col h-dvh">
@@ -199,7 +202,7 @@ export function DocumentView({ document: doc, permission, tokenKey, linkExpiresA
         <div className="flex flex-col flex-1 min-h-0 min-w-0 editor-area">
           {canComment ? (
             // The text shows at once in the viewer while the editor loads.
-            <Suspense fallback={reader}>
+            <Suspense fallback={editable ? <>{toolbarSpace}{reader}</> : reader}>
               <TiptapEditor
                 content={liveContent}
                 contentRevision={sync.contentRevision}

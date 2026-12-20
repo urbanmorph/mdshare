@@ -25,7 +25,7 @@ test("Link, Image and Table show their names, not only an icon", () => {
 });
 
 test("on every screen the toolbar is one row that scrolls sideways", () => {
-  const cls = TOOLBAR.match(/role="toolbar"[\s\S]*?className="([^"]+)"/)![1];
+  const cls = TOOLBAR.match(/role="toolbar"[\s\S]*?className=\{`([^`]+)`\}/)![1];
   assert.match(cls, /(?<!:)\bflex-nowrap\b/);
   assert.match(cls, /(?<!:)\boverflow-x-auto\b/);
   assert.doesNotMatch(cls, /\bflex-wrap\b/);

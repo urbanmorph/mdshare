@@ -11,6 +11,7 @@ import { detectScript } from "../../../lib/detect-script";
 import { markdownToHtml } from "../../../components/editor/markdown-html";
 import type { DocumentRow } from "../../../lib/db-types";
 import type { Permission } from "../../../lib/tokens";
+import { TOOLBAR_FRAME, TOOLBAR_ROW } from "../../../components/editor/toolbar-frame";
 
 export const prerender = false;
 
@@ -57,6 +58,8 @@ const loc = detectScript(doc!.content || doc!.title || "");
 // downloads the parser. Above this size the browser renders it: the Worker would spend too long
 // on every view (about 550 ms at 256 KB), and the HTML goes out twice (fallback and island prop).
 const SERVER_RENDER_MAX = 64 * 1024;
+// an edit or admin link gets the editor, and so its toolbar
+const editable = permission === "admin" || permission === "edit";
 const initialHtml = !hidden && doc!.content.length <= SERVER_RENDER_MAX ? markdownToHtml(doc!.content) : null;
 ---
 
@@ -92,9 +95,12 @@ const initialHtml = !hidden && doc!.content.length <= SERVER_RENDER_MAX ? markdo
     initialHtml={initialHtml}
     client:only="react"
   >
-    {/* Shown until the island starts: the same reading column, from the server's HTML. */}
+    {/* Shown until the island starts: the same reading column, from the server's HTML, where the island
+        puts it: below the header (65 px) and, for a link that can edit, the toolbar's box. */}
     <div slot="fallback" class="editor-area flex flex-col h-dvh">
-      <div class="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 pt-16 sm:pt-20">
+      <div aria-hidden="true" class="h-[65px] shrink-0" />
+      {editable && <div aria-hidden="true" class={TOOLBAR_FRAME}><div class={TOOLBAR_ROW} /></div>}
+      <div class="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
         <div dir="auto" class="doc-prose" set:html={initialHtml} />
       </div>
     </div>

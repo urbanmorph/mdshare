@@ -12,3 +12,14 @@ export function firstRender(initialHtml: string | null | undefined, initialConte
 export function needsParser(rendered: Rendered, content: string): boolean {
   return rendered?.content !== content;
 }
+
+/** Loads once and shares the load with every caller while it runs. A failed load is forgotten, so
+ *  the next call tries again (a chunk can fail offline, or just after a deploy). */
+export function loadOnce<T>(load: () => Promise<T>): () => Promise<T> {
+  let pending: Promise<T> | null = null;
+  return () =>
+    (pending ??= load().catch((err: unknown) => {
+      pending = null;
+      throw err;
+    }));
+}
