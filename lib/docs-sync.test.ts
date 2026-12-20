@@ -286,7 +286,7 @@ test("the README's layout names every entry of scripts/ and worker/, and the arc
 
 test("the README and the About page give the same load time", () => {
   const readme = read("README.md").match(/about ([\d.]+) s on a simulated slow phone connection, measured \d{4}-\d{2}-\d{2}/)?.[1];
-  const about = read("src/pages/about.astro").match(/A shared document shows in about ([\d.]+) seconds, even on a slow phone connection\./)?.[1];
+  const about = read("src/pages/about.astro").match(/A shared document shows in about ([\d.]+) seconds?, even on a slow phone connection\./)?.[1];
   assert.ok(readme, "README: the measured load time");
   assert.equal(about, readme);
 });
