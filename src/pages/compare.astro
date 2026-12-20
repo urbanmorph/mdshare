@@ -98,8 +98,9 @@ const faqs: Faq[] = [
     </p>
 
     <!-- its own scroll box: on a narrow screen the tools scroll sideways, the row labels stay. relative:
-         the cells' sr-only words are positioned, and must scroll inside it, not widen the page -->
-    <div class="relative my-3 overflow-x-auto">
+         the cells' sr-only words are positioned, and must scroll inside it, not widen the page. A region
+         that can take focus, so the keyboard can scroll it -->
+    <div class="relative my-3 overflow-x-auto" role="region" aria-label="Comparison table" tabindex="0">
       <table class="compare">
         <caption class="sr-only">mdshare compared with GitHub Gist, HackMD, Pastebin, the A2A protocol and copy and paste</caption>
         <thead>

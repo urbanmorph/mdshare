@@ -119,6 +119,8 @@ test("/compare: mdshare against markdown sharing tools and agent messaging, in o
   assert.match(page, /<p class="[^"]*max-w-lg">\s*As each tool works/, "the sources line stays about 75 characters");
   assert.doesNotMatch(page, /\bthe only\b/i, "never claims to be the only one");
   assert.match(page, /<script type="application\/ld\+json" set:html=\{JSON\.stringify\(faqJsonLd\(faqs\)\)\}/);
+  // the sideways-scrolling box can be reached and scrolled with the keyboard
+  assert.match(page, /overflow-x-auto" role="region" aria-label="Comparison table" tabindex="0"/);
   // found from the footer, the sitemap, robots.txt and llms.txt; not in the header
   assert.match(read("src/components/SiteFooter.astro"), /href: "\/compare"/);
   assert.doesNotMatch(read("src/components/SiteHeader.astro"), /\/compare/);
