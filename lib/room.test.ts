@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { Room, RoomError, ROOM, ROOM_STATS, CLIENTS, parseCreate, parseDocLink, roomUrl, roomInvite, clientOf, sendSummary, roomSummary } from "./room.ts";
+import { Room, RoomError, ROOM, ROOM_STATS, CLIENTS, parseCreate, parseDocLink, roomUrl, roomInvite, clientOf, callerOf, sendSummary, roomSummary } from "./room.ts";
 import { sqlite } from "./test-room-sql.ts";
 
 const H = 3_600_000;
@@ -569,4 +569,45 @@ test("clientOf: Devin has its own name, whatever editor its user agent adds", ()
   assert.equal(clientOf("mdshare-mcp/1.9.0 (windsurf)"), "windsurf", "Windsurf itself keeps its own name");
   assert.ok((CLIENTS as readonly string[]).includes("devin"));
   assert.ok((ROOM_STATS as readonly string[]).includes("room_calls_devin"));
+});
+
+// How people connect, without trusting a name a user chose (Sathya, 20 Dec: "You cannot rely on a name that
+// users set"). A call carries the name of an AI app only when mdshare's own software passed it on. Seen in a
+// live room: a member's own script, calling the room's address as "it-editor-agent/1.0".
+test("callerOf: mdshare's command line and a direct call each have their own count", () => {
+  // someone's own program: no name from mdshare's software, and not the package's user agent
+  assert.equal(callerOf(null, "it-editor-agent/1.0"), "direct");
+  assert.equal(callerOf(null, "curl/8.7.1"), "direct");
+  assert.equal(callerOf(null, null), "direct");
+  assert.equal(callerOf(null, "Devin-CLI/1.4.2 (vscode)"), "direct", "a name in a direct call's user agent is the caller's own word");
+  assert.equal(callerOf(null, "my-claude-script/1.0"), "direct");
+  // mdshare's command line, with no AI app: it names itself
+  assert.equal(callerOf("mdshare-cli", "mdshare-mcp/1.9.0"), "cli");
+  assert.equal(callerOf("mdshare-cli", "mdshare-cli/1.9.0"), "cli");
+  // through the package or the hosted server: the app's own name, as before
+  assert.equal(callerOf("claude-code", "mdshare-mcp/1.9.0"), "claude_code");
+  assert.equal(callerOf("devin-cli", "mdshare-mcp/1.9.0"), "devin");
+  assert.equal(callerOf("some-new-app", "mdshare-mcp/1.9.0"), "other", "an AI app the room doesn't know stays other");
+  assert.equal(callerOf("claude_code", null), "claude_code", "the hosted server passes the group it worked out");
+  assert.equal(callerOf("other", null), "other");
+  assert.equal(callerOf(null, "mdshare-mcp/1.7.0"), "other", "an older package that sent no name is still the package");
+  for (const kind of ["cli", "direct"]) {
+    assert.ok((CLIENTS as readonly string[]).includes(kind), kind);
+    assert.ok((ROOM_STATS as readonly string[]).includes(`room_calls_${kind}`), kind);
+  }
+});
+
+test("a command line or a direct call names no AI app: it is never refused, and never marks the link as in use", () => {
+  const r = new Room(sqlite(new DatabaseSync(":memory:")), new Set(["limits"]) as never);
+  r.create("kinds", [{ label: "Asha", keyHash: "h0" }, { label: "Daniel", keyHash: "h1" }], 86400_000, T0);
+  const me = r.member("h1")!;
+  r.noteApp(me, "claude_code", T0);
+  // a script and the command line on the same link, a minute later: neither is refused
+  r.noteApp(me, "direct", T0 + 60_000);
+  r.noteApp(me, "cli", T0 + 61_000);
+  // and they did not take the link over: Codex two minutes after Claude Code is still the second named app
+  assert.throws(() => r.noteApp(me, "codex", T0 + 120_000), (e: unknown) => e instanceof RoomError && /in use from Claude/.test(e.message));
+  // the room's anonymous summary counts each kind once for the member
+  const apps = r.summary(T0 + 130_000, null).apps as Record<string, number>;
+  assert.deepEqual([apps.claude_code, apps.direct, apps.cli], [1, 1, 1]);
 });

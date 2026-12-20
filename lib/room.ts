@@ -136,6 +136,8 @@ export const ROOM_STATS = [
   "room_calls_gemini",
   "room_calls_windsurf",
   "room_calls_devin",
+  "room_calls_cli",
+  "room_calls_direct",
   "room_calls_copilot",
   "room_calls_cline",
   "room_calls_zed",
@@ -194,7 +196,9 @@ export function fileLine(f: { name: string; size: number }): string {
 /** The app groups room calls are counted under (clientOf), one room_calls_<name> stat each. */
 export const CLIENTS = [
   "claude", "claude_code", "chatgpt", "codex", "cursor", "vscode", "antigravity", "gemini",
-  "windsurf", "copilot", "cline", "zed", "goose", "opencode", "crush", "amp", "amazon_q", "devin", "other",
+  "windsurf", "copilot", "cline", "zed", "goose", "opencode", "crush", "amp", "amazon_q", "devin",
+  // not AI apps: mdshare's own command line, someone's own program calling the room's address, and anything else
+  "cli", "direct", "other",
 ] as const;
 export type Client = (typeof CLIENTS)[number];
 const APP_NAMES: Record<Client, string> = {
@@ -208,6 +212,8 @@ const APP_NAMES: Record<Client, string> = {
   gemini: "Gemini",
   windsurf: "Windsurf",
   devin: "Devin",
+  cli: "the mdshare command line",
+  direct: "a program of their own",
   copilot: "GitHub Copilot",
   cline: "Cline",
   zed: "Zed",
@@ -224,8 +230,29 @@ const CLAUDE_APPS: ReadonlySet<string> = new Set(["claude", "claude_code"]);
 /** Which app a request came from, by its user agent or the name it reports (clientInfo), in a few fixed
  *  groups, so no free text is stored. Names: github.com/apify/mcp-client-capabilities, and our own tests.
  *  Each group's own name maps back to it: the hosted server passes the group on to the room API. */
+/** Callers that name no AI app: the one-app rule never refuses them, and they never mark a link as in use. */
+const UNNAMED: ReadonlySet<Client> = new Set<Client>(["other", "cli", "direct"]);
+
+/**
+ * How a call to a room came, for the usage counts: through an AI app (its group, clientOf), through
+ * mdshare's command line, or directly from someone's own program. `named` is the x-room-client header,
+ * which only mdshare's own software sends: the package passes on the name the AI app announced, its
+ * command line names itself, and the hosted server passes the group it worked out. A call with neither
+ * that header nor the package's user agent is someone's own program, whatever its user agent says: a name
+ * a user chose is never taken for an app.
+ */
+export function callerOf(named: string | null, userAgent: string | null): Client {
+  if (named === null && !/^mdshare-/i.test(userAgent ?? "")) return "direct";
+  return clientOf(`${named ?? ""} ${userAgent ?? ""}`);
+}
+
 export function clientOf(userAgent: string | null): Client {
   const ua = (userAgent ?? "").toLowerCase();
+  if (ua.includes("mdshare-cli")) return "cli"; // mdshare's own command line, with no AI app
+  // the two groups that aren't apps, when the group's own name comes first (the hosted server passes a
+  // group on by name, ahead of its user agent); never as a word inside a longer name, such as "Devin-CLI"
+  const first = /^\s*(cli|direct)(\s|$)/.exec(ua)?.[1];
+  if (first) return first as Client;
   const word = (w: string) => new RegExp(`(^|[^a-z0-9])${w}($|[^a-z0-9])`).test(ua); // for short names
   // first: Devin's user agent is "Devin-CLI/<version> (<ide>)", and the ide can name another app
   if (ua.includes("devin")) return "devin";
@@ -452,10 +479,10 @@ export class Room {
   /**
    * Records which app used this member's link. A different app within sharedLinkWindowMs means two
    * agents share one link (one member: each confirms, and so hides, the other's messages), so the
-   * member is told for a while. Unknown apps ("other") say nothing either way.
+   * member is told for a while. Callers that name no AI app (UNNAMED) say nothing either way.
    */
   noteApp(me: Member, client: Client, now: number) {
-    const prev = client === "other" ? null : (this.get(`app:${me.idx}`) as string | null);
+    const prev = UNNAMED.has(client) ? null : (this.get(`app:${me.idx}`) as string | null);
     if (this.features.has("limits")) this.oneAppPerLink(prev, client, now);
     // the summary's "which apps were in this room": each member counted once per app they used
     const used = String(this.get(`apps:${me.idx}`) ?? "").split(",").filter(Boolean);
@@ -463,7 +490,7 @@ export class Room {
       this.set(`apps:${me.idx}`, [...used, client].join(","));
       this.tally(`app:${client}`);
     }
-    if (client === "other") return;
+    if (UNNAMED.has(client)) return;
     if (prev) {
       const [app, at] = prev.split("@");
       if (app !== client && now - Number(at) < ROOM.sharedLinkWindowMs) this.set(`shared:${me.idx}`, `${app},${client}@${now}`);
@@ -1138,7 +1165,7 @@ export class Room {
   /** The app a member last used, as people know it, or null. */
   private appName(idx: number): string | null {
     const client = String(this.get(`app:${idx}`) ?? "").split("@")[0] as Client;
-    return client && client !== "other" && APP_NAMES[client] ? APP_NAMES[client] : null;
+    return client && !UNNAMED.has(client) && APP_NAMES[client] ? APP_NAMES[client] : null;
   }
 
   /** Adds an entry to the outbox, if a recording is on. `member` is the sender of a message entry (so
