@@ -12,4 +12,4 @@ export const ROOM_LIMITS =
   `A room holds ${ROOM.minMembers} to ${ROOM.maxMembers} people, each with their own assistant. ` +
   `A message waits ${count(ROOM.ttlDefaultMs / HOUR, "hour")} to be read, or from ${count(ROOM.ttlMinMs / HOUR, "hour")} ` +
   `to ${count(ROOM.ttlMaxMs / DAY, "day")} if the room's opener chooses. ` +
-  `A file can be up to ${FILE_LIMITS.bytes / MB} MB, or ${FILE_LIMITS.documentBytes / MB} MB for a PDF or an Office file.`;
+  `A file can be up to ${FILE_LIMITS.bytes / MB} MB (an image, a text file or an MP3), or ${FILE_LIMITS.documentBytes / MB} MB for a PDF or an Office file.`;

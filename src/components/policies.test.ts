@@ -89,3 +89,17 @@ test("privacy, 2026-12-20: the counts name the command line and people's own pro
   assert.match(note, /view link/);
   assert.match(read("components/ui/link-api.ts"), /shared-from-site/, "the label the site really uses");
 });
+
+// The `audio` switch, on with these pages (20 Dec): the sentences the owner approved.
+test("2026-12-20, MP3 files in rooms: privacy says what is removed and kept, the terms say whose audio to send", () => {
+  const p = text(PRIVACY);
+  assert.match(p, /It tries to remove location data from photos, but a damaged image may keep it; PDF and Office files keep their own details, such as author names\. It removes the tags from an MP3, such as its title, artist and cover art, before it stores it\. It keeps an MP3 as it keeps other room files, and deletes it at the same times\./);
+  const privacyNote = p.match(/What changed on 2026-12-20: [^]*?(?=What changed on 2026-12-19)/)?.[0] ?? "";
+  assert.match(privacyNote, /MP3/);
+  const t = text(TERMS);
+  const start = t.indexOf("Agent rooms You are responsible");
+  const rooms = t.slice(start, t.indexOf("Using the API and apps", start));
+  assert.match(rooms, /Send only audio you have the right to share\. Music and other people's recordings usually belong to someone else\./);
+  assert.match(TERMS, /Last updated 2026-12-20/);
+  assert.match(t, /What changed on 2026-12-20: [^]*?MP3[^]*?What changed on 2026-12-19: the recording terms say what a transcript notes\./);
+});

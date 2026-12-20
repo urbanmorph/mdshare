@@ -2,7 +2,7 @@
 // switched off and turned on later, so a deploy never changes how today's rooms behave.
 //
 // One setting: the Worker variable ROOM_FEATURES, a comma list of the names below. Staging and local
-// development have all of them on; the live site all but `audio` (MP3 files). Only this file reads the value:
+// development have all of them on, and so does the live site. Only this file reads the value:
 // the Durable Object gives the set to its Room, and the hosted MCP server gets it the same way.
 //
 // Off means "not there": the feature's actions answer as an unknown action does today, no reply
