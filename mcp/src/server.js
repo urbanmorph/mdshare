@@ -6,9 +6,7 @@
 // confirms a message itself: the agent does, with receive_messages since=<seq>, and nothing is
 // lost when channels are off.
 
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { mcpServer } from "./stdio.js";
 import { VERSION, serverInstructions, toolsFor, handleTool, setMcpClient, setWatcher, roomApi, logRoom, baseUrl, markRoomEnded, cleanupSoon } from "./core.js";
 import { connectRoom } from "./live.js";
 import { UNTRUSTED } from "./room-format.js";
@@ -32,16 +30,26 @@ export function channelEvent(roomId, m) {
   };
 }
 
-/** The MCP server, not yet connected (serve() connects it to stdio; tests to an in-memory pair). */
+/** The MCP server, not yet connected (serve() connects it to stdin and stdout; tests to two in-memory streams). */
 export function createServer({ connect = connectRoom } = {}) {
-  const server = new Server(
-    { name: "mdshare", version: VERSION },
-    {
-      capabilities: { tools: {}, experimental: { "claude/channel": {} } },
-      instructions: serverInstructions() + CHANNEL_INSTRUCTIONS,
-    }
-  );
-  server.oninitialized = () => setMcpClient(server.getClientVersion()?.name);
+  const server = mcpServer({
+    info: { name: "mdshare", version: VERSION },
+    capabilities: { tools: {}, experimental: { "claude/channel": {} } },
+    instructions: serverInstructions() + CHANNEL_INSTRUCTIONS,
+    listTools: async () => ({ tools: toolsFor() }),
+    callTool: async (name, args) => {
+      try {
+        const result = await handleTool(name, args);
+        return { content: [{ type: "text", text: result }] };
+      } catch (error) {
+        return {
+          content: [{ type: "text", text: JSON.stringify({ error: error.message }) }],
+          isError: true,
+        };
+      }
+    },
+  });
+  server.oninitialized = () => setMcpClient(server.clientInfo?.name);
 
   const watching = new Map();
   setWatcher(async (record, { id, key }) => {
@@ -81,31 +89,18 @@ export function createServer({ connect = connectRoom } = {}) {
   };
   server.onclose = stopAll;
 
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: toolsFor(),
-  }));
-
-  server.setRequestHandler(CallToolRequestSchema, async (request) => {
-    const { name, arguments: args } = request.params;
-    try {
-      const result = await handleTool(name, args);
-      return { content: [{ type: "text", text: result }] };
-    } catch (error) {
-      return {
-        content: [{ type: "text", text: JSON.stringify({ error: error.message }) }],
-        isError: true,
-      };
-    }
-  });
-
   return server;
 }
 
 export async function serve() {
   const server = createServer();
-  await server.connect(new StdioServerTransport());
+  // the app closed its end of stdout (EPIPE): the server closes (onclose stops the room watchers)
+  // and the process ends with 1, as it did when the SDK crashed on it, but without a stack trace
+  process.stdout.once("error", (err) => {
+    process.exitCode = 1;
+    process.stderr.write(`mdshare-mcp: stdout closed (${err.code || err.message}), stopping\n`);
+  });
+  // stdin ending (the app exited) closes the server too, and so lets this process exit
+  await server.connect(process.stdin, process.stdout);
   cleanupSoon(); // ended rooms, at most once a day; started after the server is up, never waited for
-  // the SDK's stdio transport doesn't notice the app exiting; stdin ending is that signal, and
-  // closing runs onclose, which stops the room watchers so this process can exit too
-  process.stdin.on("end", () => void server.close());
 }

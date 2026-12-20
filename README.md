@@ -455,7 +455,7 @@ Optional: put `TOKEN_ENC_KEY` (a base64-encoded AES key, for example from `opens
 
 ## Deploy
 
-Every push to `main` runs [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), one deploy at a time in push order: `npm ci`, lint, the tests (with the npm package's dependencies), `astro build`, type-check, the reader download limit, D1 migrations on the remote database, then `wrangler deploy`. A failing step stops the deploy. It needs the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Set `TOKEN_ENC_KEY` as a Worker secret (`npx wrangler secret put TOKEN_ENC_KEY`) to encrypt stored share tokens.
+Every push to `main` runs [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), one deploy at a time in push order: `npm ci`, lint, the tests (the npm package has no runtime dependencies; its devDependencies are installed for its tests), `astro build`, type-check, the reader download limit, D1 migrations on the remote database, then `wrangler deploy`. A failing step stops the deploy. It needs the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Set `TOKEN_ENC_KEY` as a Worker secret (`npx wrangler secret put TOKEN_ENC_KEY`) to encrypt stored share tokens.
 
 To deploy by hand with your own Cloudflare account, follow [On your Cloudflare account](#on-your-cloudflare-account).
 

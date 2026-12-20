@@ -29,7 +29,7 @@ jobs:
 
       - run: npm ci
 
-      # Some site tests load the npm package (mcp/), so its dependencies are installed too.
+      # The npm package (mcp/) has no runtime dependencies; its tests use the MCP SDK's client as a reference, so its devDependencies are installed.
       - run: npm ci --prefix mcp
 
       # The same command the deploy runs (deploy.yml): lint, tests, build, types, reader size, CSP.
