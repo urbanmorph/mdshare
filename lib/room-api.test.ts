@@ -2,32 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Room } from "./room.ts";
 import { roomRequest, type Effects } from "./room-api.ts";
-import { hashToken } from "./tokens.ts";
 import { sqlite } from "./test-room-sql.ts";
+import { roomHarness } from "./test-room-harness.ts";
 
 const T0 = Date.UTC(2026, 11, 12, 9);
-let n = 0;
 
 async function newRoom(effects?: Effects) {
-  const room = new Room(sqlite());
-  const id = `r${++n}`;
-  const keys = ["mbr_host", "mbr_ravi"];
-  const members = await Promise.all(keys.map(async (k, i) => ({ label: ["Sathya", "Ravi"][i], key_hash: await hashToken(k) })));
-  const res = await roomRequest(room, id, new Request("https://room/create", { method: "POST", body: JSON.stringify({ room_id: id, ttl_ms: 3_600_000, members }) }), T0);
-  assert.equal(res.status, 201);
-  const call = (action: string, key: string | null, init: { body?: unknown; query?: string; client?: string } = {}, now = T0) =>
-    roomRequest(
-      room,
-      id,
-      new Request(`https://room/${action}${init.query ?? ""}`, {
-        method: init.body === undefined ? "GET" : "POST",
-        headers: { ...(key ? { "x-room-key": key } : {}), ...(init.client ? { "x-room-client": init.client } : {}) },
-        body: init.body === undefined ? undefined : JSON.stringify(init.body),
-      }),
-      now,
-      effects
-    );
-  return { room, id, call };
+  const h = await roomHarness({ t0: T0, prefix: "r", ttlMs: 3_600_000, keys: { Sathya: "mbr_host", Ravi: "mbr_ravi" }, effects: () => effects ?? {} });
+  const call = (action: string, key: string | null, init: { body?: unknown; query?: string; client?: string } = {}, now = T0) => h.raw(action, key, init.body, now, init);
+  return { room: h.room(), id: h.id, call };
 }
 
 test("send and receive through the handler, keyed by the member's key", async () => {

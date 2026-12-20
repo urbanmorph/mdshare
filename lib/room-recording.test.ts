@@ -3,19 +3,15 @@
 // steps are paused in these tests, so every "after the wait" case is forced, not hoped for.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
 import { Room, ROOM } from "./room.ts";
-import { roomRequest, type Effects } from "./room-api.ts";
 import { Recorder, type RecorderDeps } from "./room-recorder.ts";
 import { ALL_FEATURES, roomFeatures, type RoomFeatures } from "./room-features.ts";
-import { hashToken } from "./tokens.ts";
 import { sqlite } from "./test-room-sql.ts";
+import { roomHarness, wipe, type Json } from "./test-room-harness.ts";
 
 const T0 = Date.UTC(2026, 11, 18, 9);
 const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Json = Record<string, any>;
 type Doc = { content: string; content_hash: string; expires_at: string | null; hidden_at: string | null };
 
 /** The transcript documents, in memory, with each database step pausable and breakable. */
@@ -67,43 +63,30 @@ function fakeParts() {
 }
 const tick = () => new Promise((r) => setTimeout(r, 5));
 
-let rooms = 0;
 /** A room of Asha (owner), Ravi and Meera with every switch on, its transcript store and its saver. */
 async function newRoom(features: RoomFeatures = ALL_FEATURES) {
-  const d = new DatabaseSync(":memory:");
-  let room = new Room(sqlite(d), features);
   const parts = fakeParts();
-  const recorder = new Recorder(() => room, parts.deps);
-  const id = `rec${++rooms}`;
-  const keys = { Asha: "mbr_asha", Ravi: "mbr_ravi", Meera: "mbr_meera" };
-  const members = await Promise.all(Object.entries(keys).map(async ([label, k]) => ({ label, key_hash: await hashToken(k) })));
-  const effects: Effects = {
-    delivered() {},
-    removed() {},
-    closed: async () => {
-      // what the Durable Object does: everything gone, and a fresh Room object over the empty storage
-      for (const t of d.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all() as { name: string }[]) d.exec(`DROP TABLE ${t.name}`);
-      room = new Room(sqlite(d), features);
+  let recorder!: Recorder;
+  const h = await roomHarness({
+    t0: T0,
+    prefix: "rec",
+    features,
+    ttlMs: 24 * 60 * MIN,
+    effects: ({ d, room, reopen }) => {
+      recorder = new Recorder(room, parts.deps);
+      return {
+        // what the Durable Object does: everything gone, and a fresh Room object over the empty storage
+        closed: async () => {
+          wipe(d);
+          reopen(features);
+        },
+        recorder,
+        saveWaitMs: 60,
+      };
     },
-    recorder,
-    saveWaitMs: 60,
-  };
-  const raw = (action: string, key: string, body?: unknown, now = T0, query = "") =>
-    roomRequest(
-      room,
-      id,
-      new Request(`https://room/${action}${query}`, { method: body === undefined ? "GET" : "POST", headers: { "x-room-key": key }, body: body === undefined ? undefined : JSON.stringify(body) }),
-      now,
-      effects
-    );
-  assert.equal(
-    (await roomRequest(room, id, new Request("https://room/create", { method: "POST", body: JSON.stringify({ room_id: id, ttl_ms: 24 * 60 * MIN, members }) }), T0, effects)).status,
-    201
-  );
-  const call = async (action: string, who: keyof typeof keys, body?: unknown, now = T0, query = "") => {
-    const res = await raw(action, keys[who], body, now, query);
-    return { status: res.status, data: (await res.json().catch(() => ({}))) as Json };
-  };
+  });
+  const { d, keys, reopen } = h;
+  const call = (action: string, who: keyof typeof keys, body?: unknown, now = T0, query = "") => h.call(action, who, body, now, { query });
   const manage = (who: keyof typeof keys, body: Json, now = T0) => call("manage", who, body, now);
   const say = (who: keyof typeof keys, text: string, now = T0, more: Json = {}) => call("send", who, { text, human: true, ...more }, now);
   const outbox = () => (d.prepare("SELECT n, member, body FROM outbox ORDER BY n").all() as { n: number; member: number | null; body: string }[]);
@@ -113,9 +96,7 @@ async function newRoom(features: RoomFeatures = ALL_FEATURES) {
     assert.equal((await manage("Asha", { action: "start_recording", human: true })).status, 201);
     for (const who of ["Asha", "Ravi"] as const) assert.equal((await call("member", who, { action: "agree_recording", human: true })).status, 200);
   };
-  /** The same storage, opened with other switches: what a deploy that turns one off does. */
-  const reopen = (f: RoomFeatures) => void (room = new Room(sqlite(d), f));
-  return { d, room: () => room, parts, recorder, call, manage, say, outbox, rec, recording, keys, reopen };
+  return { d, room: h.room, parts, recorder, call, manage, say, outbox, rec, recording, keys, reopen };
 }
 const entries = (text: string) => [...text.matchAll(/^### #(\d+) · [^·]+ · (.*)$/gm)].map((m) => [Number(m[1]), m[2]]);
 

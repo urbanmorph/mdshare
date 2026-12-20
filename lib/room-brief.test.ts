@@ -6,11 +6,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { Room, type BriefRead, type Sql } from "./room.ts";
-import { roomRequest, push, type Effects } from "./room-api.ts";
+import { push } from "./room-api.ts";
 import { briefAfterCall } from "./room-brief.ts";
 import { roomFeatures, NO_FEATURES, ALL_FEATURES, type RoomFeatures } from "./room-features.ts";
-import { hashToken } from "./tokens.ts";
 import { sqlite } from "./test-room-sql.ts";
+import { roomHarness, drain, kv, wipe, NEEDS_PERSON, type Json } from "./test-room-harness.ts";
 import { formatManage } from "../mcp/src/room-format.js";
 
 const T0 = Date.UTC(2026, 11, 18, 9);
@@ -19,9 +19,6 @@ const DAY = 86400_000;
 const BRIEF = roomFeatures("managers,brief");
 const URL1 = "https://mdshare.live/d/brief01?key=cmt_" + "c".repeat(32);
 const URL2 = "https://mdshare.live/d/brief02?key=viw_" + "v".repeat(32);
-const NEEDS_PERSON = "Ask your user first. Once they approve, call again with human: true.";
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Json = Record<string, any>;
 type Who = "Asha" | "Ravi" | "Meera";
 const ok = (hash: string, expires_at: string | null = new Date(T0 + 30 * DAY).toISOString()): BriefRead => ({ state: "ok", hash, bytes: 900, expires_at });
 
@@ -63,58 +60,30 @@ function fakeDb() {
   return { fx, links, states, calls, hold, failing };
 }
 
-let rooms = 0;
 async function newRoom(features: RoomFeatures = BRIEF, waitMs?: number) {
-  const d = new DatabaseSync(":memory:");
-  const room = new Room(sqlite(d), features);
-  const id = `brief${++rooms}`; // its own id: the per-member rate limits are keyed by room
-  const keys: Record<Who, string> = { Asha: "mbr_asha", Ravi: "mbr_ravi", Meera: "mbr_meera" };
-  const members = await Promise.all(Object.entries(keys).map(async ([label, k]) => ({ label, key_hash: await hashToken(k) })));
   const db = fakeDb();
-  const effects: Effects = {
-    delivered() {},
-    removed() {},
-    // as the Durable Object's deleteAll: the room's storage is gone
-    closed: async () => {
-      for (const t of d.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all() as { name: string }[]) d.exec(`DROP TABLE ${t.name}`);
-    },
-    ...db.fx,
-    ...(waitMs ? { briefWaitMs: waitMs } : {}),
-  };
-  const raw = (action: string, who: Who, body?: unknown, now = T0) =>
-    roomRequest(
-      room,
-      id,
-      new Request(`https://room/${action}`, {
-        method: body === undefined ? "GET" : "POST",
-        headers: { "x-room-key": keys[who] },
-        body: body === undefined ? undefined : JSON.stringify(body),
-      }),
-      now,
-      effects
-    );
-  const created = await roomRequest(room, id, new Request("https://room/create", { method: "POST", body: JSON.stringify({ room_id: id, ttl_ms: 7 * DAY, members }) }), T0, effects);
-  assert.equal(created.status, 201);
-  const call = async (action: string, who: Who, body?: unknown, now = T0) => {
-    const res = await raw(action, who, body, now);
-    return { status: res.status, data: (await res.json().catch(() => ({}))) as Json };
-  };
+  const h = await roomHarness({
+    t0: T0,
+    prefix: "brief",
+    features,
+    ttlMs: 7 * DAY,
+    effects: ({ d }) => ({
+      // as the Durable Object's deleteAll: the room's storage is gone
+      closed: async () => wipe(d),
+      ...db.fx,
+      ...(waitMs ? { briefWaitMs: waitMs } : {}),
+    }),
+  });
+  const { call, effects } = h;
+  const room = h.room();
   const manage = (who: Who, body: Json, now = T0) => call("manage", who, body, now);
   const accept = (who: Who, hash: string, now = T0, human = true) => call("member", who, { action: "accept_brief", hash, human }, now);
   const status = async (who: Who, now = T0) => (await call("status", who, undefined, now)).data;
   /** What the Durable Object does after each call (lib/room-brief.ts). */
   const after = (now: number) => briefAfterCall({ room: () => room, briefState: db.fx.briefState, pushEvents: () => push(room, effects), ...(waitMs ? { limitMs: waitMs } : {}) }, now);
-  return { d, room, db, call, manage, accept, status, after, raw };
+  return { ...h, room, db, manage, accept, status, after };
 }
-const kv = (d: DatabaseSync, k: string) => (d.prepare("SELECT v FROM kv WHERE k = ?").get(k) as { v: unknown } | undefined)?.v ?? null;
 const acceptedKeys = (d: DatabaseSync) => d.prepare("SELECT k FROM kv WHERE k LIKE 'accepted:%' ORDER BY k").all().map((r) => r.k);
-/** Reads a member's waiting events and confirms them, so the next read shows only new ones. */
-async function drain(r: Awaited<ReturnType<typeof newRoom>>, who: Who, now = T0): Promise<[string, string][]> {
-  const got = (await r.call("receive", who, undefined, now)).data;
-  const res = await r.raw(`receive?since=${got.cursor}`, who, undefined, now);
-  assert.equal(res.status, 200);
-  return (got.messages as Json[]).filter((m) => m.event).map((m) => [m.event, m.text]);
-}
 
 // ----- switched off: not there
 

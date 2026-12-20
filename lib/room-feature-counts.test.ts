@@ -3,34 +3,18 @@
 // feature has no new key, and with every switch off the summary is exactly what it was.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
-import { Room, type BriefFound, type Member } from "./room.ts";
-import { roomRequest, type Effects } from "./room-api.ts";
+import { Room, type BriefFound } from "./room.ts";
 import { roomFeatures, NO_FEATURES, ALL_FEATURES, type RoomFeatures } from "./room-features.ts";
-import { hashToken } from "./tokens.ts";
-import { sqlite } from "./test-room-sql.ts";
+import { roomHarness, type Json } from "./test-room-harness.ts";
 
 const T0 = Date.UTC(2026, 11, 18, 9);
 const MIN = 60_000;
 const DAY = 86400_000;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Json = Record<string, any>;
 type Who = "Asha" | "Ravi" | "Meera";
 
-let rooms = 0;
 async function newRoom(features: RoomFeatures) {
-  const room = new Room(sqlite(new DatabaseSync(":memory:")), features);
-  const id = `cnt${++rooms}`;
-  const keys: Record<Who, string> = { Asha: "mbr_asha", Ravi: "mbr_ravi", Meera: "mbr_meera" };
-  const members = await Promise.all(Object.entries(keys).map(async ([label, k]) => ({ label, key_hash: await hashToken(k) })));
-  const effects: Effects = { delivered() {}, removed() {}, closed: async () => {} };
-  await roomRequest(room, id, new Request("https://room/create", { method: "POST", body: JSON.stringify({ room_id: id, ttl_ms: 7 * DAY, members }) }), T0, effects);
-  const call = async (action: string, who: Who, body?: unknown, now = T0) => {
-    const res = await roomRequest(room, id, new Request(`https://room/${action}`, { method: body === undefined ? "GET" : "POST", headers: { "x-room-key": keys[who] }, body: body === undefined ? undefined : JSON.stringify(body) }), now, effects);
-    return { status: res.status, data: (await res.json()) as Json };
-  };
-  const member = async (who: Who) => room.member(await hashToken(keys[who])) as Member;
-  return { room, call, member };
+  const h = await roomHarness({ t0: T0, prefix: "cnt", features, ttlMs: 7 * DAY, strictJson: true });
+  return { room: h.room(), call: h.call, member: h.member };
 }
 
 const read = (hash: string) => ({ state: "ok" as const, hash, bytes: 100, expires_at: null });
