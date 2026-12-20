@@ -13,9 +13,13 @@
     "enabled": true,
     "logs": { "invocation_logs": false }
   },
+  // Static files are served without the Worker, except /video/*: the asset server ignores Range, and
+  // Safari won't play a video without it, so the Worker answers those (lib/video-route.ts). An
+  // environment that sets no assets of its own (staging) gets this block as it is.
   "assets": {
     "directory": "./dist",
-    "binding": "ASSETS"
+    "binding": "ASSETS",
+    "run_worker_first": ["/video/*"]
   },
   // Agent room feature switches on the live site: a comma list read only by lib/room-features.ts.
   // A feature is turned on here together with its pages, docs and policy text (spec B10), and turned

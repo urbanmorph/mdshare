@@ -267,15 +267,27 @@ body {
    the default browser outline for mouse interactions — which leaves keyboard
    users with no visible focus state (WCAG 2.4.7). This `:focus-visible` rule
    restores one for keyboard focus only, using `!important` to beat the
-   utility classes without a per-component edit everywhere. */
+   utility classes without a per-component edit everywhere. A disclosure's summary
+   and a video (whose own controls sit inside it) get the same ring. */
+a:focus-visible,
+button:focus-visible,
+[role="button"]:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+video:focus-visible {
+  outline: 2px solid var(--color-accent-line) !important;
+  outline-offset: 2px !important;
+}
+/* Outside a layer, this beats a utility's corners. Not on a summary or a video: the rooms page's
+   clip keeps its 20 px corners, and the ring follows them. */
 a:focus-visible,
 button:focus-visible,
 [role="button"]:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  outline: 2px solid var(--color-accent-line) !important;
-  outline-offset: 2px !important;
   border-radius: 4px;
 }
 

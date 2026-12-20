@@ -26,6 +26,7 @@ import { clientIp } from "../lib/request";
 import { ROOM_ID } from "../lib/room";
 import { roomRestarting } from "../lib/room-stub";
 import { roomFeatures } from "../lib/room-features";
+import { serveVideo, VIDEO_PATH } from "../lib/video-route";
 export { DocumentWebSocket, AgentRoom };
 
 interface Env {
@@ -158,10 +159,13 @@ export function createExports(manifest: SSRManifest) {
           }
         }
 
-        // Everything else goes through Astro
+        // Everything else goes through Astro. /video/* is the one static path that reaches the Worker
+        // (wrangler.jsonc assets.run_worker_first): it answers Range there (lib/video-route.ts), and a
+        // missing file falls through to Astro's 404 page.
         let response: Response;
         try {
-          response = await handle(manifest, app, forAstro(request), env, ctx);
+          const video = url.pathname.startsWith(VIDEO_PATH) ? await serveVideo(request, env.ASSETS) : null;
+          response = video ?? (await handle(manifest, app, forAstro(request), env, ctx));
         } catch (err) {
           console.error("Astro handler failed", {
             url: logUrl(request.url),
