@@ -13,7 +13,7 @@ const PAGE = read("src/pages/install-mdshare-plugin.astro");
 const PICKER = read("components/ui/app-picker.tsx");
 
 test("search: the title, description, canonical and FAQ markup stay as they were", () => {
-  assert.match(PAGE, /const title = "Install the mdshare plugin: Claude Code, Codex, Antigravity and Cursor";/);
+  assert.match(PAGE, /const title = "Install the mdshare plugin: Claude Code, Codex, Antigravity and Cursor \| mdshare";/);
   assert.match(PAGE, /const description = "Install mdshare as a plugin in Claude Code, Codex, Antigravity or Cursor: all 29 tools and the skill, one exact tested version, no manual MCP config\.";/);
   assert.match(PAGE, /canonical="https:\/\/mdshare\.live\/install-mdshare-plugin"/);
   assert.match(PAGE, /set:html=\{JSON\.stringify\(faqJsonLd\(faqs\)\)\}/);

@@ -70,3 +70,22 @@ test("each links to the other, and the terms are found from the footer, sitemap 
 test("no em dashes on either page", () => {
   for (const page of [PRIVACY, TERMS]) assert.doesNotMatch(page, /—|&mdash;/);
 });
+
+test("each page's last-updated date has a change note with that date", () => {
+  for (const page of [PRIVACY, TERMS]) {
+    const updated = page.match(/Last updated ([\d-]+)/)?.[1];
+    assert.ok(updated);
+    assert.match(page, new RegExp(`What changed on ${updated}: `));
+  }
+  assert.match(text(TERMS), /What changed on 2026-12-19: the recording terms say what a transcript notes\./);
+});
+
+test("privacy, 2026-12-20: the counts name the command line and people's own programs, and the site's view link is listed", () => {
+  const t = text(PRIVACY);
+  assert.match(t, /Daily totals such as documents made, rooms created, messages sent, and calls by kind of app, by mdshare's command line, or by people's own programs\. No personal data\. Kept without an end date\./);
+  assert.match(t, /When you make a document on the website, we also make one view link for it \(labelled shared-from-site\), so you have a link to share\./);
+  const note = t.match(/What changed on 2026-12-20: [^]*?(?=What changed on 2026-12-19)/)?.[0] ?? "";
+  assert.match(note, /command line/);
+  assert.match(note, /view link/);
+  assert.match(read("components/ui/link-api.ts"), /shared-from-site/, "the label the site really uses");
+});

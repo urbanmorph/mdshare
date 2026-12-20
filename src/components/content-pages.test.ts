@@ -230,3 +230,12 @@ test("a code block's Copy button sits in a strip above the code, so a long line 
   assert.match(script, /pre\.classList\.add\("pt-11!", "pointer-coarse:pt-14!"\)/);
   assert.doesNotMatch(script, /pr-24/, "right padding only shows at the end of a scrolled line");
 });
+
+test("/about's fine print says a name given on a comment or an edit is stored with it", () => {
+  const about = read("src/pages/about.astro").replace(/\s+/g, " ");
+  assert.doesNotMatch(about, /We store nothing personal/);
+  assert.match(about, /When you comment or edit, we store that name with the comment or version\./);
+  // what the server keeps: comments.author_name, versions.edited_by
+  assert.match(read("migrations/0001_init.sql"), /author_name TEXT/);
+  assert.match(read("migrations/0003_add_edited_by.sql"), /ADD COLUMN edited_by/);
+});
