@@ -13,7 +13,7 @@ export { roomLogPath, roomLogFile, readRoomLog, parseRoomLink, resolveRoom, logR
 export { TOOLS, toolsFor } from "./tools.js";
 export { setWatcher, csvToMarkdown, handleTool } from "./handlers.js";
 
-export const VERSION = "1.9.0";
+export const VERSION = "1.10.0";
 // MDSHARE_URL points at another server (a local `npm run dev` for testing); read at call time.
 export const baseUrl = () => (process.env.MDSHARE_URL || "https://mdshare.live").replace(/\/+$/, "");
 

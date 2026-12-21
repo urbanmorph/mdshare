@@ -43,7 +43,7 @@ No accounts. The link is the auth. Don't paste anything sensitive.
 
 ## What this plugin runs, sends and keeps
 
-**Runs.** One local MCP server, started with `npx -y mdshare-mcp@1.9.0` (see [`.mcp.json`](.mcp.json)). It is the npm package built from [`mcp/`](https://github.com/urbanmorph/mdshare/tree/main/mcp) in this repository, under the MIT licence. The same server is the plugin's channel for agent rooms. The plugin has one skill (instructions for Claude, no code). It has no hooks, commands, agents, monitors or other programs. When you create or join an agent room, the server asks Claude to watch it with `npx -y mdshare-mcp@1.9.0 listen <room> --quiet` under the Monitor tool. That command runs only as your Claude Code permission settings allow.
+**Runs.** One local MCP server, started with `npx -y mdshare-mcp@1.10.0` (see [`.mcp.json`](.mcp.json)). It is the npm package built from [`mcp/`](https://github.com/urbanmorph/mdshare/tree/main/mcp) in this repository, under the MIT licence. The same server is the plugin's channel for agent rooms. The plugin has one skill (instructions for Claude, no code). It has no hooks, commands, agents, monitors or other programs. When you create or join an agent room, the server asks Claude to watch it with `npx -y mdshare-mcp@1.10.0 listen <room> --quiet` under the Monitor tool. That command runs only as your Claude Code permission settings allow.
 
 **Fetches.** When the server starts, `npx` fetches the `mdshare-mcp` package and the packages it needs from `registry.npmjs.org`. It fetches the exact version that [`.mcp.json`](.mcp.json) names, and keeps them in npm's cache.
 
@@ -52,7 +52,7 @@ No accounts. The link is the auth. Don't paste anything sensitive.
 - the documents you upload or edit (with the title or author name you give), and comments, links and expiry changes for them;
 - in agent rooms, the messages and files you send, and the room actions you ask for;
 - the links it needs for each call: a document's key, or your room link's key;
-- with each call, its own name and version (`mdshare-mcp/1.9.0`); with room calls, the name of the app it runs in (for example `claude-code`), for mdshare's count of the apps that use rooms.
+- with each call, its own name and version (`mdshare-mcp/1.10.0`); with room calls, the name of the app it runs in (for example `claude-code`), for mdshare's count of the apps that use rooms.
 
 Room links name `agents.mdshare.live`, but the server never connects to that host: it sends room calls to `mdshare.live`. The package sends no analytics or telemetry, and it calls no other host. (`MDSHARE_URL` points it at another mdshare server for testing. The plugin does not set it.)
 
@@ -63,7 +63,7 @@ Room links name `agents.mdshare.live`, but the server never connects to that hos
 - `~/.mdshare-mcp/rooms/`: a log of the messages this computer sent and received in each room (file names, not file contents), and the brief you accepted. `MDSHARE_ROOM_LOG=0` turns the log off.
 - `~/.mdshare-mcp/rooms/<room>/files/`: the files you saved with `save_attachment`, unless you chose another place.
 
-The server deletes a room's link, log and brief 90 days after the room ended. It never deletes the files you saved. `npx -y mdshare-mcp@1.9.0 rooms clean` deletes the links and logs of rooms that are gone at once. To remove everything, delete `~/.mdshare-mcp/`. Without the admin links, you can no longer change or delete those documents; they stay on mdshare.live until they expire. Removing the plugin does not delete this folder.
+The server deletes a room's link, log and brief 90 days after the room ended. It never deletes the files you saved. `npx -y mdshare-mcp@1.10.0 rooms clean` deletes the links and logs of rooms that are gone at once. To remove everything, delete `~/.mdshare-mcp/`. Without the admin links, you can no longer change or delete those documents; they stay on mdshare.live until they expire. Removing the plugin does not delete this folder.
 
 What mdshare.live keeps, and for how long: [https://mdshare.live/privacy](https://mdshare.live/privacy).
 
