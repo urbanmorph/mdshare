@@ -98,6 +98,21 @@ test("upload a file with --permission, --title and --expires", async () => {
   assert.equal(doc.expires_at, expiry, "the stored expiry follows --expires");
 });
 
+test("the help says --title is used only when the text has no # heading", async () => {
+  const a = io();
+  assert.equal(await run([], a.io), 0);
+  assert.match(a.out(), /--title T: used when the text has no # heading/);
+});
+
+test("upload: a # heading in the text is the title, not --title", async () => {
+  routes = uploadRoutes();
+  const a = io("# Notes\nhello\n");
+  assert.equal(await run(["upload", "-", "--title", "x", "--json"], a.io), 0);
+  assert.equal(JSON.parse(a.out()).title, "Notes");
+  const [doc] = await store();
+  assert.equal(doc.title, "Notes");
+});
+
 test("upload --json prints the result as JSON, without the admin key", async () => {
   routes = uploadRoutes();
   const a = io("# Notes\n");

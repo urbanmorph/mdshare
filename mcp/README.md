@@ -70,6 +70,7 @@ mdshare-mcp rooms log <room-id> [--last 20]      # what this machine received an
 
 - **One link that stays current:** in CI or cron, `upload` once, then `update <doc-id> report.md` on every run. Because `update` is based on the version you last wrote or read, it never overwrites a teammate's edits: on a conflict nothing is written and it exits 1; `read -o`, merge, and update again (`--force` overwrites on purpose).
 - **Files:** a file path follows the same rules as the MCP tools (below): `upload` and `update` read only `.md`, `.markdown`, `.mdx`, `.txt`, `.csv` or `.tsv` files, and `read -o` writes only `.md`, `.markdown`, `.mdx` or `.txt` files and replaces an existing file only with `--overwrite`. `-` (stdin) and stdout are not limited: `mdshare-mcp upload - < notes.rst`, `mdshare-mcp read <doc-id> > notes.rst`.
+- **Title:** the first `#` heading in the text is the title. `--title` is used when the text has no `#` heading.
 - `--json` on any command for scripts. Results go to stdout, messages to stderr; exit codes 0 ok, 1 failure, 2 bad usage.
 - Keys come from the same store as the MCP tools (`~/.mdshare-mcp/documents.json`), never from arguments, so they stay out of shell history.
 - A document lives at most a year ahead (`expire` up to `365d`).

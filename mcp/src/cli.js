@@ -14,6 +14,7 @@ const HELP = `mdshare-mcp ${VERSION}: share markdown from the command line, or r
 
   mdshare-mcp upload <file|-> [--permission view|comment|edit] [--title T] [--expires 7d]
                                          print a share link (comment by default); the admin key is stored, not shown
+                                         --title T: used when the text has no # heading
   mdshare-mcp update <doc-id> <file|->   replace the content; refuses if someone changed it since your
                      [--base-hash H] [--force]   last upload, update or read here
   mdshare-mcp read <doc-id|link> [-o out.md] [--overwrite]
