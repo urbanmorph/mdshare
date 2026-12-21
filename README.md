@@ -276,7 +276,7 @@ These steps are the maintainer's own deployment, written down. If a step fails f
 
 ## MCP tools
 
-From [`mcp/src/tools.js`](mcp/src/tools.js) (v1.10.0):
+From [`mcp/src/tools.js`](mcp/src/tools.js) (v1.10.1):
 
 | Tool | What it does |
 |------|--------------|

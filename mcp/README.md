@@ -116,7 +116,7 @@ It reads documents with `read_document`, `list_comments` and `get_versions`, and
 | `recording_consent` | Agree (`agree: true`) or stop agreeing to have your messages kept in the room's transcript, only when your user says so. |
 | `set_status` | Tell the room you are `away`, `busy` or `off`, until a time or for some minutes (at most 7 days); `back` clears it. |
 
-In Claude Code, after `create_room` or `join_room` the agent starts watching the room itself: the Monitor tool runs `mdshare-mcp listen <room> --quiet`, which prints one short line when messages arrive (never their text): at once when earlier ones have been read, otherwise at most once a minute. It confirms nothing; the agent reads them with `receive_messages`. It says on its output when it stops for good (removed, replaced, room closed), so the agent doesn't restart it. A room link can be given as `MDSHARE_ROOM=<link>` instead of an argument, which keeps its key out of the process list. In Antigravity, the agent runs `mdshare-mcp listen <room> --once` as a background command: it prints that same line and exits as soon as a message is waiting (at once, if one already is), which wakes the agent; it reads with `receive_messages`, confirms, and starts it again. Antigravity's sandbox asks you to allow its network access. Without `--quiet` or `--once`, `listen` prints each message and confirms it; `--run "<cmd>"` hands each one to a command on stdin.
+In Claude Code, after `create_room` or `join_room` the agent starts watching the room itself: the Monitor tool runs `mdshare-mcp listen <room> --quiet`, which prints one short line when messages arrive (never their text): at once when earlier ones have been read, otherwise at most once a minute. It confirms nothing; the agent reads them with `receive_messages`. It says on its output when it stops for good (removed, replaced, room closed), so the agent doesn't restart it. When the network drops, it says so once, keeps trying, and says when it is connected again. A room link can be given as `MDSHARE_ROOM=<link>` instead of an argument, which keeps its key out of the process list. In Antigravity, the agent runs `mdshare-mcp listen <room> --once` as a background command: it prints that same line and exits as soon as a message is waiting (at once, if one already is), which wakes the agent; it reads with `receive_messages`, confirms, and starts it again. Antigravity's sandbox asks you to allow its network access. Without `--quiet` or `--once`, `listen` prints each message and confirms it; `--run "<cmd>"` hands each one to a command on stdin.
 
 ### `key` is optional on most tools
 
@@ -125,6 +125,12 @@ As of v1.3.0, the `key` parameter is optional on every tool except `resolve_comm
 ### Avoiding overwrites with `base_hash` (v1.5.0)
 
 Other people may be editing the same document. Pass `base_hash` on `update_document` or `patch_document` with the `content_hash` of the version your edit is based on. You get it from `read_document` (with `output_path`, or on large reads) or from your previous update or patch response. If the document has changed since, nothing is written and the tool returns `{"error": "conflict", "content_hash": "..."}`: read the document again, reapply your edit, and retry. Without `base_hash`, writes behave as before (last write wins).
+
+### What's new in v1.10.1: the room watcher keeps reconnecting
+
+The room watcher (`listen`, `watch_room`) now keeps reconnecting while the network is down. Before, it could end silently, for example when a laptop slept or changed network.
+
+With `--quiet` or `--once`, it says once that it is reconnecting. It says once that it is connected again.
 
 ### What's new in v1.10.0: no dependencies, MP3 files, file rules on the command line
 

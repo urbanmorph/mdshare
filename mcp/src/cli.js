@@ -297,13 +297,26 @@ const COMMANDS = {
     }
     let queue = Promise.resolve();
     let failed = false;
+    // Holds the process open until the listener ends, whatever its connection is doing: a gap in the
+    // reconnect logic then shows as a wait that the next timer ends, never as a silent exit 13.
+    const keepAlive = setInterval(() => {}, 1 << 30);
+    // quiet and --once are for agents, woken by each line: an outage gets one "reconnecting" line, not
+    // one per retry, and "connected" when it is back. Plain listen and --run print every retry.
+    let reconnecting = false;
+    const status = (s) => {
+      if (s.startsWith("reconnecting")) {
+        if (quiet && reconnecting) return;
+        reconnecting = true;
+      } else if (s === "connected") reconnecting = false;
+      io.err(`[mdshare room ${room.id}] ${s}\n`);
+    };
     return new Promise((resolve) => {
       const conn = (io.connectRoom ?? connectRoom)({
         base: baseUrl(),
         id: room.id,
         key: room.key,
         receive: (path) => roomApi(path),
-        onStatus: (s) => io.err(`[mdshare room ${room.id}] ${s}\n`),
+        onStatus: status,
         onMessage: (m) => {
           if (quiet) {
             lastFrom = m.from;
@@ -361,7 +374,7 @@ const COMMANDS = {
         conn.stop();
         queue.then(() => resolve(0));
       });
-    });
+    }).finally(() => clearInterval(keepAlive)); // every way the listener ends resolves this
   },
 
   async upload(argv, io) {
