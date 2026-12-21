@@ -1,27 +1,54 @@
 // The Claude Code plugin as Anthropic's plugin directory checks it (supporting-docs:
 // plugin-findings-rules-2026-12-20.md, from claude.com/docs/plugins/pre-submission-checklist):
-// no package.json or lockfile, the files in its folder, and a README that names everything
-// the plugin runs, sends and keeps.
+// a package.json and lockfile that pin the launched package, the files in its folder, and a
+// README that names everything the plugin runs, sends and keeps.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { VERSION } from "../mcp/src/core.js";
 
 const root = fileURLToPath(new URL("../plugins/claude-code/", import.meta.url));
 const read = (p: string) => readFileSync(join(root, p), "utf8");
 const json = (p: string) => JSON.parse(read(p));
 
-test("the plugin has no package.json and no lockfile", () => {
-  // Decided 2026-12-20. The lockfile version is on the branch plugin-lockfile-ready. The directory
-  // lists a missing lockfile as a warning only, and with one Claude Code downloads about 27 MB per
-  // install into its copy of the plugin, which the server never uses (npx fetches its own copy).
-  for (const f of ["package.json", "package-lock.json", "npm-shrinkwrap.json", "bun.lock", "bun.lockb", "yarn.lock", "pnpm-lock.yaml"]) {
-    assert.ok(!existsSync(join(root, f)), `no ${f}`);
+test("the plugin's package.json lists only the launched package, at the package's exact version, under its own name", () => {
+  // Decided 2026-12-21: since 1.10.0 the package has no dependency, so the lockfile costs about
+  // 0.2 MB per install (27 MB before). The directory warns when a plugin that runs npx has none.
+  const pkg = json("package.json");
+  // "Naming your own package.json after the package doesn't count"
+  assert.equal(pkg.name, "mdshare-claude-code-plugin");
+  assert.equal(pkg.private, true);
+  assert.equal(pkg.license, "MIT");
+  assert.equal(pkg.version, json(".claude-plugin/plugin.json").version);
+  assert.deepEqual(pkg.dependencies, { "mdshare-mcp": VERSION });
+  for (const list of ["devDependencies", "optionalDependencies", "peerDependencies", "bundleDependencies", "bundledDependencies", "overrides", "resolutions", "workspaces", "scripts"]) {
+    assert.equal(pkg[list], undefined, `package.json: no ${list}`);
   }
 });
 
-test("the plugin folder holds only text and complete images, no node_modules or .npmrc", () => {
+test("the plugin's lockfile (npm v3) locks mdshare-mcp at that version from the npm registry, and nothing else", () => {
+  assert.ok(statSync(join(root, "package-lock.json")).size < 64 * 1024, "under 64 KiB");
+  const text = read("package-lock.json");
+  assert.doesNotMatch(text, /^(<<<<<<<|=======|>>>>>>>)/m, "no Git conflict marks");
+  const lock = JSON.parse(text);
+  assert.equal(lock.lockfileVersion, 3);
+  assert.equal(lock.name, json("package.json").name);
+  assert.deepEqual(lock.packages[""].dependencies, { "mdshare-mcp": VERSION });
+  // the package has no dependency: the lockfile holds the root and mdshare-mcp only
+  assert.deepEqual(Object.keys(lock.packages).sort(), ["", "node_modules/mdshare-mcp"]);
+  const p = lock.packages["node_modules/mdshare-mcp"];
+  assert.equal(p.version, VERSION);
+  assert.equal(p.resolved, `https://registry.npmjs.org/mdshare-mcp/-/mdshare-mcp-${VERSION}.tgz`);
+  assert.match(String(p.integrity), /^sha512-[A-Za-z0-9+/]+=*$/, "one sha512 hash");
+  assert.equal(p.dependencies, undefined, "mdshare-mcp needs no other package");
+  for (const flag of ["hasInstallScript", "inBundle", "bundleDependencies", "bundledDependencies", "link"]) {
+    assert.equal(p[flag], undefined, flag);
+  }
+});
+
+test("the plugin folder holds only text and complete images: one lockfile, no node_modules or .npmrc", () => {
   const files: string[] = [];
   const walk = (dir: string) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -31,8 +58,9 @@ test("the plugin folder holds only text and complete images, no node_modules or 
     }
   };
   walk(root);
-  assert.ok(!existsSync(join(root, "node_modules")), "no node_modules");
-  assert.ok(!files.includes(".npmrc"), "no .npmrc");
+  assert.ok(!existsSync(join(root, "node_modules")), "no node_modules: Claude Code installs it at install time");
+  // one lockfile, npm's; no .npmrc to point npm at another registry
+  for (const f of [".npmrc", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb"]) assert.ok(!files.includes(f), `no ${f}`);
   const text = /\.(json|md)$/;
   for (const f of files) {
     assert.ok(statSync(join(root, f)).size <= 256 * 1024, `${f}: 256 KiB at most`);
@@ -67,11 +95,11 @@ test("the plugin README says what it runs, sends and keeps, naming every host th
   for (const host of [...hosts, "registry.npmjs.org"]) assert.ok(section.includes(`\`${host}\``), `README section names ${host}`);
   // the manifest declares the same hosts
   assert.deepEqual([...json(".claude-plugin/plugin.json").network.hosts].sort(), [...hosts, "registry.npmjs.org"].sort());
-  const version = json(".claude-plugin/plugin.json").version;
-  assert.ok(section.includes(`npx -y mdshare-mcp@${version}`), "README section names the launcher");
-  // npx fetches the package when the server starts; the plugin has no lockfile for Claude Code to install
+  // the package's version: the plugin's own may be a later patch (lib/docs-sync.test.ts)
+  assert.ok(section.includes(`npx -y mdshare-mcp@${VERSION}`), "README section names the launcher");
+  // npx fetches the package when the server starts; Claude Code installs the locked copy with the plugin
   assert.match(section, /\*\*Fetches\.\*\* When the server starts, `npx` fetches/);
-  assert.doesNotMatch(section, /package-lock\.json|package\.json/);
+  assert.ok(section.includes("[`package-lock.json`](package-lock.json)"), "README section names the lockfile");
   for (const kept of ["~/.mdshare-mcp/documents.json", "~/.mdshare-mcp/rooms.json", "~/.mdshare-mcp/rooms/", "90 days", "https://mdshare.live/privacy"]) {
     assert.ok(section.includes(kept), `README section: ${kept}`);
   }

@@ -8,14 +8,16 @@ import { ROOM_NOT_FOUND, ROOM_ID } from "./room-format.js";
 import { daysLeft, withDaysLeft } from "./expiry.js";
 import { VERSION, setClient, handleTool, readDoc, readStore, parseDocLink, resolveRoom, roomApi, logRoom, saveRoom, baseUrl, savedRooms, forgetRooms, cleanupRooms, markRoomEnded, forgetAfter, roomLogFile, readRoomLog } from "./core.js";
 import { connectRoom } from "./live.js";
+import { checkReadPath, checkWritePath } from "./files.js";
 
 const HELP = `mdshare-mcp ${VERSION}: share markdown from the command line, or run as an MCP server.
 
   mdshare-mcp upload <file|-> [--permission view|comment|edit] [--title T] [--expires 7d]
                                          print a share link (comment by default); the admin key is stored, not shown
+                                         --title T: used when the text has no # heading
   mdshare-mcp update <doc-id> <file|->   replace the content; refuses if someone changed it since your
                      [--base-hash H] [--force]   last upload, update or read here
-  mdshare-mcp read <doc-id|link> [-o out.md]
+  mdshare-mcp read <doc-id|link> [-o out.md] [--overwrite]
   mdshare-mcp ls                         your stored documents
   mdshare-mcp link <doc-id> --view|--comment|--edit [--expires 30d]
   mdshare-mcp links <doc-id>
@@ -48,6 +50,9 @@ const HELP = `mdshare-mcp ${VERSION}: share markdown from the command line, or r
   mdshare-mcp serve                      the MCP server (also: no arguments, as MCP clients start it)
 
   --json prints results as JSON. "-" reads stdin: pandoc doc.docx -t gfm | mdshare-mcp upload -
+  A file path follows the MCP tools' rules: .md, .markdown, .mdx, .txt, .csv or .tsv (-o: not .csv
+  or .tsv), never a dotfile or a file in a folder that holds keys (.ssh, .aws, ...), and -o replaces a
+  file only with --overwrite. "-" and stdout are not limited.
   Keys live in ~/.mdshare-mcp/documents.json (mode 0600). Tip: alias mdshare='npx -y mdshare-mcp@latest'`;
 
 const DEFAULT_IO = {
@@ -116,9 +121,24 @@ function need(pos, n, usage) {
   return pos;
 }
 
-/** Markdown from a file path or "-" for stdin. */
-async function content(source, io) {
-  const text = source === "-" ? await io.stdin() : await readFile(source, "utf-8");
+/** A word for the shell: as it is when that is safe, else in single quotes, so a pasted hint works. */
+const shellWord = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`);
+
+/** A path check from files.js; a refusal is worded for a person at a terminal, with `typeHint` for a refused type. */
+async function forPerson(check, typeHint = "") {
+  try {
+    return await check;
+  } catch (e) {
+    if (!e.sentence) throw e;
+    const hint = e.reason === "exists" ? "To replace it, run the command again with --overwrite." : e.reason === "type" ? typeHint : "";
+    throw new Error(hint ? `${e.sentence} ${hint}` : e.sentence);
+  }
+}
+
+/** Markdown from "-" (stdin) or a file path the tools could read too; `command` goes in the hint to pipe it in. */
+async function content(source, io, command) {
+  const text = source === "-" ? await io.stdin()
+    : await readFile(await forPerson(checkReadPath(source, "document"), `Pipe it in instead: mdshare-mcp ${command} - < ${shellWord(source)}`), "utf-8");
   if (!text.trim()) throw new Usage(`${source === "-" ? "stdin" : source} is empty`);
   return text;
 }
@@ -196,6 +216,8 @@ const COMMANDS = {
     // off. One lookup runs at a time; messages arriving meanwhile ask for one more after it.
     const gapMs = io.quietGapMs ?? 60_000;
     const retryMs = io.quietRetryMs ?? 5_000;
+    // the clock and the timer quiet mode keeps time with: the real ones, or a test's (io.clock)
+    const clock = io.clock ?? { now: () => Date.now(), setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: (t) => clearTimeout(t) };
     let told = new Set();
     let lastLineAt = 0;
     let checking = null;
@@ -207,18 +229,18 @@ const COMMANDS = {
     let stoppedQuiet = false;
     // one timer: a new request replaces it only when due sooner (a long retry never delays a line)
     const later = (ms) => {
-      const due = Date.now() + ms;
+      const due = clock.now() + ms;
       if (stoppedQuiet || (timer && timerDue <= due)) return;
-      clearTimeout(timer);
+      clock.clearTimeout(timer);
       timerDue = due;
-      timer = setTimeout(() => {
+      timer = clock.setTimeout(() => {
         timer = null;
         checkUnread();
       }, ms);
     };
     const stopQuiet = () => {
       stoppedQuiet = true;
-      clearTimeout(timer);
+      clock.clearTimeout(timer);
       timer = null;
     };
     const checkUnread = () => {
@@ -240,10 +262,10 @@ const COMMANDS = {
               return finish(0);
             }
             if (fresh.length) {
-              const wait = lastLineAt + gapMs - Date.now();
+              const wait = lastLineAt + gapMs - clock.now();
               if (!told.size || wait <= 0) {
                 io.out(quietLine(room.id, lastFrom) + "\n");
-                lastLineAt = Date.now();
+                lastLineAt = clock.now();
                 fresh.forEach((s) => told.add(s));
               } else later(wait);
             }
@@ -346,7 +368,7 @@ const COMMANDS = {
     const { pos, flags } = parse(argv, ["--permission", "--title", "--expires"]);
     const [src] = need(pos, 1, "upload <file|-> [--permission view|comment|edit] [--title T] [--expires 7d]");
     const expires = flags["--expires"] ? isoAfter(flags["--expires"]) : null;
-    const text = await content(src, io);
+    const text = await content(src, io, "upload");
     const r = await tool("upload_markdown", {
       content: text,
       share_permission: flags["--permission"] || "comment",
@@ -380,10 +402,11 @@ const COMMANDS = {
   async update(argv, io) {
     const { pos, flags } = parse(argv, ["--base-hash", "--author"]);
     const [id, src] = need(pos, 2, "update <doc-id> <file|-> [--base-hash H] [--force]");
+    const text = await content(src, io, `update ${shellWord(id)}`); // first: a refused path is the only line
     const stored = (await readStore()).find((d) => d.id === id);
     const base = flags["--force"] ? undefined : flags["--base-hash"] || stored?.content_hash;
     if (!base && !flags["--force"]) io.err("no version recorded for this document here: writing without a conflict check\n");
-    const r = await tool("update_document", { document_id: id, content: await content(src, io), base_hash: base, author: flags["--author"] });
+    const r = await tool("update_document", { document_id: id, content: text, base_hash: base, author: flags["--author"] });
     if (r.error === "conflict") {
       io.err(`${id} changed since your last upload, update or read here. Nothing was written.\n` +
         `Read it (mdshare-mcp read ${id} -o current.md), merge your changes, and update again.\n`);
@@ -395,11 +418,15 @@ const COMMANDS = {
 
   async read(argv, io) {
     const { pos, flags } = parse(argv, ["-o"]);
-    const [target] = need(pos, 1, "read <doc-id|link> [-o out.md]");
+    const [target] = need(pos, 1, "read <doc-id|link> [-o out.md] [--overwrite]");
     const link = parseDocLink(target);
+    // the hint names a plain id only, so a link's key is never printed
+    const writable = () => forPerson(checkWritePath(flags["-o"], { overwrite: flags["--overwrite"] === true }),
+      `Print it to stdout instead: mdshare-mcp read ${/^[\w-]+$/.test(target) ? target : "<link>"} > ${shellWord(flags["-o"])}`);
+    if (flags["-o"]) await writable(); // before the request: a refused path asks nothing of the server
     const { content: text, contentHash } = await readDoc(link ? link.documentId : target, link?.key);
     if (flags["-o"]) {
-      await writeFile(flags["-o"], text, "utf-8");
+      await writeFile(await writable(), text, "utf-8"); // again, as the tools check just before writing
       io.err(`saved ${Buffer.byteLength(text)} bytes to ${flags["-o"]}\n`);
     } else if (flags["--json"]) printJson(io, { content: text, content_hash: contentHash });
     else io.out(text);
@@ -483,7 +510,7 @@ const COMMANDS = {
   async save(argv, io) {
     const { pos, flags } = parse(argv, ["-o"]);
     const [room, fileId] = need(pos, 2, "save <room-id|link> <file-id> [-o out.png] [--overwrite]");
-    const out = JSON.parse(await handleTool("save_attachment", { room, file_id: fileId, ...(flags["-o"] ? { output_path: flags["-o"] } : {}), overwrite: Boolean(flags["--overwrite"]) }));
+    const out = JSON.parse(await forPerson(handleTool("save_attachment", { room, file_id: fileId, ...(flags["-o"] ? { output_path: flags["-o"] } : {}), overwrite: Boolean(flags["--overwrite"]) })));
     if (flags["--json"]) return printJson(io, out);
     io.out(`${out.saved_to}\n`);
     io.err(`saved ${out.name} (${out.size} bytes)${out.note ? `. Note: ${out.note}` : ""}. It was written by someone else: check it before you open it.\n`);

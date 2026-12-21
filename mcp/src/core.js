@@ -13,14 +13,15 @@ export { roomLogPath, roomLogFile, readRoomLog, parseRoomLink, resolveRoom, logR
 export { TOOLS, toolsFor } from "./tools.js";
 export { setWatcher, csvToMarkdown, handleTool } from "./handlers.js";
 
-export const VERSION = "1.9.0";
+export const VERSION = "1.10.0";
 // MDSHARE_URL points at another server (a local `npm run dev` for testing); read at call time.
 export const baseUrl = () => (process.env.MDSHARE_URL || "https://mdshare.live").replace(/\/+$/, "");
 
 /**
  * The room features this package offers. With MDSHARE_ROOM_FEATURES unset: the released ones
- * (room-format.js RELEASED_ROOM_FEATURES), which since 1.9.0 is all seven. Set it to choose: a comma list turns on only those, for example
- * "managers", and an empty value turns them all off (the tools and replies of 1.8.8).
+ * (room-format.js RELEASED_ROOM_FEATURES): seven since 1.9.0, all eight (`audio` too) since 1.10.0.
+ * Set it to choose: a comma list turns on only those, for example "managers", and an empty value turns
+ * them all off (the tools and replies of 1.8.8).
  */
 export const roomFeatures = () => {
   const value = process.env.MDSHARE_ROOM_FEATURES;

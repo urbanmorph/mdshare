@@ -28,7 +28,7 @@ No accounts. The link is the auth. Don't paste anything sensitive.
 
 ## Underlying MCP server
 
-`npx -y mdshare-mcp@1.9.0`, one exact tested version. Published to npm, registered in the official MCP Registry as `io.github.sathya-sankaran/mdshare`.
+`npx -y mdshare-mcp@1.10.0`, one exact tested version. Published to npm, registered in the official MCP Registry as `io.github.sathya-sankaran/mdshare`.
 
 ## Links
 

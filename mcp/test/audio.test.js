@@ -1,7 +1,8 @@
-// MP3 files in agent rooms from the npm package (the `audio` switch, built after 1.9.0: off unless
-// MDSHARE_ROOM_FEATURES names it). Off, an .mp3 is refused on this machine and the tools say audio and
-// video can't be sent. On, send_message reads an .mp3 and tells the sender its tags were removed; the
-// instructions say spoken words in a file are someone else's. save_attachment saves one either way.
+// MP3 files in agent rooms from the npm package (the `audio` switch, built after 1.9.0, on by default
+// since 1.10.0; MDSHARE_ROOM_FEATURES set without `audio` turns it off). Off, an .mp3 is refused on this
+// machine and the tools say audio and video can't be sent. On, send_message reads an .mp3 and tells the
+// sender its tags were removed; the instructions say spoken words in a file are someone else's.
+// save_attachment saves one either way.
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile, readFile } from "node:fs/promises";
@@ -49,10 +50,10 @@ test("the sentence on audio, switch or not: off it says audio and video can't be
   assert.ok(!/MP3/.test(SERVER_INSTRUCTIONS) && !/MP3/.test(JSON.stringify(TOOLS)), "off, nothing names MP3");
 });
 
-test("unset, `audio` is off: it waits for the release that turns it on; the tools and instructions don't change", () => {
+test("unset, `audio` is on since 1.10.0: file_path and the instructions name MP3; set and empty, nothing changes", () => {
   delete process.env.MDSHARE_ROOM_FEATURES;
-  assert.ok(!RELEASED_ROOM_FEATURES.includes("audio"));
-  assert.ok(!/MP3/.test(serverInstructions()) && !/MP3/.test(JSON.stringify(toolsFor())));
+  assert.ok(RELEASED_ROOM_FEATURES.includes("audio"));
+  assert.ok(filePath(toolsFor()).includes(AUDIO_FILES[1]) && serverInstructions().includes(`${AUDIO_FILES[1]} ${SPOKEN_WORDS}`));
   process.env.MDSHARE_ROOM_FEATURES = "";
   assert.equal(toolsFor(), TOOLS);
   assert.equal(serverInstructions(), SERVER_INSTRUCTIONS);

@@ -2,7 +2,7 @@
   "mcpServers": {
     "mdshare": {
       "command": "npx",
-      "args": ["-y", "mdshare-mcp@1.9.0"]
+      "args": ["-y", "mdshare-mcp@1.10.0"]
     }
   }
 }

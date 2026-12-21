@@ -12,9 +12,13 @@ import { fileURLToPath } from "node:url";
 import { runAll, cases } from "../test-support/wire/harness.js";
 import { GROUPS } from "../test-support/wire/cases.js";
 import { ROOM_FEATURE_NAMES } from "../src/room-format.js";
-import { serverInstructions, toolsFor, TOOLS } from "../src/core.js";
+import { serverInstructions, toolsFor, TOOLS, VERSION } from "../src/core.js";
 
 const sdk = JSON.parse(await readFile(new URL("./fixtures/wire-sdk-1.32.2.json", import.meta.url), "utf-8")).groups;
+// The transcript was recorded with mdshare-mcp 1.9.0. The version an initialize answer names is the
+// package's own, not protocol behaviour, so the transcript is read as if recorded with this version.
+const serverInfo = (version) => `"serverInfo":{"name":"mdshare","version":"${version}"}`;
+const atThisVersion = (events) => events.map((e) => (e[0] === "out" ? ["out", e[1].replaceAll(serverInfo("1.9.0"), serverInfo(VERSION))] : e));
 const ours = await runAll(fileURLToPath(new URL("../..", import.meta.url)));
 
 /** Cases where only error.message differs: the SDK sent zod's long report; the code and the shape are the same. */
@@ -104,7 +108,7 @@ const noWebSocket = typeof globalThis.WebSocket !== "function" && "recorded with
 
 for (const group of Object.keys(sdk)) {
   test(`wire: ${group}`, { skip: LIVE.has(group) && noWebSocket }, () => {
-    const theirs = cases(sdk[group]);
+    const theirs = cases(atThisVersion(sdk[group]));
     const mine = cases(ours[group]);
     assert.deepEqual(mine.map((c) => c.name), theirs.map((c) => c.name), "the same cases ran");
     theirs.forEach((t, i) => {
@@ -123,6 +127,12 @@ for (const group of Object.keys(sdk)) {
     });
   });
 }
+
+test("wire: the transcript names the version it was recorded with, which the comparison reads as this one", () => {
+  const recorded = Object.values(sdk).flat().filter((e) => e[0] === "out" && e[1].includes(serverInfo("1.9.0")));
+  assert.ok(recorded.length > 0, "the initialize answers name 1.9.0");
+  assert.ok(atThisVersion(recorded).every((e) => e[1].includes(serverInfo(VERSION))));
+});
 
 test("wire: the prose the comparison leaves out is there: the instructions and every description are non-empty strings", () => {
   const descriptions = (v) => (Array.isArray(v) ? v.flatMap(descriptions) : v && typeof v === "object" ? Object.entries(v).flatMap(([k, x]) => (k === "description" ? [x] : descriptions(x))) : []);

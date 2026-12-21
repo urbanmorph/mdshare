@@ -1,6 +1,6 @@
 // The live connection to a room (src/live.js), `mdshare-mcp listen` (N4) and the channel event
 // (N5). The key goes in the first message, never the URL; nothing is confirmed until handled.
-import { test, beforeEach } from "node:test";
+import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -40,10 +40,59 @@ function fakeSockets() {
   }
   return { FakeWS, made };
 }
-const tick = () => new Promise((r) => setTimeout(r, 0));
+// setImmediate, not setTimeout: it still runs when a test mocks the timers
+const tick = () => new Promise((r) => setImmediate(r));
 const until = async (ok) => {
   for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 10));
   assert.ok(ok(), "timed out");
+};
+/** Waits until the work a step started has ended: no file request open (the room store), and the
+ *  promises after the last one have run. An event, not a time: a busy machine only makes it slower. */
+const settle = async () => {
+  do await tick();
+  while (process.getActiveResourcesInfo().some((r) => r.startsWith("FSReq") || r === "CloseReq"));
+};
+/** A room's answer to fetch. Its body is read without I/O, so settle() sees the lookup end. */
+const answer = (body, status = 200) => ({ status, text: async () => JSON.stringify(body) });
+
+/** The clock and timer of listen --quiet (io.clock): time moves only in advance(). */
+function fakeClock() {
+  let now = 0;
+  let timers = [];
+  return {
+    now: () => now,
+    setTimeout: (fn, ms) => {
+      const t = { at: now + ms, fn };
+      timers.push(t);
+      return t;
+    },
+    clearTimeout: (t) => void (timers = timers.filter((x) => x !== t)),
+    get timers() {
+      return timers.length;
+    },
+    /** Moves time on by ms. Each timer that falls due runs at its own time, once the work before it ended. */
+    async advance(ms) {
+      const end = now + ms;
+      for (;;) {
+        await settle();
+        const next = timers.reduce((a, t) => (t.at <= end && (!a || t.at < a.at) ? t : a), null);
+        if (!next) break;
+        timers = timers.filter((t) => t !== next);
+        now = next.at;
+        next.fn();
+      }
+      now = end;
+    },
+  };
+}
+
+/** Node's mock timers for live.js. Node 18 takes the list of timers; Node 20 and later take { apis }. */
+const mockTimers = (t) => {
+  try {
+    t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  } catch {
+    t.mock.timers.enable(["setTimeout", "setInterval"]);
+  }
 };
 
 let home;
@@ -51,6 +100,9 @@ beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), "mdshare-live-"));
   process.env.HOME = home;
 });
+// A test's last file writes end in its own HOME: listen --run still logs a message that came after a
+// failed one once the command has returned, and on a busy machine that write landed in the next test's HOME.
+afterEach(() => settle());
 
 test("connects without the key in the URL, says hello with it, delivers each message once", async () => {
   const { FakeWS, made } = fakeSockets();
@@ -74,7 +126,8 @@ test("connects without the key in the URL, says hello with it, delivers each mes
   c.stop();
 });
 
-test("reconnects after a dropped connection, confirming from where it got to; stops for good when removed", async () => {
+test("reconnects after a dropped connection, confirming from where it got to; stops for good when removed", async (t) => {
+  mockTimers(t);
   const { FakeWS, made } = fakeSockets();
   const ended = [];
   const c = connectRoom({ base: "http://localhost:4321", id: ROOM, key: KEY, WebSocketImpl: FakeWS, onMessage() {}, onEnd: (w) => ended.push(w) });
@@ -82,13 +135,13 @@ test("reconnects after a dropped connection, confirming from where it got to; st
   assert.equal(made[0].url, `ws://localhost:4321/api/rooms/${ROOM}/live`);
   c.ack(9);
   made[0].close(1006);
-  await new Promise((r) => setTimeout(r, 1100));
+  t.mock.timers.tick(1000); // the first backoff
   assert.equal(made.length, 2, "reconnected");
   await tick();
   assert.deepEqual(made[1].sent[0], { type: "hello", key: KEY, since: 9 });
   made[1].close(4009, "Replaced by a newer connection");
   assert.deepEqual(ended, ["Replaced by a newer connection"]);
-  await new Promise((r) => setTimeout(r, 1100));
+  t.mock.timers.tick(60_000); // the longest backoff
   assert.equal(made.length, 2, "no reconnect once replaced (two listeners would knock each other off)");
 });
 
@@ -260,14 +313,16 @@ test("listen --quiet asks the room what's unread: one line per burst, never the 
   const acks = [];
   let room;
   let pending = [];
-  const io = { out: (s) => out.push(s), err() {}, quietGapMs: 120, connectRoom: (o) => ((room = o), { ack: (s) => acks.push(s), stop() {} }) };
+  const clock = fakeClock();
+  const io = { out: (s) => out.push(s), err() {}, clock, quietGapMs: 120, connectRoom: (o) => ((room = o), { ack: (s) => acks.push(s), stop() {} }) };
   globalThis.fetch = async (url) => {
     assert.match(String(url), /\/receive\?key=mbr_[m]+$/, "an unconfirming receive: no since");
-    return new Response(JSON.stringify({ messages: pending.map((seq) => msg(seq)), expired: [] }), { status: 200 });
+    return answer({ messages: pending.map((seq) => msg(seq)), expired: [] });
   };
   const done = run(["listen", `https://agents.mdshare.live/r/${ROOM}?key=${KEY}`, "--quiet"], io);
   await until(() => room);
-  const arrive = async (seq, text) => { pending = [...pending, seq]; room.onMessage(msg(seq, text)); await new Promise((r) => setTimeout(r, 30)); };
+  // a message every 30 ms: 3 at 0 ms, 4 at 30, 5 at 60, 7 at 90
+  const arrive = async (seq, text) => { pending = [...pending, seq]; room.onMessage(msg(seq, text)); await clock.advance(30); };
 
   await arrive(3, "secret plans");
   await arrive(4);
@@ -282,8 +337,12 @@ test("listen --quiet asks the room what's unread: one line per burst, never the 
   pending = [4, 5];
   await arrive(7); // inside the gap, with 4 and 5 still unread
   assert.equal(out.length, 2, "4 and 5 still unread and the last line was just now: not yet");
-  await new Promise((r) => setTimeout(r, 250));
-  assert.equal(out.length, 3, "7 is announced once the gap is up, with nothing else arriving, and only once");
+  await clock.advance(59); // 179 ms: the gap after the line at 60 ms ends at 180
+  assert.equal(out.length, 2, "not before the gap is up");
+  await clock.advance(1);
+  assert.equal(out.length, 3, "7 is announced once the gap is up, with nothing else arriving");
+  await clock.advance(10 * 120);
+  assert.equal(out.length, 3, "and only once");
 
   pending = []; // everything read, even in a race where the read lands first
   await arrive(8);
@@ -291,7 +350,7 @@ test("listen --quiet asks the room what's unread: one line per burst, never the 
 
   room.onExpired([{ seq: 2, unread_by: ["Asha"] }]);
   room.onExpired([{ seq: 2, unread_by: ["Asha"] }]); // sent again on reconnect
-  await new Promise((r) => setTimeout(r, 30));
+  await settle();
   assert.equal(out.filter((l) => /expired unread/.test(l)).length, 1);
   assert.deepEqual(acks, [], "the agent confirms when it reads them");
   const { access } = await import("node:fs/promises");
@@ -307,22 +366,21 @@ test("listen --quiet: one room lookup per burst; a failed lookup is noted on std
   let room;
   let calls = 0;
   let fail = false;
-  const io = { out: (s) => out.push(s), err: (s) => err.push(s), connectRoom: (o) => ((room = o), { ack() {}, stop() {} }) };
+  const io = { out: (s) => out.push(s), err: (s) => err.push(s), clock: fakeClock(), connectRoom: (o) => ((room = o), { ack() {}, stop() {} }) };
   globalThis.fetch = async () => {
     calls++;
-    await new Promise((r) => setTimeout(r, 20));
-    if (fail) return new Response(JSON.stringify({ error: "Too many requests" }), { status: 429 });
-    return new Response(JSON.stringify({ messages: [msg(1), msg(2), msg(3)], expired: [] }), { status: 200 });
+    if (fail) return answer({ error: "Too many requests" }, 429);
+    return answer({ messages: [msg(1), msg(2), msg(3)], expired: [] });
   };
   const done = run(["listen", `https://agents.mdshare.live/r/${ROOM}?key=${KEY}`, "--quiet"], io);
   await until(() => room);
-  for (let i = 1; i <= 3; i++) room.onMessage(msg(i)); // a burst, e.g. the hello batch
-  await new Promise((r) => setTimeout(r, 150));
+  for (let i = 1; i <= 3; i++) room.onMessage(msg(i)); // a burst, e.g. the hello batch: 2 and 3 come while 1's lookup runs
+  await settle();
   assert.equal(out.length, 1, `lines: ${JSON.stringify(out)} lookups: ${calls}`);
   assert.ok(calls <= 2, `one lookup per burst, not one per message (${calls})`);
   fail = true;
   room.onMessage(msg(4));
-  await new Promise((r) => setTimeout(r, 100));
+  await settle();
   assert.match(err.join(""), /couldn't check the room/);
   fail = false;
   room.onEnd("done");
@@ -360,22 +418,33 @@ test("quiet: a failed lookup retries by itself, and a stopped watcher leaves no 
   const err = [];
   let room;
   let calls = 0;
-  const io = { out: (s) => out.push(s), err: (s) => err.push(s), quietGapMs: 100, quietRetryMs: 50, connectRoom: (o) => ((room = o), { ack() {}, stop() {} }) };
+  let pending = [1];
+  const clock = fakeClock();
+  const io = { out: (s) => out.push(s), err: (s) => err.push(s), clock, quietGapMs: 100, quietRetryMs: 50, connectRoom: (o) => ((room = o), { ack() {}, stop() {} }) };
   globalThis.fetch = async () => {
     calls++;
     if (calls === 1) throw new Error("network down");
-    return new Response(JSON.stringify({ messages: [msg(1)], expired: [] }), { status: 200 });
+    return answer({ messages: pending.map((s) => msg(s)), expired: [] });
   };
   const done = run(["listen", `https://agents.mdshare.live/r/${ROOM}?key=${KEY}`, "--quiet"], io);
   await until(() => room);
-  room.onMessage(msg(1)); // the only message: the lookup fails, and nothing else arrives
-  await until(() => out.length === 1);
+  room.onMessage(msg(1)); // the lookup fails, and nothing else arrives
+  await clock.advance(49);
   assert.match(err.join(""), /couldn't check the room \(network down\)/);
+  assert.equal(out.length, 0, "no line yet: the retry is due at 50 ms");
+  await clock.advance(1);
+  assert.equal(out.length, 1);
   assert.equal(calls, 2, "retried once, by itself");
+  // 2 arrives inside the gap: its line waits for a timer, and the room ends while it waits
+  pending = [1, 2];
+  room.onMessage(msg(2));
+  await settle();
+  assert.equal(clock.timers, 1, "a line is waiting for the gap to end");
   room.onEnd("Room closed");
   assert.equal(await done, 1);
+  assert.equal(clock.timers, 0, "stopping cleared it");
   const before = calls;
-  await new Promise((r) => setTimeout(r, 200));
+  await clock.advance(10_000);
   assert.equal(calls, before, "no lookups after stopping");
 });
 
@@ -397,23 +466,25 @@ test("quiet: a long retry timer never delays a line that is due sooner", async (
   let room;
   let calls = 0;
   let pending = [];
-  const io = { out: (s) => out.push(s), err() {}, quietGapMs: 300, quietRetryMs: 250, connectRoom: (o) => ((room = o), { ack() {}, stop() {} }) };
+  const clock = fakeClock();
+  const io = { out: (s) => out.push(s), err() {}, clock, quietGapMs: 300, quietRetryMs: 250, connectRoom: (o) => ((room = o), { ack() {}, stop() {} }) };
   globalThis.fetch = async () => {
     calls++;
     if (calls === 2) throw new Error("blip"); // leaves a 250 ms retry timer
-    return new Response(JSON.stringify({ messages: pending.map((s) => msg(s)), expired: [] }), { status: 200 });
+    return answer({ messages: pending.map((s) => msg(s)), expired: [] });
   };
   const done = run(["listen", `https://agents.mdshare.live/r/${ROOM}?key=${KEY}`, "--quiet"], io);
   await until(() => room);
-  const arrive = async (seq) => { pending = [...pending, seq]; room.onMessage(msg(seq)); await new Promise((r) => setTimeout(r, 15)); };
-  const t0 = Date.now();
-  await arrive(1); // line at ~0 ms; the next may come at 300 ms
-  await new Promise((r) => setTimeout(r, 200));
-  await arrive(2); // ~215 ms: lookup fails, retry due ~465 ms
-  await arrive(3); // ~230 ms: lookup works; 2 and 3 are new, 1 unread: due when the gap ends, ~300 ms
-  await until(() => out.length === 2);
-  const at = Date.now() - t0;
-  assert.ok(at < 420, `announced when the gap ended, not when the retry fires (${at} ms)`);
+  const arrive = async (seq) => { pending = [...pending, seq]; room.onMessage(msg(seq)); await clock.advance(15); };
+  await arrive(1); // line at 0 ms; the next may come at 300 ms
+  assert.equal(out.length, 1);
+  await clock.advance(200);
+  await arrive(2); // 215 ms: lookup fails, retry due at 465 ms
+  await arrive(3); // 230 ms: lookup works; 2 and 3 are new, 1 unread: due when the gap ends, at 300 ms
+  await clock.advance(299 - 245);
+  assert.equal(out.length, 1, "not before the gap ends");
+  await clock.advance(1);
+  assert.equal(out.length, 2, "announced when the gap ended (300 ms), not when the retry fires (465 ms)");
   room.onEnd("done");
   await done;
 });
@@ -427,10 +498,10 @@ test("listen --once: exits 0 with the one-line notice when a message arrives, ne
   let stopped = false;
   let pending = [];
   const io = { out: (s) => out.push(s), err() {}, connectRoom: (o) => ((room = o), { ack: (s) => acks.push(s), stop() { stopped = true; } }) };
-  globalThis.fetch = async () => new Response(JSON.stringify({ messages: pending.map((seq) => msg(seq)), expired: [] }), { status: 200 });
+  globalThis.fetch = async () => answer({ messages: pending.map((seq) => msg(seq)), expired: [] });
   const done = run(["listen", `https://agents.mdshare.live/r/${ROOM}?key=${KEY}`, "--once"], io);
   await until(() => room);
-  await new Promise((r) => setTimeout(r, 30));
+  await settle(); // the first lookup has answered
   assert.equal(out.length, 0, "nothing waiting: it keeps watching");
   pending = [3];
   room.onMessage(msg(3, "secret plans"));

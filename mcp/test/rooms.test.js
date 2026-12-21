@@ -312,15 +312,15 @@ test("ROOM_NOT_FOUND is unchanged for agents; its reasons are shared with the in
   assert.ok(ROOM_NOT_FOUND.includes(ROOM_GONE_WHY));
 });
 
-// ----- room features (MDSHARE_ROOM_FEATURES): all released ones on by default since 1.9.0 -----
+// ----- room features (MDSHARE_ROOM_FEATURES): all released ones on by default since 1.9.0 (`audio` since 1.10.0) -----
 
-test("unset, every released room feature is on: its tools, its fields and its instructions; `audio` waits for its release", async () => {
+test("unset, every room feature is on: its tools, its fields and its instructions (`audio` too, since 1.10.0)", async () => {
   const { toolsFor, serverInstructions, roomFeatures } = await import("../src/core.js");
   const { ROOM_FEATURE_NAMES, RELEASED_ROOM_FEATURES, switchedInstructions } = await import("../src/room-format.js");
   const all = new Set(RELEASED_ROOM_FEATURES);
   delete process.env.MDSHARE_ROOM_FEATURES;
   assert.deepEqual([...roomFeatures()].sort(), [...RELEASED_ROOM_FEATURES].sort());
-  assert.deepEqual(ROOM_FEATURE_NAMES.filter((f) => !RELEASED_ROOM_FEATURES.includes(f)), ["audio"], "built after 1.9.0, off until a release turns it on");
+  assert.deepEqual(ROOM_FEATURE_NAMES.filter((f) => !RELEASED_ROOM_FEATURES.includes(f)), [], "1.10.0 released `audio`, the last feature built after 1.9.0");
   const tools = toolsFor();
   assert.deepEqual(tools, toolsFor(all));
   const added = tools.map((t) => t.name).filter((n) => !TOOLS.some((t) => t.name === n));
@@ -473,7 +473,7 @@ test("with MDSHARE_ROOM_FEATURES=limits, the instructions and send_message's hum
 // offer it by default until a release adds it to the released list on purpose.
 test("the package's default is the released list, written out: a new feature name doesn't join it by itself", async () => {
   const { RELEASED_ROOM_FEATURES, ROOM_FEATURE_NAMES } = await import("../src/room-format.js");
-  assert.deepEqual(RELEASED_ROOM_FEATURES, ["managers", "brief", "recording", "tasks", "limits", "away", "names"]);
+  assert.deepEqual(RELEASED_ROOM_FEATURES, ["managers", "brief", "recording", "tasks", "limits", "away", "names", "audio"]);
   assert.ok(RELEASED_ROOM_FEATURES.every((f) => ROOM_FEATURE_NAMES.includes(f)));
   const src = (await import("node:fs")).readFileSync(new URL("../src/core.js", import.meta.url), "utf8");
   assert.match(src, /value === undefined \? new Set\(RELEASED_ROOM_FEATURES\)/);

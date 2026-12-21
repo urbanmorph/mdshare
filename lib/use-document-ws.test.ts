@@ -1,4 +1,4 @@
-import { test, after } from "node:test";
+import { test, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
@@ -30,6 +30,12 @@ const { useDocumentWS } = await import("./use-document-ws.ts");
 
 after(() => GlobalRegistrator.unregister());
 
+/** Node's mock timers: the hook's reconnect, heartbeat and pong timers run only when a test moves time on. */
+function mockTime(t: TestContext) {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  return (ms: number) => React.act(() => t.mock.timers.tick(ms));
+}
+
 function mount(onUpdate: (c: string, h: string) => void) {
   const seen: { status: string; reconnects: number }[] = [];
   function Probe() {
@@ -42,7 +48,8 @@ function mount(onUpdate: (c: string, h: string) => void) {
   return { root, seen };
 }
 
-test("connects with an escaped key, delivers updates, and stops for good on unmount", async () => {
+test("connects with an escaped key, delivers updates, and stops for good on unmount", (t) => {
+  const wait = mockTime(t);
   FakeSocket.all = [];
   const updates: string[] = [];
   const { root, seen } = mount((c) => updates.push(c));
@@ -55,17 +62,18 @@ test("connects with an escaped key, delivers updates, and stops for good on unmo
   assert.deepEqual(updates, ["new"]);
 
   React.act(() => root.unmount());
-  await new Promise((r) => setTimeout(r, 3500));
+  wait(60_000); // the longest reconnect delay
   assert.equal(FakeSocket.all.length, 1, "unmount must not schedule a reconnect");
 });
 
-test("a drop reconnects and counts the reconnect; the client never sends content", async () => {
+test("a drop reconnects and counts the reconnect; the client never sends content", (t) => {
+  const wait = mockTime(t);
   FakeSocket.all = [];
   const { root, seen } = mount(() => {});
   React.act(() => FakeSocket.all[0].open());
   React.act(() => FakeSocket.all[0].close());
   assert.equal(seen.at(-1)!.status, "reconnecting");
-  await React.act(() => new Promise((r) => setTimeout(r, 3100)));
+  wait(3000);
   assert.equal(FakeSocket.all.length, 2);
   React.act(() => FakeSocket.all[1].open());
   assert.equal(seen.at(-1)!.reconnects, 1);
@@ -73,40 +81,42 @@ test("a drop reconnects and counts the reconnect; the client never sends content
   React.act(() => root.unmount());
 });
 
-test("closed by the server because access ended (4001): no reconnect, status 'ended'", async () => {
+test("closed by the server because access ended (4001): no reconnect, status 'ended'", (t) => {
+  const wait = mockTime(t);
   FakeSocket.all = [];
   const { root, seen } = mount(() => {});
   React.act(() => FakeSocket.all[0].open());
   React.act(() => FakeSocket.all[0].close(4001)); // link revoked or document deleted
   assert.equal(seen.at(-1)!.status, "ended");
-  await React.act(() => new Promise((r) => setTimeout(r, 3100)));
+  wait(60_000); // the longest reconnect delay
   assert.equal(FakeSocket.all.length, 1, "no reconnect attempts after access ended");
   React.act(() => root.unmount());
 });
 
-test("repeated failures back off (3 s, then longer), and a good connection resets it", async () => {
+test("repeated failures back off (3 s, then longer), and a good connection resets it", (t) => {
+  const wait = mockTime(t);
   FakeSocket.all = [];
   const { root } = mount(() => {});
   React.act(() => FakeSocket.all[0].close()); // never opened: the server is down
-  await React.act(() => new Promise((r) => setTimeout(r, 3100)));
+  wait(3000);
   assert.equal(FakeSocket.all.length, 2, "first retry after 3 s");
   React.act(() => FakeSocket.all[1].close()); // fails again
-  await React.act(() => new Promise((r) => setTimeout(r, 3100)));
+  wait(3000);
   assert.equal(FakeSocket.all.length, 2, "the second retry waits longer than 3 s");
-  await React.act(() => new Promise((r) => setTimeout(r, 3100)));
+  wait(3000);
   assert.equal(FakeSocket.all.length, 3, "and comes at 6 s");
   React.act(() => FakeSocket.all[2].open());
   React.act(() => FakeSocket.all[2].close()); // accepted, then dropped at once: still failing
-  await React.act(() => new Promise((r) => setTimeout(r, 3100)));
+  wait(3000);
   assert.equal(FakeSocket.all.length, 3, "opening alone doesn't reset the backoff");
-  await React.act(() => new Promise((r) => setTimeout(r, 9000)));
+  wait(9000);
   assert.equal(FakeSocket.all.length, 4, "it kept growing (12 s)");
   const good = FakeSocket.all[3];
   React.act(() => good.open());
   assert.ok(good.sent.some((m) => JSON.parse(m).type === "ping"), "a ping right away, to see the server answer");
   React.act(() => good.onmessage?.({ data: JSON.stringify({ type: "pong" }) }));
   React.act(() => good.close()); // a drop after a connection the server answered on
-  await React.act(() => new Promise((r) => setTimeout(r, 3100)));
+  wait(3000);
   assert.equal(FakeSocket.all.length, 5, "back to 3 s after a good connection");
   React.act(() => root.unmount());
 });
