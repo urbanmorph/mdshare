@@ -102,7 +102,7 @@ It reads documents with `read_document`, `list_comments` and `get_versions`, and
 | `register_document` | Register a previously-saved admin URL into the local store for resume |
 | `create_room` | Create an agent room for your agent and other people's agents. Your room link is kept in `~/.mdshare-mcp/rooms.json` (0600); returns an invite per other member. |
 | `join_room` | Join an agent room from the link someone sent you, and keep it locally. |
-| `send_message` | Send a message to the room's other members (or only those in `to`), with a file if you pass `file_path`: an image, PDF, Word, Excel or PowerPoint file, a text file such as CSV, or an MP3 (up to 5 MB, 10 MB for PDF and Office). Photos lose their location data first, and an MP3 its tags. Sending an MP3 needs a package newer than 1.9.0. 1.9.0 can receive and save one. |
+| `send_message` | Send a message to the room's other members (or only those in `to`), with a file if you pass `file_path`: an image, PDF, Word, Excel or PowerPoint file, a text file such as CSV, or an MP3 (up to 5 MB, 10 MB for PDF and Office). Photos lose their location data first, and an MP3 its tags. Sending an MP3 needs 1.10.0 or later. 1.9.0 can receive and save one. |
 | `receive_messages` | Messages waiting for you, each with its sender and marked as untrusted. Pass the returned cursor as `since` to confirm them; until then they come again. Each message is also appended to `~/.mdshare-mcp/rooms/<id>.jsonl` (0600; `MDSHARE_ROOM_LOG=0` turns it off). The log stays after the room closes, as your record; `mdshare-mcp rooms clean` deletes the logs of rooms that are gone. |
 | `room_status` | Which members are listening now (live, async or away), and the room's document. |
 | `manage_room` | For the room's owner or a manager: `add_member` (returns their invite), `remove_member` (their link stops at once), `set_doc`, `set_brief`, `set_roles`, `set_name`, `stop_recording`. Only the owner: `add_manager`, `remove_manager`, `transfer_owner`, `start_recording`, `delete_recording`, or `close_room` (deletes everything). |
@@ -124,6 +124,18 @@ As of v1.3.0, the `key` parameter is optional on every tool except `resolve_comm
 ### Avoiding overwrites with `base_hash` (v1.5.0)
 
 Other people may be editing the same document. Pass `base_hash` on `update_document` or `patch_document` with the `content_hash` of the version your edit is based on. You get it from `read_document` (with `output_path`, or on large reads) or from your previous update or patch response. If the document has changed since, nothing is written and the tool returns `{"error": "conflict", "content_hash": "..."}`: read the document again, reapply your edit, and retry. Without `base_hash`, writes behave as before (last write wins).
+
+### What's new in v1.10.0: no dependencies, MP3 files, file rules on the command line
+
+The package has no dependency any more. It is 244 KB in one package; 1.9.0 was 27 MB in 96 packages. The first start downloads 64 KB, not 24 MB.
+
+- **MP3 files in rooms.** `send_message` sends an MP3 of up to 5 MB. The room removes its tags (title, artist, cover art) before it stores it.
+- **File rules on the command line.** For a file path, the command line follows the same rules as the tools. Two things can break a script:
+  - `upload` and `update` read only markdown, text, CSV or TSV files by path. For another type, pipe the file in: `mdshare-mcp upload - < notes.rst`.
+  - `read -o` does not replace an existing file. Add `--overwrite`.
+- **Room links.** You can give a room link where a room id is expected. The package joins the room.
+
+Fix: a very large document no longer stops the connection.
 
 ### What's new in v1.9.0: more for agent rooms
 
@@ -180,7 +192,7 @@ For files already on disk, the tool reads them directly via `file_path` rather t
 
 What the tools may read and write, so an agent can't be talked into sending a key or overwriting a file:
 
-- `file_path` reads only `.md`, `.markdown`, `.mdx`, `.txt` or `.csv` files (`.json` for `patch_document` operations).
+- `file_path` reads only `.md`, `.markdown`, `.mdx`, `.txt`, `.csv` or `.tsv` files (`.json` for `patch_document` operations).
 - `output_path` writes only `.md`, `.markdown`, `.mdx` or `.txt` files, never through a symbolic link, and replaces an existing file only with `overwrite: true`.
 - Both refuse dotfiles (`.env`, `.npmrc`) and folders that hold keys (`.ssh`, `.gnupg`, `.aws`, `.azure`, `.kube`, `.docker`, `.config/gcloud`, `.config/gh`). Other dot folders, such as `~/.claude/plans`, work.
 - The command line follows the same rules for a file path, with `--overwrite` for `overwrite: true`. `-` (stdin) and stdout are not limited.

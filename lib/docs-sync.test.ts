@@ -415,5 +415,5 @@ test("with `audio` on, every developer list of a room's files names MP3, and the
   // the upload's reply: the fields lib/room-api.ts really sends
   assert.match(read("lib/room-api.ts"), /tags_removed: checked\.stripped, incomplete_end_removed: checked\.cut === true/);
   assert.match(DOCS_MARKDOWN, /Returns `\{file_id, name, mime, size, note, location_removed\}`, and `tags_removed` and `incomplete_end_removed` for an MP3/);
-  for (const f of ["mcp/README.md", "lib/docs-content.ts"]) assert.match(read(f), /newer than 1\.9\.0[^.]*\. 1\.9\.0 can receive and save one\./, f);
+  for (const f of ["mcp/README.md", "lib/docs-content.ts"]) assert.match(read(f), /needs 1\.10\.0 or later\. 1\.9\.0 can receive and save one\./, f);
 });
