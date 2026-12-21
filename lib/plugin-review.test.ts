@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { VERSION } from "../mcp/src/core.js";
 
 const root = fileURLToPath(new URL("../plugins/claude-code/", import.meta.url));
 const read = (p: string) => readFileSync(join(root, p), "utf8");
@@ -67,8 +68,8 @@ test("the plugin README says what it runs, sends and keeps, naming every host th
   for (const host of [...hosts, "registry.npmjs.org"]) assert.ok(section.includes(`\`${host}\``), `README section names ${host}`);
   // the manifest declares the same hosts
   assert.deepEqual([...json(".claude-plugin/plugin.json").network.hosts].sort(), [...hosts, "registry.npmjs.org"].sort());
-  const version = json(".claude-plugin/plugin.json").version;
-  assert.ok(section.includes(`npx -y mdshare-mcp@${version}`), "README section names the launcher");
+  // the package's version: the plugin's own may be a later patch (lib/docs-sync.test.ts)
+  assert.ok(section.includes(`npx -y mdshare-mcp@${VERSION}`), "README section names the launcher");
   // npx fetches the package when the server starts; the plugin has no lockfile for Claude Code to install
   assert.match(section, /\*\*Fetches\.\*\* When the server starts, `npx` fetches/);
   assert.doesNotMatch(section, /package-lock\.json|package\.json/);

@@ -17,6 +17,19 @@ const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "u
 const json = (p: string) => JSON.parse(read(p));
 // the package's tools as it starts by default: every room feature on (`audio` since 1.10.0; mcp/test/rooms.test.js checks the default)
 const toolNames = (toolsFor(new Set(ROOM_FEATURE_NAMES)) as Array<{ name: string }>).map((t) => t.name).sort();
+// A plugin can ship a fix of its own without an npm release: its version is the package's, or a
+// later patch of the same minor line (for 1.10.0: 1.10.0, 1.10.1, ...). Its launcher still pins
+// the package exactly. Bump the plugin's version whenever its pin changes: Cursor and the plugin
+// directories offer an update only when the plugin's version changes.
+function pluginVersionFits(plugin: string, pkg: string): boolean {
+  const parts = (v: string) => /^(\d+)\.(\d+)\.(\d+)$/.exec(v)?.slice(1).map(Number);
+  const p = parts(plugin), k = parts(pkg);
+  return !!p && !!k && p[0] === k[0] && p[1] === k[1] && p[2] >= k[2];
+}
+const assertPluginVersion = (file: string) => {
+  const { version } = json(file);
+  assert.ok(pluginVersionFits(version, VERSION), `${file}: version ${version} must be ${VERSION} or a later ${VERSION.replace(/\d+$/, "x")} patch`);
+};
 
 test("llms.txt lists every MCP tool", () => {
   const line = read("public/llms.txt").split("\n").find((l) => l.includes("MCP tools:")) ?? "";
@@ -63,7 +76,19 @@ test("the npm package, its lockfile and the registry entry agree on the version"
   assert.equal(server.packages[0].version, VERSION);
 });
 
-test("the Claude Code plugin runs the exact npm version the server reports", () => {
+test("a plugin's own version: the package's, or a later patch of the same minor line", () => {
+  assert.ok(pluginVersionFits("1.10.0", "1.10.0"), "equal");
+  assert.ok(pluginVersionFits("1.10.1", "1.10.0"), "a later patch");
+  assert.ok(pluginVersionFits("1.10.12", "1.10.3"), "patch numbers compare as numbers");
+  assert.ok(!pluginVersionFits("1.10.0", "1.10.1"), "lower");
+  assert.ok(!pluginVersionFits("1.9.9", "1.10.0"), "an earlier minor");
+  assert.ok(!pluginVersionFits("1.11.0", "1.10.0"), "another minor");
+  assert.ok(!pluginVersionFits("2.10.0", "1.10.0"), "another major");
+  assert.ok(!pluginVersionFits("1.10.1-rc.1", "1.10.0"), "a plugin is never a pre-release");
+  assert.ok(!pluginVersionFits("1.10", "1.10.0"), "three numbers");
+});
+
+test("the Claude Code plugin runs the exact npm version the server reports; its own version fits it", () => {
   // The plugin directory refuses unpinned launchers: people would run code it never reviewed.
   const plugin = json("plugins/claude-code/.claude-plugin/plugin.json");
   // the server lives in .mcp.json, named by the manifest (its channel refers to it), which
@@ -72,15 +97,15 @@ test("the Claude Code plugin runs the exact npm version the server reports", () 
   assert.deepEqual(json("plugins/claude-code/.mcp.json").mcpServers.mdshare.args, ["-y", `mdshare-mcp@${VERSION}`]);
   // N5: the plugin's server is also its channel (watch_room)
   assert.deepEqual(plugin.channels, [{ server: "mdshare", displayName: "mdshare agent rooms" }]);
-  assert.equal(plugin.version, VERSION);
+  assertPluginVersion("plugins/claude-code/.claude-plugin/plugin.json");
 });
 
-test("the Codex plugin: listed in its marketplace, the same pinned server and version, the same skill", () => {
+test("the Codex plugin: listed in its marketplace, the same pinned server, a version that fits it, the same skill", () => {
   const market = json(".agents/plugins/marketplace.json");
   const entry = market.plugins.find((p: { name: string }) => p.name === "mdshare");
   assert.deepEqual(entry.source, { source: "local", path: "./plugins/codex" });
   const plugin = json("plugins/codex/.codex-plugin/plugin.json");
-  assert.equal(plugin.version, VERSION);
+  assertPluginVersion("plugins/codex/.codex-plugin/plugin.json");
   assert.equal(plugin.mcpServers, "./.mcp.json");
   assert.equal(plugin.skills, "./skills/");
   // its own server name: a Codex config entry called "mdshare" (the hosted URL, set up before) would hide it
@@ -89,9 +114,9 @@ test("the Codex plugin: listed in its marketplace, the same pinned server and ve
   assert.equal(read("plugins/codex/skills/mdshare-tools/SKILL.md"), read("plugins/claude-code/skills/mdshare-tools/SKILL.md"), "one skill, kept the same");
 });
 
-test("the Cursor plugin: the same pinned server, version and watching text as the Claude Code plugin", () => {
-  // Cursor gets a change only when the plugin's version changes, so it moves with every release
-  assert.equal(json("plugins/mdshare-cursor/.cursor-plugin/plugin.json").version, VERSION);
+test("the Cursor plugin: the same pinned server, a version that fits it, the same watching text as the Claude Code plugin", () => {
+  // Cursor gets a change only when the plugin's version changes, so it moves with every package or plugin release
+  assertPluginVersion("plugins/mdshare-cursor/.cursor-plugin/plugin.json");
   assert.deepEqual(json("plugins/mdshare-cursor/mcp.json").mcpServers.mdshare.args, ["-y", `mdshare-mcp@${VERSION}`]);
   const watching = read("plugins/claude-code/skills/mdshare-tools/SKILL.md").split("\n").find((l) => l.startsWith("- Watching:"));
   assert.ok(watching && read("plugins/mdshare-cursor/skills/mdshare-tools/SKILL.md").includes(watching));
