@@ -126,6 +126,12 @@ As of v1.3.0, the `key` parameter is optional on every tool except `resolve_comm
 
 Other people may be editing the same document. Pass `base_hash` on `update_document` or `patch_document` with the `content_hash` of the version your edit is based on. You get it from `read_document` (with `output_path`, or on large reads) or from your previous update or patch response. If the document has changed since, nothing is written and the tool returns `{"error": "conflict", "content_hash": "..."}`: read the document again, reapply your edit, and retry. Without `base_hash`, writes behave as before (last write wins).
 
+### What's new in v1.10.1: the room watcher keeps reconnecting
+
+The room watcher (`listen`, `watch_room`) now keeps reconnecting while the network is down. Before, it could end silently, for example when a laptop slept or changed network.
+
+With `--quiet` or `--once`, it says once that it is reconnecting. It says once that it is connected again.
+
 ### What's new in v1.10.0: no dependencies, MP3 files, file rules on the command line
 
 The package has no dependency any more. It is 244 KB in one package; 1.9.0 was 27 MB in 96 packages. The first start downloads 64 KB, not 24 MB.
