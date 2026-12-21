@@ -1,6 +1,6 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, writeFile, stat } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile, stat, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { run, parseDuration } from "../src/cli.js";
@@ -337,4 +337,162 @@ test("ls keeps '?' for a document with no expiry stored", async () => {
   const ls = io();
   assert.equal(await run(["ls"], ls.io), 0);
   assert.match(ls.out(), / {2}expires \?\n$/);
+});
+
+// File paths on the command line follow the MCP tools' file rules (mcp/src/files.js), since agents
+// run this command line too and text from other people can talk them into a call. "-" (stdin) and
+// stdout stay unlimited. A refusal: exit 1, nothing read or sent, one line that never shows the file.
+const put = async (rel, text = "SECRET=1\n") => {
+  const file = join(home, rel);
+  await mkdir(join(file, ".."), { recursive: true });
+  await writeFile(file, text);
+  return file;
+};
+const oneLine = (s) => assert.match(s, /^[^\n]+\n$/, `one line: ${JSON.stringify(s)}`);
+
+async function refusedPaths() {
+  const key = await put(".ssh/id_rsa");
+  const link = join(home, "notes.md");
+  await symlink(key, link);
+  return [
+    { file: await put(".env"), hint: false },
+    { file: await put(".ssh/notes.md"), hint: false },
+    { file: link, hint: false },
+    { file: await put("run.sh"), hint: true },
+    { file: await put("data.json"), hint: true },
+    { file: await put("notes.rst"), hint: true },
+  ];
+}
+
+test("upload a .md path: exactly the file's bytes are sent, as before", async () => {
+  routes = uploadRoutes();
+  const file = await put("docs/plan.md", "# Plan\n\nline two\n");
+  const a = io();
+  assert.equal(await run(["upload", file], a.io), 0);
+  assert.equal(calls.find((c) => c.path === "/api/documents").body, "# Plan\n\nline two\n");
+  assert.equal(a.out().trim(), `${BASE}/d/doc1?key=com_share1`);
+});
+
+test("upload refuses a dotfile, a key folder, a symlink to a key and a non-text type: exit 1, nothing sent", async () => {
+  for (const { file, hint } of await refusedPaths()) {
+    calls = [];
+    routes = uploadRoutes();
+    const a = io();
+    assert.equal(await run(["upload", file], a.io), 1, file);
+    assert.equal(calls.length, 0, `no request for ${file}`);
+    oneLine(a.err());
+    assert.match(a.err(), /^Refused to read /);
+    assert.doesNotMatch(a.err(), /SECRET/);
+    assert.doesNotMatch(a.err(), /Upload the text another way/, "the tools' advice is for agents");
+    if (hint) assert.ok(a.err().includes(`Pipe it in instead: mdshare-mcp upload - < ${file}\n`), a.err());
+    else assert.doesNotMatch(a.err(), /pipe|upload -/i, a.err());
+    assert.equal(a.out(), "");
+  }
+});
+
+test("update refuses the same paths: exit 1, nothing sent, the stored version kept", async () => {
+  await seed();
+  for (const { file, hint } of await refusedPaths()) {
+    calls = [];
+    routes = [["PUT", /^\/api\/d\/doc1$/, () => [200, { status: "updated", content_hash: "hash2" }]]];
+    const a = io();
+    assert.equal(await run(["update", "doc1", file], a.io), 1, file);
+    assert.equal(calls.length, 0, `no request for ${file}`);
+    oneLine(a.err());
+    assert.doesNotMatch(a.err(), /SECRET/);
+    if (hint) assert.ok(a.err().includes(`Pipe it in instead: mdshare-mcp update doc1 - < ${file}\n`), a.err());
+    else assert.doesNotMatch(a.err(), /pipe|update doc1 -/i, a.err());
+  }
+  assert.equal((await store())[0].content_hash, "hash1");
+});
+
+test("update a .md path sends the file's bytes", async () => {
+  await seed();
+  routes = [["PUT", /^\/api\/d\/doc1$/, () => [200, { status: "updated", content_hash: "hash2" }]]];
+  const file = await put("notes.markdown", "# Notes\nnew\n");
+  assert.equal(await run(["update", "doc1", file], io().io), 0);
+  assert.equal(calls[0].body, "# Notes\nnew\n");
+});
+
+test("stdin still takes any text", async () => {
+  routes = uploadRoutes();
+  const text = "#!/bin/sh\nexport TOKEN=abc\n";
+  assert.equal(await run(["upload", "-"], io(text).io), 0);
+  assert.equal(calls.find((c) => c.path === "/api/documents").body, text);
+});
+
+test("a path with a space gets a hint that still works when pasted", async () => {
+  const file = await put("my notes.rst", "x\n");
+  const a = io();
+  assert.equal(await run(["upload", file], a.io), 1);
+  assert.ok(a.err().includes(`mdshare-mcp upload - < '${file}'\n`), a.err());
+});
+
+const readRoutes = () => [["GET", /^\/api\/d\/doc1$/, (c) => (c.headers.accept === "application/json" ? [200, { content_hash: "seen" }] : [200, "# Notes\nnow\n"])]];
+
+test("read -o: an existing file only with --overwrite; a refusal leaves it as it was and asks nothing of the server", async () => {
+  await seed();
+  routes = readRoutes();
+  const file = await put("current.md", "# Mine\n");
+  const a = io();
+  assert.equal(await run(["read", "doc1", "-o", file], a.io), 1);
+  assert.equal(calls.length, 0);
+  assert.equal(await readFile(file, "utf-8"), "# Mine\n");
+  oneLine(a.err());
+  assert.equal(a.err(), `${file} already exists. To replace it, run the command again with --overwrite.\n`);
+  const b = io();
+  assert.equal(await run(["read", "doc1", "-o", file, "--overwrite"], b.io), 0);
+  assert.equal(await readFile(file, "utf-8"), "# Notes\nnow\n");
+  assert.equal(b.err(), `saved 12 bytes to ${file}\n`);
+});
+
+test("read -o refuses a dotfile, a .sh name, a symlink and a missing folder, before any request", async () => {
+  await seed();
+  const target = await put("target.md", "# Target\n");
+  const link = join(home, "link.md");
+  await symlink(target, link);
+  const cases = [
+    { file: join(home, ".zshrc"), hint: false },
+    { file: join(home, "run.sh"), hint: true },
+    { file: link, hint: false },
+    { file: join(home, "nowhere", "out.md"), hint: false },
+  ];
+  for (const { file, hint } of cases) {
+    for (const extra of [[], ["--overwrite"]]) {
+      calls = [];
+      routes = readRoutes();
+      const a = io();
+      assert.equal(await run(["read", "doc1", "-o", file, ...extra], a.io), 1, file);
+      assert.equal(calls.length, 0, `no request for ${file}`);
+      oneLine(a.err());
+      assert.match(a.err(), /^Refused to write /);
+      if (hint) assert.ok(a.err().includes(`Print it to stdout instead: mdshare-mcp read doc1 > ${file}\n`), a.err());
+      else assert.doesNotMatch(a.err(), /stdout|>/, a.err());
+    }
+  }
+  assert.equal(await readFile(target, "utf-8"), "# Target\n", "nothing written through the link");
+});
+
+test("read -o: the hint never repeats a link, so its key is not printed", async () => {
+  const a = io();
+  assert.equal(await run(["read", `${BASE}/d/abc?key=adm_secretAdminKey123`, "-o", join(home, "run.sh")], a.io), 1);
+  assert.equal(calls.length, 0);
+  assert.doesNotMatch(a.err(), /adm_|key=/);
+  assert.match(a.err(), /mdshare-mcp read <link> > /);
+});
+
+test("update with nothing stored: a refused path is still the only line", async () => {
+  const a = io();
+  assert.equal(await run(["update", "doc9", await put("x.sh")], a.io), 1);
+  oneLine(a.err());
+  assert.equal(calls.length, 0);
+});
+
+test("plain read still prints to stdout, whatever the document holds", async () => {
+  await seed();
+  routes = readRoutes();
+  const a = io();
+  assert.equal(await run(["read", "doc1"], a.io), 0);
+  assert.equal(a.out(), "# Notes\nnow\n");
+  assert.equal(a.err(), "");
 });

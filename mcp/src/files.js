@@ -2,8 +2,9 @@
 // talked into a call by text it reads (a room message, a document, a comment), so a call can only
 // read text documents (and JSON operation files) and write text files. Never a dotfile or a file in
 // a folder that holds keys, never through a symlink when writing, never over an existing file unless
-// the call says overwrite: true. The command line (src/cli.js) is not limited: whoever runs it can
-// read any file anyway. Errors never include a file's contents.
+// the call says overwrite: true. The command line (src/cli.js) follows the same rules for a file path:
+// agents run it too. Its stdin ("-") and stdout are not limited. Errors never include a file's
+// contents. Each error names its rule in `reason`, so the command line can word its advice for a person.
 import { realpath, stat, lstat } from "node:fs/promises";
 import { basename, dirname, extname, resolve, sep } from "node:path";
 
@@ -28,13 +29,21 @@ function secretFolder(path) {
   return parts.some((p, i) => SECRET_PAIRS.some(([a, b]) => p === a && parts[i + 1] === b));
 }
 
-/** Why the path can't be used, or null: its type, its name or its folder. */
+/** Why the path can't be used, or null: its folder ("keys"), its name ("dotfile") or its type ("type"). */
 function refusal(path, types) {
-  if (secretFolder(path)) return "it's in a folder that holds keys or credentials";
+  if (secretFolder(path)) return { reason: "keys", why: "it's in a folder that holds keys or credentials" };
   const name = basename(path);
-  if (name.startsWith(".")) return "dotfiles (names starting with a dot) are refused";
-  if (!types.includes(extname(name).toLowerCase())) return `only ${types.join(", ")} files are allowed here`;
+  if (name.startsWith(".")) return { reason: "dotfile", why: "dotfiles (names starting with a dot) are refused" };
+  if (!types.includes(extname(name).toLowerCase())) return { reason: "type", why: `only ${types.join(", ")} files are allowed here` };
   return null;
+}
+
+/**
+ * An error whose message is `sentence`, then `advice` for an agent if any. `reason` names the rule and
+ * `sentence` is kept alone, so the command line can give its own advice without reading the words.
+ */
+function refused(reason, sentence, advice) {
+  return Object.assign(new Error(advice ? `${sentence} ${advice}` : sentence), { reason, sentence });
 }
 
 /**
@@ -49,11 +58,11 @@ export async function checkReadPath(path, kind) {
   try {
     real = await realpath(given);
   } catch {
-    throw new Error(`No file at ${given}. Pass the full path of an existing file.`);
+    throw refused("missing", `No file at ${given}.`, "Pass the full path of an existing file.");
   }
-  const why = refusal(given, TYPES[kind]) ?? refusal(real, TYPES[kind]);
-  if (why) throw new Error(`Refused to read ${given}: ${why}. Upload the text another way if it's really meant to be shared.`);
-  if (!(await stat(real)).isFile()) throw new Error(`${given} is not a file.`);
+  const no = refusal(given, TYPES[kind]) ?? refusal(real, TYPES[kind]);
+  if (no) throw refused(no.reason, `Refused to read ${given}: ${no.why}.`, "Upload the text another way if it's really meant to be shared.");
+  if (!(await stat(real)).isFile()) throw refused("not-file", `${given} is not a file.`);
   return real;
 }
 
@@ -67,16 +76,16 @@ export async function checkWritePath(path, { overwrite = false, types = WRITE_TY
   try {
     folder = await realpath(dirname(given));
   } catch {
-    throw new Error(`Refused to write ${given}: its folder doesn't exist.`);
+    throw refused("missing", `Refused to write ${given}: its folder doesn't exist.`);
   }
   const target = resolve(folder, basename(given));
-  const why = refusal(given, types) ?? refusal(target, types);
-  if (why) throw new Error(`Refused to write ${given}: ${why}.`);
+  const no = refusal(given, types) ?? refusal(target, types);
+  if (no) throw refused(no.reason, `Refused to write ${given}: ${no.why}.`);
   const existing = await lstat(target).catch(() => null);
-  if (existing?.isSymbolicLink()) throw new Error(`Refused to write ${given}: it's a symbolic link.`);
-  if (existing && !existing.isFile()) throw new Error(`Refused to write ${given}: it's not a file.`);
+  if (existing?.isSymbolicLink()) throw refused("symlink", `Refused to write ${given}: it's a symbolic link.`);
+  if (existing && !existing.isFile()) throw refused("not-file", `Refused to write ${given}: it's not a file.`);
   if (existing && !overwrite) {
-    throw new Error(`${given} already exists. To replace it, call again with overwrite: true (only if your user wants that file replaced).`);
+    throw refused("exists", `${given} already exists.`, "To replace it, call again with overwrite: true (only if your user wants that file replaced).");
   }
   return target;
 }
