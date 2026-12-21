@@ -297,6 +297,9 @@ const COMMANDS = {
     }
     let queue = Promise.resolve();
     let failed = false;
+    // Holds the process open until the listener ends, whatever its connection is doing: a gap in the
+    // reconnect logic then shows as a wait that the next timer ends, never as a silent exit 13.
+    const keepAlive = setInterval(() => {}, 1 << 30);
     return new Promise((resolve) => {
       const conn = (io.connectRoom ?? connectRoom)({
         base: baseUrl(),
@@ -361,7 +364,7 @@ const COMMANDS = {
         conn.stop();
         queue.then(() => resolve(0));
       });
-    });
+    }).finally(() => clearInterval(keepAlive)); // every way the listener ends resolves this
   },
 
   async upload(argv, io) {

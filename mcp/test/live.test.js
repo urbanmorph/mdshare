@@ -13,19 +13,26 @@ const KEY = `mbr_${"m".repeat(32)}`;
 const ROOM = "Rm3_dE-9xZ";
 const msg = (seq, text = `m${seq}`) => ({ seq, from: "Ravi", at: "2026-12-13T09:00:00Z", text });
 
-/** A WebSocket stand-in: records what's sent, and lets the test play the room. */
-function fakeSockets() {
+/** A WebSocket stand-in: records what's sent, and lets the test play the room. Socket i opens by
+ *  itself when opens(i) says so; otherwise it waits, connecting, until the test fails it. */
+function fakeSockets({ opens = () => true } = {}) {
   const made = [];
   class FakeWS {
     constructor(url) {
       this.url = url;
       this.sent = [];
       this.readyState = 0;
-      made.push(this);
-      queueMicrotask(() => {
-        this.readyState = 1;
-        this.onopen?.();
-      });
+      const i = made.push(this) - 1;
+      if (opens(i)) {
+        queueMicrotask(() => {
+          this.readyState = 1;
+          this.onopen?.();
+        });
+      }
+    }
+    /** What Node's WebSocket does when it can't connect (no DNS, no route, refused, HTTP 502): an error, never a close. */
+    fail() {
+      this.onerror?.({ type: "error", message: "Received network error or non-101 status code." });
     }
     send(s) {
       this.sent.push(JSON.parse(s));
@@ -66,7 +73,14 @@ function fakeClock() {
       timers.push(t);
       return t;
     },
+    /** Each run sets it again, until cleared. */
+    setInterval: (fn, ms) => {
+      const t = { at: now + ms, fn: () => (timers.push(t), (t.at += ms), fn()) };
+      timers.push(t);
+      return t;
+    },
     clearTimeout: (t) => void (timers = timers.filter((x) => x !== t)),
+    clearInterval: (t) => void (timers = timers.filter((x) => x !== t)),
     get timers() {
       return timers.length;
     },
@@ -162,6 +176,120 @@ test("the end says whether the room is gone: closed, removed or unknown are; rep
   });
   await tick();
   assert.deepEqual(ended, [true]);
+});
+
+/** connectRoom on fake sockets and the test's clock, keeping what it says. */
+function live(sockets) {
+  const { FakeWS, made } = fakeSockets(sockets);
+  const clock = fakeClock();
+  const said = [];
+  const got = [];
+  const ended = [];
+  const c = connectRoom({
+    base: "https://mdshare.live", id: ROOM, key: KEY, WebSocketImpl: FakeWS, clock,
+    onMessage: (m) => got.push(m.seq), onStatus: (s) => said.push(s), onEnd: (w) => ended.push(w),
+  });
+  const reconnects = () => said.filter((s) => s.startsWith("reconnecting"));
+  return { c, made, clock, said, got, ended, reconnects };
+}
+
+// seen in a real room (21 Dec 2026): the laptop went offline, the room's socket closed with 1006 and the
+// reconnect found no network. Node's WebSocket then fires only `error`, never `close`; that was ignored,
+// nothing was left to wake the process, and `listen` exited 13 without a word.
+test("a reconnect that fails with only an error (no network, refused, HTTP 502) is retried, not dropped", async () => {
+  const { c, made, clock, reconnects } = live({ opens: (i) => i === 0 });
+  await tick();
+  made[0].close(1006);
+  await clock.advance(1000);
+  assert.equal(made.length, 2, "reconnected after the first backoff");
+  made[1].fail();
+  assert.equal(reconnects().length, 2, "the failure is reported");
+  assert.match(reconnects()[1], /^reconnecting in 2 s \(closed 1006/);
+  assert.ok(clock.timers >= 1, "a reconnect is waiting: the watcher can't fall idle");
+  await clock.advance(2000);
+  assert.equal(made.length, 3, "and it is tried again");
+  c.stop();
+});
+
+test("a socket that neither opens nor fails is given up after 30 s, and another is tried", async () => {
+  const { c, made, clock, said } = live({ opens: () => false });
+  await clock.advance(29_999);
+  assert.deepEqual(said, [], "not yet");
+  await clock.advance(1);
+  assert.deepEqual(said, ["reconnecting in 1 s (closed 1006: no answer in 30 s)"]);
+  assert.equal(made[0].readyState, 3, "the stuck socket is closed");
+  await clock.advance(1000);
+  assert.equal(made.length, 2);
+  c.stop();
+});
+
+test("one lost socket is one reconnect: close twice, or an error and then a close", async () => {
+  const { c, made, clock, reconnects } = live();
+  await tick();
+  made[0].close(1006);
+  made[0].close(1006);
+  assert.equal(reconnects().length, 1, "a second close says nothing");
+  await clock.advance(1000);
+  assert.equal(made.length, 2, "one new socket, after the first backoff");
+  await tick();
+  made[1].onerror?.({ type: "error" }); // an open socket that breaks: error, then close
+  made[1].close(1006);
+  assert.equal(reconnects().length, 2, "one line for the error and the close");
+  await clock.advance(60_000 * 5); // past every backoff, the connect timeout and pings
+  assert.equal(made.length, 3, "one more socket, and it stays: no second reconnect, no connect timeout once open");
+  c.stop();
+});
+
+test("a socket that was replaced has no say: its late close, error or message is ignored", async () => {
+  const { c, made, clock, said, got, ended } = live();
+  await tick();
+  made[0].close(1006);
+  await clock.advance(1000);
+  await tick();
+  assert.equal(said.at(-1), "connected");
+  const lines = said.length;
+  made[0].onclose?.({ code: 1006, reason: "" });
+  made[0].onclose?.({ code: 4009, reason: "Replaced by a newer connection" });
+  made[0].onerror?.({ type: "error" });
+  made[0].play({ type: "message", ...msg(3) });
+  assert.equal(said.length, lines, "nothing said");
+  assert.deepEqual(ended, [], "the listener goes on");
+  assert.deepEqual(got, []);
+  await clock.advance(60_000);
+  assert.equal(made.length, 2, "no second connection beside the live one");
+  assert.deepEqual(made[1].sent.at(-1), { type: "ping" }, "the live socket's ping still runs");
+  made[1].play({ type: "message", ...msg(4) });
+  assert.deepEqual(got, [4]);
+  c.stop();
+});
+
+test("offline for a long time: it keeps trying, every 60 s at most, and reconnects when the network is back", async () => {
+  const { c, made, clock, said, reconnects } = live({ opens: (i) => i === 0 || i === 12 });
+  await tick();
+  made[0].close(1006);
+  for (let i = 1; i < 12; i++) {
+    await clock.advance(Number(/in (\d+) s/.exec(reconnects().at(-1))[1]) * 1000);
+    assert.equal(made.length, i + 1, `attempt ${i}`);
+    made[i].fail();
+  }
+  assert.deepEqual(reconnects().map((s) => Number(/in (\d+) s/.exec(s)[1])), [1, 2, 4, 8, 16, 32, 60, 60, 60, 60, 60, 60]);
+  await clock.advance(60_000);
+  await tick();
+  assert.equal(said.at(-1), "connected", "back online: connected again by itself");
+  made[12].close(1006);
+  assert.match(said.at(-1), /^reconnecting in 1 s/, "and the backoff starts again from 1 s");
+  c.stop();
+});
+
+test("stop ends it all: no reconnect, no connect timeout, no ping left", async () => {
+  const { c, made, clock } = live({ opens: (i) => i === 0 });
+  await tick();
+  made[0].close(1006);
+  await clock.advance(1000);
+  c.stop(); // while socket 2 is still connecting
+  assert.equal(clock.timers, 0);
+  made[1].fail();
+  assert.equal(clock.timers, 0, "a failure after stop changes nothing");
 });
 
 test("without WebSocket (Node before 22) it asks the room instead", async () => {
@@ -446,6 +574,25 @@ test("quiet: a failed lookup retries by itself, and a stopped watcher leaves no 
   const before = calls;
   await clock.advance(10_000);
   assert.equal(calls, before, "no lookups after stopping");
+});
+
+// whatever the connection does, a running listener holds the process open: a gap in the reconnect
+// logic would show as a hung reconnect, not as a watcher that quietly exited 13
+test("listen holds one keep-alive while it watches, and lets go when it ends", async () => {
+  const timeouts = () => process.getActiveResourcesInfo().filter((r) => r === "Timeout").length;
+  for (const flags of [["--quiet"], [], ["--once"]]) {
+    let room;
+    const io = { out() {}, err() {}, connectRoom: (o) => ((room = o), { ack() {}, stop() {} }) };
+    globalThis.fetch = async () => answer({ messages: [], expired: [] });
+    const before = timeouts();
+    const done = run(["listen", `https://agents.mdshare.live/r/${ROOM}?key=${KEY}`, ...flags], io);
+    await until(() => room);
+    await settle();
+    assert.equal(timeouts(), before + 1, `one keep-alive (${flags})`);
+    room.onEnd("Room closed");
+    await done;
+    assert.equal(timeouts(), before, `released (${flags})`);
+  }
 });
 
 test("listen refuses a bad room argument or MDSHARE_ROOM up front", async () => {
