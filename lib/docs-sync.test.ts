@@ -15,7 +15,7 @@ import { FILE_LIMITS } from "./room-files.ts";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const json = (p: string) => JSON.parse(read(p));
-// the package's tools as it starts by default: every room feature on since 1.9.0 (mcp/test/rooms.test.js checks the default)
+// the package's tools as it starts by default: every room feature on (`audio` since 1.10.0; mcp/test/rooms.test.js checks the default)
 const toolNames = (toolsFor(new Set(ROOM_FEATURE_NAMES)) as Array<{ name: string }>).map((t) => t.name).sort();
 
 test("llms.txt lists every MCP tool", () => {

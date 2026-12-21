@@ -19,8 +19,9 @@ export const baseUrl = () => (process.env.MDSHARE_URL || "https://mdshare.live")
 
 /**
  * The room features this package offers. With MDSHARE_ROOM_FEATURES unset: the released ones
- * (room-format.js RELEASED_ROOM_FEATURES), which since 1.9.0 is all seven. Set it to choose: a comma list turns on only those, for example
- * "managers", and an empty value turns them all off (the tools and replies of 1.8.8).
+ * (room-format.js RELEASED_ROOM_FEATURES): seven since 1.9.0, all eight (`audio` too) since 1.10.0.
+ * Set it to choose: a comma list turns on only those, for example "managers", and an empty value turns
+ * them all off (the tools and replies of 1.8.8).
  */
 export const roomFeatures = () => {
   const value = process.env.MDSHARE_ROOM_FEATURES;
