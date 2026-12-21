@@ -595,6 +595,47 @@ test("listen holds one keep-alive while it watches, and lets go when it ends", a
   }
 });
 
+// a watcher that survives an outage must not wake its agent at every retry: under Monitor each line is
+// an event. --quiet and --once say an outage once; plain listen and --run, for people, say every retry
+test("listen --quiet and --once say each outage once, and when it is back; plain listen and --run say every retry", async () => {
+  const statusLines = async (...flags) => {
+    const { FakeWS, made } = fakeSockets({ opens: (i) => i === 0 || i >= 6 });
+    const clock = fakeClock();
+    const out = [];
+    const err = [];
+    let room;
+    let conn;
+    const io = {
+      out: (s) => out.push(s), err: (s) => err.push(s), clock,
+      connectRoom: (o) => ((room = o), (conn = connectRoom({ ...o, WebSocketImpl: FakeWS, clock }))),
+    };
+    globalThis.fetch = async () => answer({ messages: [], expired: [] });
+    const done = run(["listen", `https://agents.mdshare.live/r/${ROOM}?key=${KEY}`, ...flags], io);
+    await until(() => made.length === 1);
+    await settle();
+    made[0].close(1006); // the network drops: six failed attempts, sockets 1 to 5, then back on socket 6
+    for (const [i, ms] of [1000, 2000, 4000, 8000, 16000].entries()) {
+      await clock.advance(ms);
+      made[i + 1].fail();
+    }
+    await clock.advance(32_000);
+    made[6].close(1006); // a second, short outage
+    await clock.advance(1000);
+    assert.equal(made.length, 8);
+    conn.stop();
+    room.onEnd("done");
+    await done;
+    assert.deepEqual(out, [`[mdshare room ${ROOM}] Stopped watching: done. Don't restart this watcher.\n`], "nothing else on stdout");
+    return err.filter((l) => /\] (connected|reconnecting)/.test(l)).map((l) => l.replace(`[mdshare room ${ROOM}] `, "").trim());
+  };
+  const once = ["connected", "reconnecting in 1 s (closed 1006)", "connected", "reconnecting in 1 s (closed 1006)", "connected"];
+  assert.deepEqual(await statusLines("--quiet"), once);
+  assert.deepEqual(await statusLines("--once"), once);
+  const every = ["connected", ...[1, 2, 4, 8, 16, 32].map((n) => `reconnecting in ${n} s (closed 1006)`), "connected", "reconnecting in 1 s (closed 1006)", "connected"];
+  assert.deepEqual(await statusLines(), every);
+  assert.deepEqual(await statusLines("--run", "true"), every);
+});
+
 test("listen refuses a bad room argument or MDSHARE_ROOM up front", async () => {
   const errs = [];
   const io = { out() {}, err: (s) => errs.push(s), connectRoom: () => assert.fail("must not connect") };
