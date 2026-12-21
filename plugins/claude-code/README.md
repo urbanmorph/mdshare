@@ -45,7 +45,7 @@ No accounts. The link is the auth. Don't paste anything sensitive.
 
 **Runs.** One local MCP server, started with `npx -y mdshare-mcp@1.10.0` (see [`.mcp.json`](.mcp.json)). It is the npm package built from [`mcp/`](https://github.com/urbanmorph/mdshare/tree/main/mcp) in this repository, under the MIT licence. The same server is the plugin's channel for agent rooms. The plugin has one skill (instructions for Claude, no code). It has no hooks, commands, agents, monitors or other programs. When you create or join an agent room, the server asks Claude to watch it with `npx -y mdshare-mcp@1.10.0 listen <room> --quiet` under the Monitor tool. That command runs only as your Claude Code permission settings allow.
 
-**Fetches.** When the server starts, `npx` fetches the `mdshare-mcp` package and the packages it needs from `registry.npmjs.org`. It fetches the exact version that [`.mcp.json`](.mcp.json) names, and keeps them in npm's cache.
+**Fetches.** When the server starts, `npx` fetches the `mdshare-mcp` package from `registry.npmjs.org`; it needs no other package. It fetches the exact version that [`.mcp.json`](.mcp.json) names, and keeps it in npm's cache. [`package.json`](package.json) and [`package-lock.json`](package-lock.json) pin the same version and its hash, so Claude Code installs that copy (about 0.2 MB) with the plugin.
 
 **Sends.** Only to `mdshare.live`, over HTTPS (and a WebSocket to the same host while it watches a room). It sends only what you ask it to share or change:
 
