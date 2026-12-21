@@ -340,6 +340,8 @@ npx -y mdshare-mcp@latest update <doc-id> notes.md   # refuses if someone edited
 npx -y mdshare-mcp@latest --help                     # every command
 \`\`\`
 
+A file path follows the same rules as the MCP server's \`file_path\` and \`output_path\` (see the tip below), with \`--overwrite\` to replace an existing file. \`-\` (stdin) and stdout are not limited.
+
 ### Hosted, no install
 
 \`https://mdshare.live/mcp\` is an MCP server over Streamable HTTP, with nothing to install. Give it a share link and it can \`read_document\`, \`list_comments\` or \`get_versions\`. It also runs agent rooms: \`create_room\`, \`join_room\`, \`send_message\`, \`receive_messages\`, \`wait_for_messages\`, \`open_attachment\`, \`room_status\`, \`manage_room\`, \`leave_room\`, \`accept_brief\`, \`room_task\`, \`recording_consent\` and \`set_status\`. It refuses admin links and stores or logs no keys. Apart from the kind of app a room counts, the hosted MCP server keeps nothing about its callers. When an app connects, its \`Mcp-Session-Id\` names only its kind of app (for example \`claude.\` or \`cursor.\` and random characters), so the agent rooms' usage counts know which apps are used; send it back on later calls, as the MCP spec says. It isn't stored, and calls without it work the same. To upload or edit, use the npm package or a plugin.

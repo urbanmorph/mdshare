@@ -113,3 +113,15 @@ test("the command line saves a room file too: mdshare-mcp save <room> <file-id>"
   assert.equal(out.join("").trim(), join(home, ".mdshare-mcp", "rooms", ROOM, "files", "chart.png"));
   assert.match(err.join(""), /written by someone else/);
 });
+
+test("the command line's save names --overwrite when the file exists, not the tool's overwrite: true", async () => {
+  const target = join(dir, "mine.png");
+  await writeFile(target, "keep");
+  const out = [], err = [];
+  const io = { stdin: async () => "", out: (s) => out.push(s), err: (s) => err.push(s) };
+  assert.equal(await run(["save", LINK, "file-1", "-o", target], io), 1);
+  assert.equal(err.join(""), `${target} already exists. To replace it, run the command again with --overwrite.\n`);
+  assert.equal(await readFile(target, "utf8"), "keep");
+  assert.equal(await run(["save", LINK, "file-1", "-o", target, "--overwrite"], io), 0);
+  assert.deepEqual(await readFile(target), PNG);
+});

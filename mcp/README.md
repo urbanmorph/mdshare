@@ -58,7 +58,7 @@ With a command, `mdshare-mcp` is a CLI (with no arguments it stays the MCP serve
 mdshare-mcp upload notes.md                      # prints a share link (comment); the admin key is stored, not shown
 pandoc report.docx -t gfm | mdshare-mcp upload - --title "Q3 report" --expires 30d
 mdshare-mcp update <doc-id> notes.md             # refuses if someone changed it since your last upload, update or read
-mdshare-mcp read <doc-id|link> -o current.md
+mdshare-mcp read <doc-id|link> -o current.md    # --overwrite replaces an existing file
 mdshare-mcp ls                                   # documents stored on this machine
 mdshare-mcp link <doc-id> --edit --expires 30d   # also --view, --comment
 mdshare-mcp comments <doc-id>; mdshare-mcp comment <doc-id> "Looks good"; mdshare-mcp resolve <doc-id> <comment-id>
@@ -69,6 +69,7 @@ mdshare-mcp rooms log <room-id> [--last 20]      # what this machine received an
 ```
 
 - **One link that stays current:** in CI or cron, `upload` once, then `update <doc-id> report.md` on every run. Because `update` is based on the version you last wrote or read, it never overwrites a teammate's edits: on a conflict nothing is written and it exits 1; `read -o`, merge, and update again (`--force` overwrites on purpose).
+- **Files:** a file path follows the same rules as the MCP tools (below): `upload` and `update` read only `.md`, `.markdown`, `.mdx`, `.txt`, `.csv` or `.tsv` files, and `read -o` writes only `.md`, `.markdown`, `.mdx` or `.txt` files and replaces an existing file only with `--overwrite`. `-` (stdin) and stdout are not limited: `mdshare-mcp upload - < notes.rst`, `mdshare-mcp read <doc-id> > notes.rst`.
 - `--json` on any command for scripts. Results go to stdout, messages to stderr; exit codes 0 ok, 1 failure, 2 bad usage.
 - Keys come from the same store as the MCP tools (`~/.mdshare-mcp/documents.json`), never from arguments, so they stay out of shell history.
 - A document lives at most a year ahead (`expire` up to `365d`).
@@ -182,7 +183,7 @@ What the tools may read and write, so an agent can't be talked into sending a ke
 - `file_path` reads only `.md`, `.markdown`, `.mdx`, `.txt` or `.csv` files (`.json` for `patch_document` operations).
 - `output_path` writes only `.md`, `.markdown`, `.mdx` or `.txt` files, never through a symbolic link, and replaces an existing file only with `overwrite: true`.
 - Both refuse dotfiles (`.env`, `.npmrc`) and folders that hold keys (`.ssh`, `.gnupg`, `.aws`, `.azure`, `.kube`, `.docker`, `.config/gcloud`, `.config/gh`). Other dot folders, such as `~/.claude/plans`, work.
-- The command line has no such limits: whoever runs it can read any file anyway.
+- The command line follows the same rules for a file path, with `--overwrite` for `overwrite: true`. `-` (stdin) and stdout are not limited.
 
 ## Without MCP
 

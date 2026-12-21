@@ -1,7 +1,7 @@
 // H1 (security audit, 16 Dec 2026): an agent can be talked into reading or writing a file by text it
 // reads (a room message, a document). The tools read only text documents (and JSON operation files),
 // never dotfiles or secret folders, and write only text files, never through a symlink, never over an
-// existing file unless asked. The command line is not limited: whoever runs it can read any file anyway.
+// existing file unless asked. The command line follows the same rules for a file path (cli.test.js).
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, readFile, symlink, realpath } from "node:fs/promises";
@@ -106,4 +106,15 @@ test("a patch operations file that isn't operations is refused without echoing i
   fakeApi();
   const bad = await put("ops.json", "SECRET not json");
   await assert.rejects(handleTool("patch_document", { document_id: DOC, key: `edt_${"c".repeat(32)}`, file_path: bad }), (e) => !e.message.includes("SECRET"));
+});
+
+test("each refusal names its rule in reason, so the command line can word its own advice", async () => {
+  const reason = (p) => p.then(() => null, (e) => e.reason);
+  assert.equal(await reason(checkReadPath(join(dir, "missing.md"), "document")), "missing");
+  assert.equal(await reason(checkReadPath(await put(".env"), "document")), "dotfile");
+  assert.equal(await reason(checkReadPath(await put(".ssh/a.md"), "document")), "keys");
+  assert.equal(await reason(checkReadPath(await put("a.sh"), "document")), "type");
+  assert.equal(await reason(checkWritePath(await put("have.md"))), "exists");
+  await symlink(join(dir, "have.md"), join(dir, "link.md"));
+  assert.equal(await reason(checkWritePath(join(dir, "link.md"), { overwrite: true })), "symlink");
 });

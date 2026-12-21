@@ -19,7 +19,8 @@ The same npm package is a command line when given a subcommand (with no argument
 
 - `npx -y mdshare-mcp@latest upload notes.md`: print a share link (comment permission by default; `--permission view|comment|edit`, `--title`, `--expires 7d`); `-` reads from stdin
 - `npx -y mdshare-mcp@latest update <doc-id> notes.md`: replace the content; refuses if someone edited it since your last upload, update or read (`--base-hash`, `--force`)
-- `npx -y mdshare-mcp@latest read <doc-id|link> [-o out.md]`, `ls` (your stored documents)
+- `npx -y mdshare-mcp@latest read <doc-id|link> [-o out.md] [--overwrite]`, `ls` (your stored documents)
+- A file path follows the MCP tools' rules: `upload` and `update` read only markdown, text or CSV files, `-o` writes only markdown or text files, neither takes a dotfile or a file in a folder that holds keys (such as `.ssh`), and `-o` replaces an existing file only with `--overwrite`. `-` (stdin) and stdout are not limited.
 - `npx -y mdshare-mcp@latest link <doc-id> --view|--comment|--edit [--expires 30d]`, `links <doc-id>`, `revoke <doc-id> <link-token>`, `expire <doc-id> <30d|12h>`
 - `npx -y mdshare-mcp@latest --help`: every command
 
