@@ -27,7 +27,7 @@ test("the privacy policy says what the audit found the old one missed", () => {
   const t = text(PRIVACY);
   assert.doesNotMatch(t, /We don't read documents that no one reported/, "we search documents for spam and unsafe content");
   assert.match(t, /We can read every document/);
-  assert.match(t, /search stored documents for patterns used by spam/);
+  assert.match(t, /Programs search stored documents, in every language and script, for patterns used by spam/);
   assert.match(t, /provider sees what you send and receive/, "AI providers");
   assert.match(t, /30 days/, "backups");
   assert.match(t, /Asia-Pacific/, "where the database is");
@@ -102,4 +102,14 @@ test("2026-12-20, MP3 files in rooms: privacy says what is removed and kept, the
   assert.match(rooms, /Send only audio you have the right to share\. Music and other people's recordings usually belong to someone else\./);
   assert.match(TERMS, /Last updated 2026-12-20/);
   assert.match(t, /What changed on 2026-12-20: [^]*?MP3[^]*?What changed on 2026-12-19: the recording terms say what a transcript notes\./);
+});
+
+// Approved by the owner on 22 Dec 2026: programs do the search, in every language and script.
+test("privacy, 2026-12-22: programs search stored documents in every language and script", () => {
+  const t = text(PRIVACY);
+  assert.match(t, /Programs search stored documents, in every language and script, for patterns used by spam and unsafe content \(for example scripts the site refuses to run\)\. We may read the documents that match\./);
+  assert.match(PRIVACY, /Last updated 2026-12-22/);
+  const note = t.match(/What changed on 2026-12-22: [^]*?(?=What changed on 2026-12-20)/)?.[0] ?? "";
+  assert.match(note, /programs/);
+  assert.match(note, /every language and script/);
 });
