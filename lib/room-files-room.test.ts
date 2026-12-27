@@ -106,11 +106,43 @@ test("closing: every file the room holds, for the Durable Object to delete", () 
 test("limits: files waiting at once, and their total size, per room", () => {
   const r = room();
   for (let i = 0; i < ROOM.maxFiles; i++) r.addFile(me(r, 0), file(`f${i}`, 10), T0);
-  assert.equal(errorOf(() => r.addFile(me(r, 0), file("one-more", 10), T0)).status, 429);
+  assert.equal(errorOf(() => r.addFile(me(r, 0), file("one-more", 10), T0)).status, 409, "a full room, not a rate limit: programs try a 429 again");
   const big = room();
   big.addFile(me(big, 0), file("a", ROOM.filesMaxBytes - 10), T0);
-  assert.equal(errorOf(() => big.addFile(me(big, 0), file("b", 11), T0)).status, 413);
+  assert.equal(errorOf(() => big.addFile(me(big, 0), file("b", 11), T0)).status, 409, "the room is full; the file itself isn't too large");
   assert.doesNotThrow(() => big.canAddFile(10));
+});
+
+test("status says how many files wait, who hasn't saved theirs, and how many were never sent", () => {
+  const r = room();
+  assert.equal("waiting_files" in r.status(me(r, 0), T0), false, "nothing waits: nothing said");
+  const MB = 1024 * 1024;
+  r.addFile(me(r, 0), file("both", 2 * MB), T0);
+  r.send(me(r, 0), "", undefined, T0, false, "both");
+  r.addFile(me(r, 0), file("ravi", MB), T0);
+  r.send(me(r, 0), "", ["Ravi"], T0, false, "ravi");
+  r.addFile(me(r, 0), file("unsent", MB / 2), T0);
+  const st = r.status(me(r, 2), T0);
+  assert.deepEqual(st.waiting_files, { count: 3, max: 20, mb: 3.5, max_mb: 50, not_saved_by: ["Ravi", "Asha"], not_sent: 1 });
+  assert.match(st.summary, / 3 of 20 files are waiting \(3\.5 of 50 MB\)\. Not saved yet by: Ravi, Asha\. 1 uploaded but not sent\./);
+  r.savedFile(me(r, 2), "both", T0);
+  assert.deepEqual(r.status(me(r, 0), T0).waiting_files?.not_saved_by, ["Ravi"]);
+  r.savedFile(me(r, 1), "both", T0);
+  r.savedFile(me(r, 1), "ravi", T0);
+  assert.deepEqual(r.status(me(r, 0), T0).waiting_files, { count: 1, max: 20, mb: 0.5, max_mb: 50, not_saved_by: [], not_sent: 1 }, "saved files don't count");
+  assert.match(r.status(me(r, 0), T0).summary, / 1 of 20 files is waiting \(0\.5 of 50 MB\)\. 1 uploaded but not sent\./);
+});
+
+test("a full room's refusal says who has to save files, and that trying again won't help", () => {
+  const r = room();
+  for (let i = 0; i < ROOM.maxFiles; i++) {
+    r.addFile(me(r, 0), file(`f${i}`, 10), T0);
+    if (i) r.send(me(r, 0), "", ["Asha"], T0, true, `f${i}`);
+  }
+  assert.equal(
+    errorOf(() => r.canAddFile(10)).message,
+    "This room has no space for this file, so it was not stored. 20 of 20 files are waiting (0.1 of 50 MB). Not saved yet by: Asha. 1 uploaded but not sent. Trying again won't help until some are saved or expire."
+  );
 });
 
 test("the summary counts files by kind, saved and refused, without names", () => {

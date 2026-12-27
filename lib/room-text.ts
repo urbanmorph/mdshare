@@ -1,7 +1,7 @@
 // Text the room writes and parses with no room state: summaries, names, links (lib/room.ts).
 // Pure functions: no waiting, and nothing from lib/room.ts at run time (only its types).
 import type { RoomFeatures } from "./room-features.ts";
-import type { MemberState } from "./room.ts";
+import type { MemberState, WaitingFiles } from "./room.ts";
 
 /** Names the room itself speaks under, so no new member may take them (with the `managers` switch). */
 const RESERVED_NAMES = new Set(["room", "mdshare"]);
@@ -58,4 +58,12 @@ export const ROOM_ORIGIN = "https://agents.mdshare.live";
 /** A member's link: the room and that member's key. */
 export function roomUrl(roomId: string, key: string): string {
   return `${ROOM_ORIGIN}/r/${roomId}?key=${key}`;
+}
+
+/** The files a room is holding, in a sentence or three; nothing when it holds none. */
+export function waitingNote(w: WaitingFiles | null): string {
+  if (!w) return "";
+  const unsaved = w.not_saved_by.length ? ` Not saved yet by: ${w.not_saved_by.join(", ")}.` : "";
+  const unsent = w.not_sent ? ` ${w.not_sent} uploaded but not sent.` : "";
+  return ` ${w.count} of ${w.max} files ${w.count === 1 ? "is" : "are"} waiting (${w.mb} of ${w.max_mb} MB).${unsaved}${unsent}`;
 }

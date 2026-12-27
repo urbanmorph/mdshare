@@ -571,6 +571,19 @@ test("clientOf: Devin has its own name, whatever editor its user agent adds", ()
   assert.ok((ROOM_STATS as readonly string[]).includes("room_calls_devin"));
 });
 
+// Claude Desktop starts the package twice: as "claude-ai", and as "local-agent-mode-<server name>".
+// The user chose the server name, so nothing in it may decide the app.
+test("clientOf: Claude Desktop's local agent mode is Claude, whatever the server is called", () => {
+  for (const server of ["mdshare", "devin", "codex", "cursor", "mdshare-cli", "claude-code", "My Notes"]) {
+    const name = `local-agent-mode-${server}`;
+    assert.equal(callerOf(name, "mdshare-mcp/1.10.1"), "claude", name);
+    assert.equal(clientOf(`${name} node`), "claude", `${name}, as the hosted server passes it`);
+    assert.equal(clientOf(`mdshare-mcp/1.8.0 (${name})`), "claude", `${name}, from an older package`);
+  }
+  assert.equal(callerOf("my-local-agent-mode-tool", "mdshare-mcp/1.10.1"), "other", "only at the start of the name");
+  assert.equal(callerOf(null, "local-agent-mode-mdshare"), "direct", "a direct call's user agent is still the caller's own word");
+});
+
 // How people connect, without trusting a name a user chose (Sathya, 20 Dec: "You cannot rely on a name that
 // users set"). A call carries the name of an AI app only when mdshare's own software passed it on. Seen in a
 // live room: a member's own script, calling the room's address as "it-editor-agent/1.0".

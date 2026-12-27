@@ -56,13 +56,16 @@ export function callerOf(named: string | null, userAgent: string | null): Client
 
 export function clientOf(userAgent: string | null): Client {
   const ua = (userAgent ?? "").toLowerCase();
+  // first: Claude Desktop also starts the package as "local-agent-mode-<server name>", and the user chose
+  // that server name, so no app is read from the rest of it
+  if (/(^|[\s(])local-agent-mode-/.test(ua)) return "claude";
   if (ua.includes("mdshare-cli")) return "cli"; // mdshare's own command line, with no AI app
   // the two groups that aren't apps, when the group's own name comes first (the hosted server passes a
   // group on by name, ahead of its user agent); never as a word inside a longer name, such as "Devin-CLI"
   const first = /^\s*(cli|direct)(\s|$)/.exec(ua)?.[1];
   if (first) return first as Client;
   const word = (w: string) => new RegExp(`(^|[^a-z0-9])${w}($|[^a-z0-9])`).test(ua); // for short names
-  // first: Devin's user agent is "Devin-CLI/<version> (<ide>)", and the ide can name another app
+  // before the editors: Devin's user agent is "Devin-CLI/<version> (<ide>)", and the ide can name another app
   if (ua.includes("devin")) return "devin";
   if (ua.includes("codex")) return "codex";
   if (ua.includes("chatgpt") || ua.includes("openai")) return "chatgpt";

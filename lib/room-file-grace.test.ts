@@ -111,7 +111,7 @@ test("caps: files everyone saved don't count toward the 20, and make way for a n
   assert.deepEqual(q.takeTrash(), ["mid"]);
   assert.ok(q.fileFor(me(q, 1), "open"), "an unsaved file is never dropped for room");
   // still too big with every saved file gone: refused, and nothing dropped
-  assert.throws(() => q.canAddFile(30 * 1024 * 1024), /MB of 50 MB/);
+  assert.throws(() => q.canAddFile(30 * 1024 * 1024), /of 50 MB/);
   assert.deepEqual(q.takeTrash(), []);
 });
 

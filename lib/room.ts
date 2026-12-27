@@ -12,7 +12,7 @@ import { generateToken } from "./tokens.ts";
 
 import { sizeText, messageEntry, eventEntry, partHeader } from "./room-transcript.ts";
 import { APP_NAMES, CLAUDE_APPS, UNNAMED, type Client } from "./room-clients.ts";
-import { ago, notYet, roomSummary, speaks, reservedError } from "./room-text.ts";
+import { ago, notYet, roomSummary, speaks, reservedError, waitingNote } from "./room-text.ts";
 
 // Moved out of this file; re-exported so every import from lib/room.ts keeps working.
 export { CLIENTS, callerOf, clientOf } from "./room-clients.ts";
@@ -200,6 +200,9 @@ export function fileLine(f: { name: string; size: number }): string {
 }
 /** The slice of the Durable Object SQL API (ctx.storage.sql) the room uses. */
 export type Sql = { exec(query: string, ...bindings: unknown[]): { toArray(): unknown[] } };
+/** The files a room is holding for someone (Room.waitingFiles). */
+export type WaitingFiles = { count: number; max: number; mb: number; max_mb: number; not_saved_by: string[]; not_sent: number };
+
 /** `status`: the member's stored status ("away@<ms>"), read with the `away` switch on. */
 type MemberRow = { idx: number; label: string; last_seen: number | null; status?: string | null };
 
@@ -1921,15 +1924,33 @@ export class Room {
     const { n, total, all } = this.rows<{ n: number; total: number; all: number }>(
       "SELECT COUNT(CASE WHEN saved_at IS NULL THEN 1 END) AS n, COALESCE(SUM(CASE WHEN saved_at IS NULL THEN size END), 0) AS total, COALESCE(SUM(size), 0) AS \"all\" FROM files"
     )[0];
-    if (n >= ROOM.maxFiles) {
+    if (n >= ROOM.maxFiles || total + size > ROOM.filesMaxBytes) {
       this.tally("limit_files");
-      throw new RoomError(429, `${ROOM.maxFiles} files are already waiting in this room. Wait until members save them, then send again.`);
-    }
-    if (total + size > ROOM.filesMaxBytes) {
-      this.tally("limit_files");
-      throw new RoomError(413, `Files waiting in this room already take ${Math.round(total / 1024 / 1024)} MB of ${Math.round(ROOM.filesMaxBytes / 1024 / 1024)} MB. Wait until members save them, then send again.`);
+      // 409, not 429 or 413: programs try a 429 again, and a 413 says the file itself is too large
+      throw new RoomError(409, `This room has no space for this file, so it was not stored.${waitingNote(this.waitingFiles())} Trying again won't help until some are saved or expire.`);
     }
     return all;
+  }
+
+  /** The files that count toward the room's limits, or null when there are none. It names who still has
+   *  files to save, never how many each: a file may have been sent to one member only. */
+  private waitingFiles(): WaitingFiles | null {
+    const rows = this.rows<{ id: string; size: number; seq: number | null; label: string | null }>(
+      `SELECT f.id, f.size, f.seq, m.label FROM files f LEFT JOIN file_waiting w ON w.file = f.id AND w.saved_at IS NULL
+        LEFT JOIN members m ON m.idx = w.member WHERE f.saved_at IS NULL ORDER BY m.idx`
+    );
+    if (!rows.length) return null;
+    const files = [...new Map(rows.map((r) => [r.id, r])).values()];
+    const MB = 1024 * 1024;
+    const bytes = files.reduce((sum, f) => sum + f.size, 0);
+    return {
+      count: files.length,
+      max: ROOM.maxFiles,
+      mb: Math.max(0.1, Math.round((bytes / MB) * 10) / 10),
+      max_mb: ROOM.filesMaxBytes / MB,
+      not_saved_by: [...new Set(rows.flatMap((r) => r.label ?? []))],
+      not_sent: files.filter((f) => f.seq === null).length,
+    };
   }
 
   /** Records an uploaded file (already stored in R2); it waits for a message to carry it. */
@@ -2189,11 +2210,13 @@ export class Room {
     const { block, notes } = this.aboutRoom(me, members, rows, now, "status");
     // when the room goes if nobody uses it again: this call is its latest use (nextWake works out the same time)
     const unusedUntil = iso(now + ttl_ms + ROOM.graceMs)!;
+    const waiting = this.waitingFiles();
     return {
       message_ttl_hours: ttl_ms / 3_600_000, members, doc_url: this.doc(),
       unused_until: unusedUntil,
       // right after "Messages wait ...": a note that ends with a link stays last
-      summary: this.withNote(me, `${roomSummary(members, this.notices(me), ttl_ms, now)} This room stays while it is used. If nobody uses it, it is deleted on ${dayMonth(unusedUntil)}.`, now) + notes,
+      summary: this.withNote(me, `${roomSummary(members, this.notices(me), ttl_ms, now)} This room stays while it is used. If nobody uses it, it is deleted on ${dayMonth(unusedUntil)}.${waitingNote(waiting)}`, now) + notes,
+      ...(waiting ? { waiting_files: waiting } : {}),
       ...block,
     };
   }
