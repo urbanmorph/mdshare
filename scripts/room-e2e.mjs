@@ -77,11 +77,13 @@ await step("a file: sent with a message, saved, and saved again (it stays an hou
   const sent = await room("send", asha, { body: { text: "the chart", file_id, human: true } });
   assert.equal(sent.status, 201, JSON.stringify(sent.data));
   const get = () => fetch(`${BASE}/api/rooms/${id}/file?key=${ravi}&file=${file_id}`);
+  assert.deepEqual((await room("status", asha)).data.waiting_files, { count: 1, max: 20, mb: 0.1, max_mb: 50, not_saved_by: ["Ravi"], not_sent: 0 });
   const first = await get();
   assert.equal(first.status, 200);
   assert.deepEqual(new Uint8Array(await first.arrayBuffer()), png);
   const second = await get();
   assert.equal(second.status, 200, "a second save works: the first didn't use the file up");
+  assert.equal((await room("status", asha)).data.waiting_files, undefined, "saved by everyone: it no longer waits");
   assert.deepEqual(new Uint8Array(await second.arrayBuffer()), png);
   assert.equal((await fetch(`${BASE}/api/rooms/${id}/file?key=${asha}&file=${file_id}`)).status, 404, "still only for members it was sent to");
   const got = await room("receive", ravi);

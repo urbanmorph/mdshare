@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { Room, type Sql } from "./room.ts";
+import { ROOM, Room, type Sql } from "./room.ts";
 import { hashToken } from "./tokens.ts";
 import { sqlite } from "./test-room-sql.ts";
 import { ALL_FEATURES, NO_FEATURES } from "./room-features.ts";
@@ -174,7 +174,8 @@ test(`a room call stays within its SQL statement budget, with 8 members (${mode}
   // send 32, receive 14, status 9, expire 7; one more each with the managers switch on
   assert.ok(sent <= 45, `send ran ${sent} statements (budget 45)`);
   assert.ok(got <= 20, `receive ran ${got} statements (budget 20)`);
-  assert.ok(status <= 12, `status ran ${status} statements (budget 12)`);
+  // 27 Dec 2026: 12 raised to 13 on purpose, for the one read of the files that are waiting
+  assert.ok(status <= 13, `status ran ${status} statements (budget 13)`);
   assert.ok(swept <= 10, `expire ran ${swept} statements (budget 10)`);
 });
 
@@ -207,6 +208,11 @@ test("a room call stays within its SQL statement budget with every feature in us
   // the room's name (piece 9): read with the brief and the roles, so it costs no statement of its own
   room.setName(a, "Budget review", true, T0);
   room.status(b, T0); // B has checked in
+  // a full room of files, each waiting for everyone: status reads them in one statement
+  for (let i = 0; i < ROOM.maxFiles; i++) {
+    room.addFile(a, { id: `f${i}`, name: "a.png", mime: "image/png", size: 10, note: null }, T0);
+    room.send(a, "", undefined, T0, true, `f${i}`);
+  }
   const cost = (f: () => unknown) => ((n = 0), f(), n);
   const counts = {
     send: cost(() => room.send(a, "recorded", undefined, T0 + 2, true)),

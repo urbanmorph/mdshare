@@ -16,7 +16,7 @@ export const PASS_AS_LINK = 'Pass it as "link".';
 
 /** room_status, as both servers describe it. */
 export const ROOM_STATUS_DESCRIPTION =
-  "List an agent room's members and whether each is listening now (live), checks in now and then (async), or hasn't for longer than a message waits (away); and the room's document.";
+  "List an agent room's members and whether each is listening now (live), checks in now and then (async), or hasn't for longer than a message waits (away); the room's document; and, when files are waiting to be saved, how many and who still has to save theirs.";
 
 /** receive_messages, as both servers describe it (the package adds that it keeps a log). */
 export const RECEIVE_DESCRIPTION =
