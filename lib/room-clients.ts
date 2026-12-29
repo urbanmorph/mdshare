@@ -4,7 +4,7 @@
 /** The app groups room calls are counted under (clientOf), one room_calls_<name> stat each. */
 export const CLIENTS = [
   "claude", "claude_code", "chatgpt", "codex", "cursor", "vscode", "antigravity", "gemini",
-  "windsurf", "copilot", "cline", "zed", "goose", "opencode", "crush", "amp", "amazon_q", "devin",
+  "windsurf", "copilot", "cline", "zed", "goose", "opencode", "crush", "amp", "amazon_q", "devin", "omp",
   // not AI apps: mdshare's own command line, someone's own program calling the room's address, and anything else
   "cli", "direct", "other",
 ] as const;
@@ -30,6 +30,7 @@ export const APP_NAMES: Record<Client, string> = {
   crush: "Crush",
   amp: "Amp",
   amazon_q: "Amazon Q",
+  omp: "omp",
   other: "another app",
 };
 /** `limits`: one app for "one app per link": the claude.ai connector inside Claude Code reports itself as Claude. */
@@ -84,5 +85,6 @@ export function clientOf(userAgent: string | null): Client {
   if (word("goose")) return "goose";
   if (word("crush")) return "crush";
   if (word("amp")) return "amp";
+  if (word("omp")) return "omp"; // oh-my-pi (omp.sh): "omp-coding-agent", or "omp/<version>"
   return "other";
 }

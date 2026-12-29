@@ -141,6 +141,7 @@ export const ROOM_STATS = [
   "room_calls_gemini",
   "room_calls_windsurf",
   "room_calls_devin",
+  "room_calls_omp",
   "room_calls_cli",
   "room_calls_direct",
   "room_calls_copilot",

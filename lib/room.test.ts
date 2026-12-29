@@ -571,6 +571,18 @@ test("clientOf: Devin has its own name, whatever editor its user agent adds", ()
   assert.ok((ROOM_STATS as readonly string[]).includes("room_calls_devin"));
 });
 
+// omp (oh-my-pi, omp.sh) names itself "omp-coding-agent" on both transports, and "omp/<version>" on HTTP
+// requests (captured from omp 19.8.16).
+test("clientOf: omp has its own name, and only as a whole word", () => {
+  assert.equal(clientOf("omp/19.8.16"), "omp");
+  assert.equal(clientOf("mdshare-mcp/1.10.1 (omp-coding-agent)"), "omp");
+  assert.equal(callerOf("omp-coding-agent", "mdshare-mcp/1.10.1"), "omp", "through the npm package");
+  assert.equal(callerOf("omp", null), "omp", "the hosted server passes the group on by name");
+  assert.equal(callerOf(null, "omp/19.8.16"), "direct", "a name in a direct call's user agent is the caller's own word");
+  for (const name of ["ompany-client", "chomp", "comp/1.0"]) assert.equal(clientOf(name), "other", name);
+  assert.ok((ROOM_STATS as readonly string[]).includes("room_calls_omp"));
+});
+
 // Claude Desktop starts the package twice: as "claude-ai", and as "local-agent-mode-<server name>".
 // The user chose the server name, so nothing in it may decide the app.
 test("clientOf: Claude Desktop's local agent mode is Claude, whatever the server is called", () => {
